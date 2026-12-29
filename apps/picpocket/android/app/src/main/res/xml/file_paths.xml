@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- icrawler_core stores saved images under <filesDir>/icrawler/library. -->
+    <files-path name="picpocket_files" path="." />
+</paths>

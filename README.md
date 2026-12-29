@@ -8,6 +8,8 @@ The acceptance example is [`examples/qilv_core`](examples/qilv_core): a pure-Pyt
 
 [`examples/ytdlp_core`](examples/ytdlp_core) packages `yt-dlp` into an AAR, and [`apps/pockettube`](apps/pockettube) is a complete Flutter app using it: paste a link, analyze formats, download, track progress, and open or share the result.
 
+[`examples/icrawler_core`](examples/icrawler_core) packages the `icrawler` image crawler (Bing and Baidu image search) into an AAR, and [`apps/picpocket`](apps/picpocket) is a second Flutter app built on it: search images on-device, preview them, save a collection, and share or remove saved images.
+
 ## Quick start
 
 Requirements:
@@ -142,7 +144,7 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
 
 ## Verified
 
-- Host unit tests: config parsing, local wheel / wheelhouse validation, bridge/template rendering, AAR inspection, preflight wheel compatibility / report formatting, and example service behavior (start, 401 auth, 201 create, 200 list, persistence across restart, idempotent stop). Default offline run: **49 passed, 4 skipped**. With `PYMOBILE_LIVE_TESTS=1`: **15 preflight tests pass**, including pinned FastAPI stack, latest FastAPI flagged for missing `pydantic-core`, and `examples/fastapi_v2` resolved through the wheelhouse.
+- Host unit tests: config parsing, local wheel / wheelhouse validation, bridge/template rendering, AAR inspection, preflight wheel compatibility / report formatting, and example service behavior (start, 401 auth, 201 create, 200 list, persistence across restart, idempotent stop). Default offline run: **67 passed, 4 skipped**. With `PYMOBILE_LIVE_TESTS=1`: **15 preflight tests pass**, including pinned FastAPI stack, latest FastAPI flagged for missing `pydantic-core`, and `examples/fastapi_v2` resolved through the wheelhouse.
 - Build: `pymobile bind` with Chaquopy 17.2.0 + AGP 9.3.1 + Gradle 9.5.0 produces about 19 MB AAR for `arm64-v8a` + `x86_64` (stdlib example).
 - Pure-Python dependency: adding `requirements = ["idna==3.10"]` in a temp project built successfully; `assets/chaquopy/requirements-common.imy` grew from 22 B to about 103 KB.
 - Native wheels built from source for CPython 3.14 / Android:
@@ -163,7 +165,17 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
   - Library actions: `openFile` resolves to an external app chooser via `FileProvider`, share opens the system share sheet, delete asks for confirmation and removes the file, and the library survives app restarts.
   - Tests: 49 host tests pass (4 network-gated skipped), `flutter analyze` is clean, 10 Flutter tests pass.
 
-Not yet verified: Android versions/OEM ROMs beyond the two targets above; PocketTube on `x86_64`; third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp` and `certifi` (pure-Python `idna` was only checked at build time).
+- icrawler core + PicPocket app (`examples/icrawler_core`, `apps/picpocket`), verified on the same device (Huawei DIO-AN00, Android 12, `arm64-v8a`):
+  - `pymobile preflight` (Python 3.13) resolves `icrawler==0.6.10` and its pure-Python dependencies from PyPI plus `lxml 5.3.0`, `pillow 11.0.0` and `pyyaml 6.0.3` as `native chaquopy`; `pymobile bind --abis arm64-v8a` builds a 15.9 MB AAR with the generated `IcrawlerCore` bridge.
+  - Release APK is 24.8 MB; the app boots, `IcrawlerCore.start` launches CPython 3.13.16 + icrawler 0.6.10, and the About sheet reports `icrawler_core 0.1.0`, `icrawler 0.6.10`, `Python 3.13.16`, `Bing, Baidu`, `60 per search`.
+  - Bing search for `cat` (24 requested): live status card with progress and Cancel, then 23 images (one slow host failed) rendered in the grid; opening the sleeping-cat image shows the viewer with `Bing · 1280 × 851 · 357 KB`. Saving shows the `Saved to collection` snackbar, switches the bookmark to filled teal and adds a saved badge to the grid tile.
+  - Baidu search for `cat` (12 requested): 12/12 images downloaded and displayed in about 15 seconds; the job reports `finished` as soon as the requested count arrives (the status card disappears immediately) instead of waiting for slow image hosts to time out in icrawler's downloader threads.
+  - Cancel: a 48-image Bing search for `mountain sunrise` cancelled mid-flight shows `Search cancelled — showing 12 of 48 images.` with the partial grid kept on screen.
+  - Collection: saved images appear newest first with dimension badges (observed `910 × 388`, `626 × 544`, `1080 × 1080`); tapping opens the viewer with Share and Remove from collection. Share opens the system share sheet (Honor chooser) for the `FileProvider` URI; Remove asks for confirmation, deletes the copy, shows `Removed from collection` and falls back to the `Nothing saved yet` empty state with a `Discover images` button.
+  - Persistence: after `am force-stop` and relaunch, saved images are still listed in the Collection tab (two-image collection during the first pass; the Baidu-saved image on the final build).
+  - Tests: 67 host tests pass (4 network-gated skipped), `flutter analyze` is clean, 7 Flutter tests pass.
+
+Not yet verified: Android versions/OEM ROMs beyond the two targets above; PocketTube and PicPocket on `x86_64`; pinch-to-zoom gestures by an automated test (implemented with `InteractiveViewer`); third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp`, `certifi` and `icrawler` (`lxml`, `Pillow`, `PyYAML` are exercised through icrawler on device; pure-Python `idna` was only checked at build time).
 
 ## Dependency preflight
 
@@ -262,7 +274,7 @@ The scripts use fast mirrors by default (`PYTHON_MIRROR`, `RUSTUP_DIST_SERVER`, 
 ### Common libraries cheat sheet (based on dependency type)
 
 - Expected to work (pure Python; verify per package on device): `flask`, `requests`, `httpx`, `starlette`, `uvicorn` (base), `jinja2`, `SQLAlchemy` (pure-Python mode), `Django` (pure Python + stdlib `sqlite3`).
-- Chaquopy index native wheels (visible in the repo; version/ABI match must be tested): `numpy`, `pillow`, `cryptography`, `aiohttp`.
+- Chaquopy index native wheels (visible in the repo; version/ABI match must be tested): `numpy`, `pillow`, `cryptography`, `aiohttp`. For CPython 3.13 the index also has `lxml`, `Pillow` and `PyYAML` wheels, which is why `icrawler_core` targets Python 3.13; the index currently publishes those three only up to `cp313`.
 - Solved via local recipes: `pydantic-core 2.50.5` and `orjson 3.13.0` (`arm64-v8a` + `x86_64`, CPython 3.14), enabling latest `pydantic 2.x` / `fastapi 0.170.2`.
 - Still unavailable without a recipe: `curl-cffi`, `pandas`, `torch`, `tensorflow`, and anything depending on subprocesses / a JS runtime (for example yt-dlp's full YouTube support).
 
@@ -296,10 +308,42 @@ requirements = ["yt-dlp==2026.12.12", "certifi==2026.11.20"]
 - **Build**: `cd apps/pockettube && ./scripts/build-android.sh arm64` (or `x86_64`) builds the AAR, copies it into `android/app/libs/`, and produces a 26.5 MB release APK one ABI at a time.
 - **Engine limits** (also shown in the app's About sheet): no ffmpeg, so split DASH/HLS video+audio streams cannot be merged (Bilibili video formats are hidden and only its audio-only formats download; AcFun's single-file HLS formats are offered); no JavaScript runtime, so yt-dlp's YouTube challenge solving is disabled and the site was not reachable from the test network; pure-Python dependencies only (no `curl-cffi`, `brotli` or `pycryptodomex` extras); no subprocesses.
 
+## icrawler and the PicPocket app
+
+[`examples/icrawler_core`](examples/icrawler_core) shows the other dependency path: a library with native dependencies whose Android wheels already exist in Chaquopy's package index.
+
+```toml
+[package]
+name = "icrawler_core"
+module = "icrawler_core"
+
+[android]
+namespace = "io.github.intersetwq.pymobile.icrawlercore"
+java_class = "IcrawlerCore"
+abis = ["arm64-v8a", "x86_64"]
+python_version = "3.13"
+
+[python]
+requirements = ["icrawler==0.6.10"]
+```
+
+- `icrawler` 0.6.10 (MIT, last release 2025-02) is an image-crawler framework with built-in Bing, Baidu and Google image search crawlers. It depends on `requests`, `beautifulsoup4`, `lxml`, `Pillow` and `PyYAML`.
+- Targeting **Python 3.13** lets Chaquopy's wheel index supply the native pieces: `pymobile preflight` reports `lxml 5.3.0`, `pillow 11.0.0` and `pyyaml 6.0.3` as `native chaquopy` (and the pure-Python packages from PyPI). The index has no `cp314` wheels for those three, which is why this core does not use Python 3.14.
+- `pymobile bind -p examples/icrawler_core --abis arm64-v8a` produces a 15.9 MB AAR with the generated `IcrawlerCore` bridge. Building takes longer on a slow network the first time because Chaquopy downloads its native wheels from `chaquo.com`.
+- The Python core (`icrawler_core.service`) runs icrawler's Bing/Baidu crawlers in a worker thread, subclasses `ImageDownloader` to report every completed file and to honour cancellation, and keeps search results in an ephemeral cache. `POST /api/v1/search` starts a job, `GET /api/v1/search/<id>` returns the growing image list, `POST /api/v1/search/<id>/cancel` stops it, and `/api/v1/library` (`POST`, `GET`, `DELETE`, `.../content`) manages saved copies persisted in `library.json`. Starting a new search cancels the old one and clears its cache.
+
+[`apps/picpocket`](apps/picpocket) is the second Flutter app, built on that AAR:
+
+- **Discover tab**: keyword search with a Bing/Baidu switch and a 12/24/36/48 result picker; live status card with progress and Cancel; a 3-column grid that fills in as images arrive; tap for a full-screen pinch-to-zoom viewer with a bookmark button that saves the image to the collection.
+- **Collection tab**: saved images in a grid with dimension badges; Share opens the Android share sheet through `FileProvider`, Remove asks for confirmation and deletes the file; empty, loading and error states included. The collection survives restarts.
+- **About sheet**: core, icrawler and Python versions from `/health`, plus engines and limits.
+- **Build**: `cd apps/picpocket && ./scripts/build-android.sh arm64` (or `x86_64`) builds the AAR, copies it into `android/app/libs/`, and produces a release APK one ABI at a time.
+- **Limits**: results are scraped from public Bing/Baidu image search pages, so page changes or captchas surface as zero results or an error message; icrawler's Bing parser only extracts `.jpg` URLs; searches run in the app process and stop if Android kills it; files stay in app-private storage (`filesDir/icrawler/`) and leave the app via Share.
+
 ## Scope and limitations
 
 - **Android only; guaranteed scope is pure Python + stdlib plus explicitly provided local wheels.** `sqlite3`, `ssl`, `ctypes` and other CPython stdlib C modules come from the Chaquopy runtime and are verified (`sqlite3`/`http.server`). Third-party native packages must hit a Chaquopy wheel or be supplied via `wheelhouse`/local `.whl`.
-- **Local wheels must match the target**: Python major.minor, ABI and `min_sdk` must match `[android]`; existing wheels cover `cp314` + `arm64-v8a`/`x86_64` + API 24+, and rely on `libpython3.14.so` from Chaquopy's 3.14 runtime. Only two packages are hand-built so far.
+- **Local wheels must match the target**: Python major.minor, ABI and `min_sdk` must match `[android]`; existing local wheels cover `cp314` + `arm64-v8a`/`x86_64` + API 24+, and rely on `libpython3.14.so` from Chaquopy's 3.14 runtime. Only two packages are hand-built so far (`pydantic-core`, `orjson`); `icrawler_core` instead uses Chaquopy-index native wheels for Python 3.13 (`lxml`, `Pillow`, `PyYAML`).
 - **No iOS**: needs `Python-Apple-support` + Swift bridge + `.so` → signed framework post-processing, plus in-process adapters (no subprocess, JavaScriptCore, certifi). Planned for a later version.
 - **One Chaquopy module per app**: Chaquopy allows only one module per app to apply its plugin; ensure the consumer app does not apply it elsewhere.
 - **Size floor**: stdlib + CPython + OpenSSL/SQLite runtime means roughly 10+ MB per ABI; heavy local wheels add more (fastapi_v2 dual-ABI AAR is 26.3 MB). Not comparable to a 2 MB Go hello world; single-ABI plus stdlib trimming helps.
@@ -323,7 +367,9 @@ pymobile/
 ├── examples/fastapi_core/ # FastAPI with pydantic v1 (pure Python, Python 3.13)
 ├── examples/fastapi_v2/  # latest FastAPI + pydantic v2 + local pydantic-core/orjson wheels
 ├── examples/ytdlp_core/  # yt-dlp downloader service core (loopback HTTP API, stdlib + yt-dlp)
+├── examples/icrawler_core/ # icrawler image search core (Bing/Baidu, Python 3.13 + Chaquopy native wheels)
 ├── apps/pockettube/      # Flutter Android app consuming the ytdlp_core AAR
+├── apps/picpocket/       # Flutter Android app consuming the icrawler_core AAR
 ├── scripts/build-pyo3-wheel-android.sh     # generic PyO3/maturin Android wheel builder
 ├── scripts/build-pydantic-core-android.sh  # pydantic-core wrapper
 ├── scripts/build-orjson-android.sh         # orjson wrapper
@@ -335,6 +381,7 @@ pymobile/
 │   ├── test_preflight.py
 │   ├── test_service_host.py
 │   ├── test_ytdlp_core.py # format classification + ytdlp_core HTTP service (fake yt-dlp)
+│   ├── test_icrawler_core.py # validation + icrawler_core HTTP service (fake icrawler)
 │   └── android-consumer/ # minimal Android app consuming an AAR (device/emulator verification)
 ├── pyproject.toml
 └── README.md
@@ -356,6 +403,6 @@ dist/<name>-<version>-android.aar     # classes.jar (bridge) + assets/chaquopy +
 
 1. Verify `x86_64` in CI and more OEM ROMs/Android versions; add device tests for pure-Python requirements imports.
 2. iOS: `Python-Apple-support` runtime + generated Swift bridge + XCFramework, plus capability adapters (no subprocess, CA bundle, JS runtime).
-3. Native extensions: `pydantic-core 2.50.5` and `orjson 3.13.0` recipes for CPython 3.14 on `arm64-v8a` + `x86_64`, `wheelhouse` resolution, and device + x86_64 emulator verification are done. Next: CPython 3.13 wheels; C/C++ packages such as `lxml` and `pandas` (need CMake/Meson/autotools cross recipes); turn `scripts/` into a manifest-driven wheel farm and publish a remote index so projects no longer carry a local wheelhouse.
+3. Native extensions: `pydantic-core 2.50.5` and `orjson 3.13.0` recipes for CPython 3.14 on `arm64-v8a` + `x86_64`, `wheelhouse` resolution, and device + x86_64 emulator verification are done; `icrawler_core` uses Chaquopy-index native wheels (`lxml`, `Pillow`, `PyYAML`) on Python 3.13. Next: C/C++ packages not in the Chaquopy index such as `pandas` or `curl-cffi` (need CMake/Meson/autotools cross recipes); turn `scripts/` into a manifest-driven wheel farm and publish a remote index so projects no longer carry a local wheelhouse.
 4. Desktop target: generate Nuitka/PyInstaller executables from the same `pymobile.toml` ("one core, four targets").
 5. Optional: standard templates for common bridge patterns (event callbacks, streaming progress) instead of generic FFI code generation.
