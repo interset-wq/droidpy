@@ -1,0 +1,24 @@
+# pymobile acceptance example: a QILV-style service core in pure Python.
+
+[package]
+name = "qilv_core"
+version = "0.1.0"
+module = "qilv_core"
+description = "QILV-style local-first service core using only the standard library"
+
+[service]
+start = "start"
+stop = "stop"
+version = "version"
+
+[android]
+namespace = "io.github.intersetwq.pymobile.qilvcore"
+java_class = "QilvCore"
+abis = ["arm64-v8a", "x86_64"]
+min_sdk = 24
+compile_sdk = 36
+python_version = "3.14"
+
+[python]
+# Pure-Python requirements, for example: requirements = ["requests==2.32.3"].
+requirements = []

@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.pymobile/
+dist/
+build/
+.gradle/
+.kotlin/
+local.properties
+*.aar
+tests/android-consumer/app/build/
+tests/android-consumer/build/
+tests/android-consumer/.gradle/
+tests/android-consumer/.kotlin/
+
+!tests/android-consumer/app/libs/.gitkeep

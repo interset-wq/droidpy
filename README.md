@@ -1,0 +1,318 @@
+# pymobile
+
+Turn a pure-Python service core into a self-contained Android AAR with **one command** — a Python counterpart to `gomobile bind` (v0.1, Android first).
+
+`pymobile` does not reinvent the Python runtime. It packages the whole chain — project config → generated Gradle project → CPython runtime + stdlib + dependencies + generated Java bridge → self-contained AAR — behind one CLI. Runtime and packaging are powered by [Chaquopy 17.2](https://chaquo.com/chaquopy/).
+
+The acceptance example is [`examples/qilv_core`](examples/qilv_core): a pure-Python (`http.server` + `sqlite3`) reimplementation of qilv's `backend/mobile/core.go` contract, verified on a physical device. [`examples/fastapi_core`](examples/fastapi_core) and [`examples/fastapi_v2`](examples/fastapi_v2) verify FastAPI stacks, the latter with locally built `pydantic-core` and `orjson` Android wheels.
+
+## Quick start
+
+Requirements:
+
+- Host Python 3.11+ (stdlib only, no third-party dependencies)
+- Android SDK (`platforms/android-36` or the configured `compile_sdk`), JDK 17+
+- A build-machine Python with `pip`, matching the major.minor of `[android] python_version` (Chaquopy 17 requirement). `pymobile` auto-detects one; if missing, install one with `uv python install 3.14` or point `[android] build_python` / `PYMOBILE_BUILD_PYTHON` at it.
+
+```bash
+# Optional: pip install -e . from the repository root; otherwise use PYTHONPATH
+cd examples/qilv_core
+PYTHONPATH=../.. python3 -m pymobile doctor
+PYTHONPATH=../.. python3 -m pymobile bind -p .
+```
+
+Outputs:
+
+```
+dist/qilv_core-0.1.0-android.aar     # self-contained: bridge class + CPython + stdlib + site-packages + native libs
+dist/qilv_core-0.1.0-android.json    # metadata: ABIs, SHA-256, versions, bridge class, ...
+```
+
+Two ABIs (`arm64-v8a` + `x86_64`) produce about 19 MB; a single ABI is about 10 MB.
+
+Other commands:
+
+```bash
+python3 -m pymobile preflight -p .                              # dependency preflight only
+python3 -m pymobile inspect dist/qilv_core-0.1.0-android.aar    # summarize AAR contents
+python3 -m pymobile bind -p . --abis arm64-v8a                  # build one ABI
+python3 -m pymobile bind -p . --verbose                         # stream the full Gradle log
+python3 -m pymobile bind -p . --skip-preflight                  # skip preflight, go straight to Gradle
+```
+
+## Using the AAR in an Android app
+
+The generated AAR is self-contained; the app module does **not** need to apply the Chaquopy plugin:
+
+```groovy
+// app/build.gradle
+android {
+    defaultConfig {
+        ndk { abiFilters 'arm64-v8a' }   // pick the ABI(s) you need
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+}
+dependencies {
+    implementation files("libs/qilv_core-0.1.0-android.aar")
+}
+```
+
+```xml
+<!-- The library manifest already merges INTERNET; allow loopback HTTP in the app -->
+<application android:usesCleartextTraffic="true" ... />
+```
+
+```kotlin
+import io.github.intersetwq.pymobile.qilvcore.QilvCore
+
+val port = QilvCore.start(applicationContext, dataDir, token)
+val version = QilvCore.version()
+// GET http://127.0.0.1:$port/health
+// GET http://127.0.0.1:$port/api/v1/tracks  (Authorization: Bearer $token)
+QilvCore.stop()
+```
+
+`QilvCore.start` can be called from a background thread; repeated calls return the port returned by the Python `start()` function. Python exceptions surface in Java as `PyException`.
+
+A complete runnable consumer is in [`tests/android-consumer`](tests/android-consumer) (plain Java activity + `HttpURLConnection`, no Flutter or Kotlin dependency). Build `arm64-v8a` by default, or pass `-Pabi=x86_64`.
+
+## Project conventions
+
+### `pymobile.toml`
+
+```toml
+[package]
+name = "qilv_core"          # artifact name, default Java class source
+version = "0.1.0"
+module = "qilv_core"        # importable package under src/
+description = "..."
+
+[service]
+start = "start"             # start(data_dir: str, token: str) -> int (required)
+stop = "stop"               # stop() -> None (optional; remove the key to omit)
+version = "version"         # version() -> str (optional)
+
+[android]
+namespace = "io.github.intersetwq.pymobile.qilvcore"  # package of the generated Java class
+java_class = "QilvCore"     # optional; defaults to UpperCamelCase(name)
+abis = ["arm64-v8a", "x86_64"]   # 64-bit ABIs only (Chaquopy 17 / Python 3.12+)
+min_sdk = 24
+compile_sdk = 36
+python_version = "3.14"     # Chaquopy supports 3.10–3.15
+# build_python = "/path/to/python3.14"   # optional: build-machine Python with pip
+
+[python]
+requirements = ["requests==2.32.3"]      # pure-Python / native requirements for Chaquopy pip
+# requirements_file = "requirements.txt"  # optional: -r file
+# wheelhouse = "wheels"                  # optional: local wheel directory (pip --find-links)
+```
+
+Configuration is validated statically before `bind`: package directory, `__init__.py`, service functions declared in `[service]`, local wheel existence, wheelhouse existence, and ABI names.
+
+### Python service interface
+
+```python
+def start(data_dir: str, token: str) -> int:
+    """Start the service and return the loopback port on 127.0.0.1. Repeated calls return the same port."""
+
+def stop() -> None:
+    """Stop the service; safe to call when already stopped."""
+
+def version() -> str:
+    """Return the core version."""
+```
+
+v0.1 supports this bootstrap/service pattern only. It covers qilv's architecture: a tiny bridge surface, while business logic talks over localhost HTTP + token, so Flutter/Kotlin/Swift needs no Python knowledge. Arbitrary function-level FFI code generation is out of scope.
+
+### Generated Java bridge
+
+```java
+public final class QilvCore {
+    public static synchronized int start(Context context, String dataDir, String token);
+    public static synchronized void stop();
+    public static synchronized String version();
+}
+```
+
+Internally the first call runs `Python.start(new AndroidPlatform(context.getApplicationContext()))`, then `Python.getInstance().getModule("qilv_core").callAttr("start", dataDir, token).toInt()`.
+
+## Verified
+
+- Host unit tests: config parsing, local wheel / wheelhouse validation, bridge/template rendering, AAR inspection, preflight wheel compatibility / report formatting, and example service behavior (start, 401 auth, 201 create, 200 list, persistence across restart, idempotent stop). Default offline run: **37 passed, 4 skipped**. With `PYMOBILE_LIVE_TESTS=1`: **15 preflight tests pass**, including pinned FastAPI stack, latest FastAPI flagged for missing `pydantic-core`, and `examples/fastapi_v2` resolved through the wheelhouse.
+- Build: `pymobile bind` with Chaquopy 17.2.0 + AGP 9.3.1 + Gradle 9.5.0 produces about 19 MB AAR for `arm64-v8a` + `x86_64` (stdlib example).
+- Pure-Python dependency: adding `requirements = ["idna==3.10"]` in a temp project built successfully; `assets/chaquopy/requirements-common.imy` grew from 22 B to about 103 KB.
+- Native wheels built from source for CPython 3.14 / Android:
+  - `pydantic-core 2.50.5`: `pydantic_core-2.50.5-cp314-cp314-android_24_arm64_v8a.whl` (2.3 MB) and `..._android_24_x86_64.whl` (2.5 MB)
+  - `orjson 3.13.0`: `orjson-3.13.0-cp314-cp314-android_24_arm64_v8a.whl` (about 287 KB) and `..._android_24_x86_64.whl` (about 295 KB)
+  - Both export their `PyInit_*` symbols and depend on `libpython3.14.so`; all live in `examples/fastapi_v2/wheels/` and resolve through `wheelhouse = "wheels"`.
+- FastAPI (pure-Python stack): `examples/fastapi_core` (`fastapi==0.120.0` + `pydantic==1.10.24` + `uvicorn==0.34.0`, Python 3.13) builds a 12.5 MB single-ABI AAR and passes on device: Python 3.13.16 runtime, routes return 200/401/201/200, `PYMOBILE_TEST_RESULT: PASS`.
+- FastAPI (latest + pydantic v2): `examples/fastapi_v2` (`fastapi==0.170.2` + `pydantic==2.14.4` + `pydantic-core 2.50.5` + `orjson==3.13.0` + `uvicorn==0.58.0`, Python 3.14) builds a 26.3 MB dual-ABI AAR, verified on both targets:
+  - Physical device (Huawei DIO-AN00, Android 12, `arm64-v8a`): `/health` returns `200 {"status":"ok","version":"0.1.0","python":"3.14.8","orjson":"3.13.0"}`, no token → `401`, `POST` → `201`, `GET` → `200`, `PYMOBILE_TEST_RESULT: PASS`.
+  - Emulator (`notes_test` AVD, Android 16, `x86_64`): building the consumer with `-Pabi=x86_64` produces the same PASS with the same `/health` payload.
+- Consumer app: `tests/android-consumer` adds the AAR only via `implementation files("...aar")` and builds successfully.
+
+Not yet verified: Android versions/OEM ROMs beyond the two targets above; third-party `requirements` import beyond `pydantic-core`/`orjson` (pure-Python `idna` was only checked at build time).
+
+## Dependency preflight
+
+`pymobile bind` runs dependency preflight before Gradle, turning a two-minute Gradle/pip failure into a readable report in seconds. Disable with `bind --skip-preflight`; run standalone with `pymobile preflight`.
+
+Preflight resolves the full transitive graph of `requirements` / `requirements_file` for the target Python version, `min_sdk` and ABI, classifying each package as:
+
+- `pure`: pure-Python wheel from PyPI;
+- `native`: Android wheel matching the target (PyPI `android_*` tag, Chaquopy index, local `.whl`, or `wheelhouse`);
+- problems: no usable wheel (sdist only / desktop wheels only / partial ABI coverage / version conflict), with the dependency chain and a fix hint.
+
+Sample output for latest FastAPI without a `pydantic-core` wheel:
+
+```
+Dependency preflight (Python 3.13, minSdk 24, ABIs arm64-v8a)
+  ok      fastapi            0.170.2  pure    pypi
+  ...
+Problems (1):
+  - pydantic-core (required by: fastapi 0.170.2 -> pydantic 2.14.4)
+      version 2.50.5 has no wheel compatible with CPython 3.13 on Android (arm64-v8a); ...
+      hint: pydantic v2 requires this Rust extension and no Android wheel exists. Pin pydantic==1.10.24 together with a FastAPI release that supports pydantic v1 (for example fastapi==0.120.0).
+Preflight result: problems found; the Gradle build would fail.
+```
+
+Implementation notes:
+
+- The worker (`pymobile/_preflight_worker.py`) runs under the build-machine Python and reuses pip's vendored `packaging` for PEP 508 parsing, version specifiers and marker evaluation; the main tool stays dependency-free.
+- Results are cached in `<project>/.pymobile/cache/preflight/` for 24 hours (subsequent runs are sub-second). The worker prefers IPv4 and uses gzip to stay usable on broken-IPv6 / slow networks.
+- Network/worker failures report `skipped` and let the build continue; only confirmed missing wheels block the build (with the `--skip-preflight` escape hatch).
+- Exact pins (e.g. `pydantic-core==2.50.5`) fetch only that release's metadata instead of huge full indexes.
+- **Local `.whl`**: paths in `requirements` (relative to project root or absolute) are validated and their `Requires-Dist` metadata feeds the graph; they show as `native local`, with a warning when incompatible with the target.
+- **Wheelhouse**: `[python] wheelhouse = "wheels"` is passed to Chaquopy pip as `--find-links`; preflight scans all `*.whl` in the directory, matching each wheel against the target Python / ABI / `min_sdk` and showing selected ones as `native wheelhouse`. Multiple ABIs of the same package in one directory cover multi-ABI builds automatically.
+- Preflight is an approximate resolver (no full backtracking solver); it catches "definitely unbuildable" graphs early, and Chaquopy pip remains the final authority.
+
+## Notable libraries and FastAPI
+
+What can be guaranteed depends on whether the package contains native extensions:
+
+- **Pure-Python packages** (`py3-none-any` or pure wheel on PyPI): install and package normally; still worth a device import smoke test per package.
+- **Native packages**: usable only when an Android wheel exists in the [Chaquopy package index](https://chaquo.com/pypi-13.1/) **or the project provides a locally built `.whl`** via `wheelhouse`/`requirements`. Chaquopy 17 pip is `--only-binary` and never builds from source. The Chaquopy index currently has about 133 packages (`aiohttp`, `cryptography`, `numpy`, `pillow`, ...) and no `pydantic-core` or `orjson`.
+
+### FastAPI results
+
+| Stack | Result |
+| --- | --- |
+| `fastapi==0.170.2` + `pydantic==2.14.4` + local `pydantic-core 2.50.5` + `orjson==3.13.0` + `uvicorn==0.58.0` (Python 3.14) | **Works; verified on device and x86_64 emulator** (`examples/fastapi_v2`) |
+| `fastapi==0.120.0` + `pydantic==1.10.24` (pure Python) + `uvicorn==0.34.0` (Python 3.13) | **Works; verified on device** (`examples/fastapi_core`) |
+| Latest `fastapi` without a `pydantic-core` wheel | Rejected by preflight with a `pydantic-core` hint; Chaquopy index has no wheel and pip will not build from source |
+
+pydantic v1 is in maintenance mode; new projects should follow `examples/fastapi_v2`. The local `pydantic-core`/`orjson` wheels currently cover `arm64-v8a` + `x86_64` on CPython 3.14 only.
+
+### Local wheels and native recipes (pydantic-core, orjson)
+
+Recommended: use a wheelhouse so pip and preflight pick the right ABI automatically:
+
+```toml
+[python]
+wheelhouse = "wheels"
+requirements = [
+    "fastapi==0.170.2",
+    "pydantic==2.14.4",
+    "orjson==3.13.0",
+    "uvicorn==0.58.0",
+]
+```
+
+Individual wheels can also be listed directly in `requirements` (path relative to project root or absolute).
+
+Build recipes (generic script: [`scripts/build-pyo3-wheel-android.sh`](scripts/build-pyo3-wheel-android.sh); `build-pydantic-core-android.sh` and `build-orjson-android.sh` are thin wrappers):
+
+- Source: PyPI sdist of a PyO3/maturin package (`pydantic-core==2.50.5`, `orjson==3.13.0`)
+- Target: CPython 3.14 / `aarch64-linux-android` and `x86_64-linux-android`, API 24 (wheel tags `android_24_arm64_v8a`, `android_24_x86_64`)
+- Python headers/libs: official **Python 3.14.8 Android embeddable package** (`prefix/include/python3.14`, `prefix/lib/libpython3.14.so`), which is the same build as Chaquopy's 3.14.8 runtime
+- Toolchain: Rust 1.100.1 + `rustup target add` via `rsproxy.cn`; NDK 28.2.13676358 `aarch64-linux-android24-clang` / `x86_64-linux-android24-clang`; maturin 1.17.3 via `uvx` with USTC PyPI mirror; crates via `rsproxy.cn` sparse index
+- Cross env: `PYO3_CROSS=1`, `PYO3_CROSS_PYTHON_VERSION=3.14`, `PYO3_CROSS_PYTHON_IMPLEMENTATION=CPython`, `PYO3_CROSS_LIB_DIR=<prefix>/lib`, release build with thin LTO to limit memory; `CC_<target>` / `CXX_<target>` / `AR_<target>` exported for crates using `cc-rs`
+- Outputs in `examples/fastapi_v2/wheels/`:
+  - `pydantic_core-2.50.5-cp314-cp314-android_24_arm64_v8a.whl` (2.3 MB, `_pydantic_core.cpython-314-aarch64-linux-android.so` 5.5 MB)
+  - `pydantic_core-2.50.5-cp314-cp314-android_24_x86_64.whl` (2.5 MB)
+  - `orjson-3.13.0-cp314-cp314-android_24_arm64_v8a.whl` (about 287 KB)
+  - `orjson-3.13.0-cp314-cp314-android_24_x86_64.whl` (about 295 KB)
+  - All export `PyInit_*`, depend on `libpython3.14.so`, `libdl.so`, `libm.so`, `libc.so`
+- Build time on this 4-core machine: pydantic-core about 3m44s (arm64) and 3m22s (x86_64); orjson about 17s per ABI after crates are cached
+- orjson specifics: C dependency compiled with `cc-rs`; `orjson 3.13.0`'s `build.rs` picks AVX512 using the **host** `#[cfg(target_arch = "x86_64")]`, which breaks cross builds to aarch64; [`scripts/patches/orjson-build-rs.py`](scripts/patches/orjson-build-rs.py) replaces it with a runtime check of `CARGO_CFG_TARGET_ARCH` / `CARGO_CFG_TARGET_OS` (idempotent)
+
+Regenerate (all ABIs by default; override `ABIS=arm64-v8a` etc.):
+
+```bash
+ANDROID_HOME=/path/to/android-sdk ./scripts/build-pydantic-core-android.sh
+ANDROID_HOME=/path/to/android-sdk ./scripts/build-orjson-android.sh
+# generic form:
+./scripts/build-pyo3-wheel-android.sh <pypi-name> <version> [dest-dir]
+```
+
+The scripts use fast mirrors by default (`PYTHON_MIRROR`, `RUSTUP_DIST_SERVER`, `PYPI_MIRROR`, `PYPI_PACKAGES_MIRROR` can be overridden) and reuse `WORK_DIR` (default `/tmp/pymobile-pyo3-build`).
+
+### Common libraries cheat sheet (based on dependency type)
+
+- Expected to work (pure Python; verify per package on device): `flask`, `requests`, `httpx`, `starlette`, `uvicorn` (base), `jinja2`, `SQLAlchemy` (pure-Python mode), `Django` (pure Python + stdlib `sqlite3`).
+- Chaquopy index native wheels (visible in the repo; version/ABI match must be tested): `numpy`, `pillow`, `cryptography`, `aiohttp`.
+- Solved via local recipes: `pydantic-core 2.50.5` and `orjson 3.13.0` (`arm64-v8a` + `x86_64`, CPython 3.14), enabling latest `pydantic 2.x` / `fastapi 0.170.2`.
+- Still unavailable without a recipe: `curl-cffi`, `pandas`, `torch`, `tensorflow`, and anything depending on subprocesses / a JS runtime (for example yt-dlp's full YouTube support).
+
+## Scope and limitations
+
+- **Android only; guaranteed scope is pure Python + stdlib plus explicitly provided local wheels.** `sqlite3`, `ssl`, `ctypes` and other CPython stdlib C modules come from the Chaquopy runtime and are verified (`sqlite3`/`http.server`). Third-party native packages must hit a Chaquopy wheel or be supplied via `wheelhouse`/local `.whl`.
+- **Local wheels must match the target**: Python major.minor, ABI and `min_sdk` must match `[android]`; existing wheels cover `cp314` + `arm64-v8a`/`x86_64` + API 24+, and rely on `libpython3.14.so` from Chaquopy's 3.14 runtime. Only two packages are hand-built so far.
+- **No iOS**: needs `Python-Apple-support` + Swift bridge + `.so` → signed framework post-processing, plus in-process adapters (no subprocess, JavaScriptCore, certifi). Planned for a later version.
+- **One Chaquopy module per app**: Chaquopy allows only one module per app to apply its plugin; ensure the consumer app does not apply it elsewhere.
+- **Size floor**: stdlib + CPython + OpenSSL/SQLite runtime means roughly 10+ MB per ABI; heavy local wheels add more (fastapi_v2 dual-ABI AAR is 26.3 MB). Not comparable to a 2 MB Go hello world; single-ABI plus stdlib trimming helps.
+- **Runtime constraints** (inherited from CPython on Android): GIL; no subprocesses; most of `multiprocessing` unavailable (use `multiprocessing.dummy`); `HOME` is the app's private directory; SSL uses the bundled certifi CA set instead of the system store; no console/TTY.
+- **Network needed for builds**: first build downloads Chaquopy/AGP from Maven and requirements from PyPI; preflight/wheel recipes need PyPI/index access.
+- **Tooling versions**: generated projects are pinned to AGP 9.3.1 + Gradle 9.5.0 + Java 17; change constants in `pymobile/__init__.py` and templates to upgrade.
+
+## Repository layout
+
+```
+pymobile/
+├── pymobile/
+│   ├── cli.py            # bind / preflight / inspect / doctor
+│   ├── config.py         # pymobile.toml parsing and static validation
+│   ├── templates.py      # Gradle project + Java bridge generation
+│   ├── android.py        # build pipeline, Gradle invocation, AAR inspection
+│   ├── preflight.py      # preflight orchestration and report rendering
+│   ├── _preflight_worker.py  # dependency resolver worker (runs under build Python)
+│   └── templates/gradle-wrapper/   # Gradle 9.5.0 wrapper (from the standard distribution)
+├── examples/qilv_core/   # acceptance example: qilv-style pure-Python service core
+├── examples/fastapi_core/ # FastAPI with pydantic v1 (pure Python, Python 3.13)
+├── examples/fastapi_v2/  # latest FastAPI + pydantic v2 + local pydantic-core/orjson wheels
+├── scripts/build-pyo3-wheel-android.sh     # generic PyO3/maturin Android wheel builder
+├── scripts/build-pydantic-core-android.sh  # pydantic-core wrapper
+├── scripts/build-orjson-android.sh         # orjson wrapper
+├── scripts/patches/orjson-build-rs.py      # orjson cross-compile patch (AVX512 cfg)
+├── tests/
+│   ├── test_config.py
+│   ├── test_bridge.py
+│   ├── test_inspect.py
+│   ├── test_preflight.py
+│   ├── test_service_host.py
+│   └── android-consumer/ # minimal Android app consuming an AAR (device/emulator verification)
+├── pyproject.toml
+└── README.md
+```
+
+Pipeline:
+
+```
+pymobile.toml + src/<module>/
+        │  pymobile bind
+        ▼
+<project>/.pymobile/android/          # generated Gradle project (pymobile-core library module)
+        │  Chaquopy 17.2 + AGP 9.3.1 + Gradle 9.5.0
+        ▼
+dist/<name>-<version>-android.aar     # classes.jar (bridge) + assets/chaquopy + jni/<abi>/ + libs/
+```
+
+## Roadmap
+
+1. Verify `x86_64` in CI and more OEM ROMs/Android versions; add device tests for pure-Python requirements imports.
+2. iOS: `Python-Apple-support` runtime + generated Swift bridge + XCFramework, plus capability adapters (no subprocess, CA bundle, JS runtime).
+3. Native extensions: `pydantic-core 2.50.5` and `orjson 3.13.0` recipes for CPython 3.14 on `arm64-v8a` + `x86_64`, `wheelhouse` resolution, and device + x86_64 emulator verification are done. Next: CPython 3.13 wheels; C/C++ packages such as `lxml` and `pandas` (need CMake/Meson/autotools cross recipes); turn `scripts/` into a manifest-driven wheel farm and publish a remote index so projects no longer carry a local wheelhouse.
+4. Desktop target: generate Nuitka/PyInstaller executables from the same `pymobile.toml` ("one core, four targets").
+5. Optional: standard templates for common bridge patterns (event callbacks, streaming progress) instead of generic FFI code generation.

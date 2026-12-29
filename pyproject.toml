@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pymobile"
+version = "0.1.0"
+description = "Embed pure-Python service cores into Android libraries with one command"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[project.scripts]
+pymobile = "pymobile.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pymobile*"]
+
+[tool.setuptools.package-data]
+pymobile = ["templates/gradle-wrapper/*", "templates/gradle-wrapper/gradle/wrapper/*"]
