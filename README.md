@@ -6,6 +6,8 @@ Turn a pure-Python service core into a self-contained Android AAR with **one com
 
 The acceptance example is [`examples/qilv_core`](examples/qilv_core): a pure-Python (`http.server` + `sqlite3`) reimplementation of qilv's `backend/mobile/core.go` contract, verified on a physical device. [`examples/fastapi_core`](examples/fastapi_core) and [`examples/fastapi_v2`](examples/fastapi_v2) verify FastAPI stacks, the latter with locally built `pydantic-core` and `orjson` Android wheels.
 
+[`examples/ytdlp_core`](examples/ytdlp_core) packages `yt-dlp` into an AAR, and [`apps/pockettube`](apps/pockettube) is a complete Flutter app using it: paste a link, analyze formats, download, track progress, and open or share the result.
+
 ## Quick start
 
 Requirements:
@@ -140,7 +142,7 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
 
 ## Verified
 
-- Host unit tests: config parsing, local wheel / wheelhouse validation, bridge/template rendering, AAR inspection, preflight wheel compatibility / report formatting, and example service behavior (start, 401 auth, 201 create, 200 list, persistence across restart, idempotent stop). Default offline run: **37 passed, 4 skipped**. With `PYMOBILE_LIVE_TESTS=1`: **15 preflight tests pass**, including pinned FastAPI stack, latest FastAPI flagged for missing `pydantic-core`, and `examples/fastapi_v2` resolved through the wheelhouse.
+- Host unit tests: config parsing, local wheel / wheelhouse validation, bridge/template rendering, AAR inspection, preflight wheel compatibility / report formatting, and example service behavior (start, 401 auth, 201 create, 200 list, persistence across restart, idempotent stop). Default offline run: **49 passed, 4 skipped**. With `PYMOBILE_LIVE_TESTS=1`: **15 preflight tests pass**, including pinned FastAPI stack, latest FastAPI flagged for missing `pydantic-core`, and `examples/fastapi_v2` resolved through the wheelhouse.
 - Build: `pymobile bind` with Chaquopy 17.2.0 + AGP 9.3.1 + Gradle 9.5.0 produces about 19 MB AAR for `arm64-v8a` + `x86_64` (stdlib example).
 - Pure-Python dependency: adding `requirements = ["idna==3.10"]` in a temp project built successfully; `assets/chaquopy/requirements-common.imy` grew from 22 B to about 103 KB.
 - Native wheels built from source for CPython 3.14 / Android:
@@ -152,8 +154,16 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
   - Physical device (Huawei DIO-AN00, Android 12, `arm64-v8a`): `/health` returns `200 {"status":"ok","version":"0.1.0","python":"3.14.8","orjson":"3.13.0"}`, no token → `401`, `POST` → `201`, `GET` → `200`, `PYMOBILE_TEST_RESULT: PASS`.
   - Emulator (`notes_test` AVD, Android 16, `x86_64`): building the consumer with `-Pabi=x86_64` produces the same PASS with the same `/health` payload.
 - Consumer app: `tests/android-consumer` adds the AAR only via `implementation files("...aar")` and builds successfully.
+- yt-dlp core + PocketTube app (`examples/ytdlp_core`, `apps/pockettube`), verified on the physical device (Huawei DIO-AN00, Android 12, `arm64-v8a`):
+  - `pymobile preflight` resolves `yt-dlp==2026.12.12` and `certifi==2026.11.20` as `pure pypi`; `pymobile bind --abis arm64-v8a` builds a 17.5 MB AAR (24.6 MB dual-ABI) with the generated `YtdlpCore` bridge.
+  - Release APK is 26.5 MB; app boots into Flutter, starts the embedded core (`YtdlpCore.start`) and the About sheet reports yt-dlp `2026.12.12`, Python `3.14.8`, core `0.1.0`, ffmpeg `not bundled`.
+  - Direct media URLs served through `adb reverse`: analyze, download, live progress (`13%`, `567 KB of 4.3 MB · 133 KB/s · 28s left`), completion and library persistence all work; a 400 KB mp4 and two 4.3 MB mp4 files were saved and listed.
+  - Bilibili (`BV1GJ411x7h7`): analyze lists 3 audio-only formats (204/103/44 kbps) and 12 merge-only formats are hidden with the ffmpeg notice; downloading the 44 kbps `.m4a` appears in the library as `M4A · 44 kbps · 1.1 MB` (the same service path run on the host produces a 1,167,163-byte AAC file, confirmed with `ffprobe`).
+  - AcFun (`ac35457073`): analyze lists 6 single-file HLS video formats with estimated sizes; starting the smallest showed live progress; cancelling moved the job to "Needs attention" (`Download cancelled.`) with a working Dismiss action.
+  - Library actions: `openFile` resolves to an external app chooser via `FileProvider`, share opens the system share sheet, delete asks for confirmation and removes the file, and the library survives app restarts.
+  - Tests: 49 host tests pass (4 network-gated skipped), `flutter analyze` is clean, 10 Flutter tests pass.
 
-Not yet verified: Android versions/OEM ROMs beyond the two targets above; third-party `requirements` import beyond `pydantic-core`/`orjson` (pure-Python `idna` was only checked at build time).
+Not yet verified: Android versions/OEM ROMs beyond the two targets above; PocketTube on `x86_64`; third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp` and `certifi` (pure-Python `idna` was only checked at build time).
 
 ## Dependency preflight
 
@@ -256,6 +266,36 @@ The scripts use fast mirrors by default (`PYTHON_MIRROR`, `RUSTUP_DIST_SERVER`, 
 - Solved via local recipes: `pydantic-core 2.50.5` and `orjson 3.13.0` (`arm64-v8a` + `x86_64`, CPython 3.14), enabling latest `pydantic 2.x` / `fastapi 0.170.2`.
 - Still unavailable without a recipe: `curl-cffi`, `pandas`, `torch`, `tensorflow`, and anything depending on subprocesses / a JS runtime (for example yt-dlp's full YouTube support).
 
+## yt-dlp and the PocketTube app
+
+[`examples/ytdlp_core`](examples/ytdlp_core) shows that a well-known pure-Python package works through the same pipeline with no new native wheels:
+
+```toml
+[package]
+name = "ytdlp_core"
+module = "ytdlp_core"
+
+[android]
+namespace = "io.github.intersetwq.pymobile.ytdlpcore"
+java_class = "YtdlpCore"
+abis = ["arm64-v8a"]
+python_version = "3.14"
+
+[python]
+requirements = ["yt-dlp==2026.12.12", "certifi==2026.11.20"]
+```
+
+- `pymobile preflight` classifies both requirements as `pure pypi`; no local wheel or wheelhouse is needed.
+- `pymobile bind -p examples/ytdlp_core --abis arm64-v8a` produces a 17.5 MB single-ABI AAR (24.6 MB for both ABIs).
+- The generated `YtdlpCore` bridge starts a stdlib `ThreadingHTTPServer` on 127.0.0.1 with Bearer-token auth. The Python side drives yt-dlp in background threads: `POST /api/v1/info` returns metadata and classified formats, `POST /api/v1/download` starts a job, and `/api/v1/jobs`, `/api/v1/jobs/<id>/cancel`, `/api/v1/files`, `/api/v1/files/<id>/content` and `DELETE /api/v1/files/<id>` cover progress, cancellation and the persisted file library (`library.json`).
+
+[`apps/pockettube`](apps/pockettube) is a Flutter app built on that AAR:
+
+- **Download tab**: paste a link, analyze it, inspect title/thumbnail/metadata, pick a single-file video+audio format or an audio-only format. Formats that need ffmpeg to merge separate streams are hidden and reported in a notice.
+- **Library tab**: live progress cards (percent, bytes, speed, ETA, cancel), failed/cancelled cards with yt-dlp's message, and saved files that can be opened through `FileProvider`, shared via the system share sheet, or deleted. `library.json` survives restarts.
+- **Build**: `cd apps/pockettube && ./scripts/build-android.sh arm64` (or `x86_64`) builds the AAR, copies it into `android/app/libs/`, and produces a 26.5 MB release APK one ABI at a time.
+- **Engine limits** (also shown in the app's About sheet): no ffmpeg, so split DASH/HLS video+audio streams cannot be merged (Bilibili video formats are hidden and only its audio-only formats download; AcFun's single-file HLS formats are offered); no JavaScript runtime, so yt-dlp's YouTube challenge solving is disabled and the site was not reachable from the test network; pure-Python dependencies only (no `curl-cffi`, `brotli` or `pycryptodomex` extras); no subprocesses.
+
 ## Scope and limitations
 
 - **Android only; guaranteed scope is pure Python + stdlib plus explicitly provided local wheels.** `sqlite3`, `ssl`, `ctypes` and other CPython stdlib C modules come from the Chaquopy runtime and are verified (`sqlite3`/`http.server`). Third-party native packages must hit a Chaquopy wheel or be supplied via `wheelhouse`/local `.whl`.
@@ -282,6 +322,8 @@ pymobile/
 ├── examples/qilv_core/   # acceptance example: qilv-style pure-Python service core
 ├── examples/fastapi_core/ # FastAPI with pydantic v1 (pure Python, Python 3.13)
 ├── examples/fastapi_v2/  # latest FastAPI + pydantic v2 + local pydantic-core/orjson wheels
+├── examples/ytdlp_core/  # yt-dlp downloader service core (loopback HTTP API, stdlib + yt-dlp)
+├── apps/pockettube/      # Flutter Android app consuming the ytdlp_core AAR
 ├── scripts/build-pyo3-wheel-android.sh     # generic PyO3/maturin Android wheel builder
 ├── scripts/build-pydantic-core-android.sh  # pydantic-core wrapper
 ├── scripts/build-orjson-android.sh         # orjson wrapper
@@ -292,6 +334,7 @@ pymobile/
 │   ├── test_inspect.py
 │   ├── test_preflight.py
 │   ├── test_service_host.py
+│   ├── test_ytdlp_core.py # format classification + ytdlp_core HTTP service (fake yt-dlp)
 │   └── android-consumer/ # minimal Android app consuming an AAR (device/emulator verification)
 ├── pyproject.toml
 └── README.md

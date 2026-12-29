@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- ytdlp_core writes downloads to <filesDir>/ytdlp/downloads. -->
+    <files-path name="pockettube_files" path="." />
+</paths>
