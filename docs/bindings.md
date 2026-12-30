@@ -109,6 +109,12 @@ wrapped as a Python callable by the bundled `_pymobile_runtime` helper. A
 Java value is a proxy that invokes the Python callable and converts arguments
 and results.
 
+> **M6.3 experimental backend:** `generate_bindings(config, runtime="jni")`
+> emits the same typed Java API against `PymobileObject` and
+> `io.github.intersetwq.pymobile.runtime.*` for the clean-room runtime spike
+> in `experiments/m6_runtime_spike/typed-app`. The default `pymobile bind`
+> backend remains Chaquopy until M6.5; the consumer-facing API is identical.
+
 ## Exceptions
 
 Generated calls catch Chaquopy's `PyException` and throw the generated

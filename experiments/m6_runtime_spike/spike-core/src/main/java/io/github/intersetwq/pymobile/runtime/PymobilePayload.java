@@ -1,4 +1,4 @@
-package io.github.intersetwq.pymobile.spike;
+package io.github.intersetwq.pymobile.runtime;
 
 import android.content.Context;
 import android.content.res.AssetManager;

@@ -15,18 +15,25 @@ small JNI bridge. The prefix itself is not rebuilt by these scripts.
 experiments/m6_runtime_spike/
 ├── runtime/
 │   ├── pymobile_loader.py       # meta-path finder for nativeLibraryDir + wheels
+│   ├── _pymobile_runtime.py     # generated-bindings Python helper
 │   └── m6probe/m6probe.py       # pure-Python wheel self-test
 ├── scripts/
 │   ├── package_payload.py       # builds stdlib zip, wheels, jniLibs, manifest
-│   └── build-spike.sh           # per-ABI payload + AAR + debug APK
+│   ├── generate_typed_bindings.py # generated Java with runtime="jni"
+│   └── build-spike.sh           # per-ABI payload + AAR + debug APKs
 ├── spike-core/
 │   ├── CMakeLists.txt           # libpymobile_bridge.so linking libpython3.14.so
 │   ├── src/main/c/pymobile_bridge.c
-│   ├── src/main/java/.../PymobileRuntime.java
-│   ├── src/main/java/.../PymobilePayload.java
+│   ├── src/main/java/.../spike/PymobileRuntime.java
+│   ├── src/main/java/.../runtime/PymobilePayload.java
+│   ├── src/main/java/.../runtime/PymobileBridge.java
+│   ├── src/main/java/.../runtime/PymobileObject.java
+│   ├── src/main/java/.../runtime/PymobileScope.java
+│   ├── src/main/java/.../runtime/PyException.java
 │   ├── src/main/jniLibs/        # generated + gitignored
 │   └── src/main/assets/         # generated + gitignored
 ├── spike-app/                   # runs payload install + runtime/module checks
+├── typed-app/                   # qilv_core generated QilvClient on JNI bridge
 ├── baseline-app/                # M5 Chaquopy runtime AAR baseline
 └── README.md
 ```
@@ -178,6 +185,64 @@ Artifact sizes for the M6.2 spike:
 
 M6.2 adds 53 native modules and the stdlib zip yet remains smaller than the
 M5 Chaquopy runtime AAR on both ABIs.
+
+## M6.3 results (native bridge + typed codegen)
+
+`generate_bindings(config, runtime="jni")` emits the same public M3 Java API
+(`QilvClient`, `Track`, `TrackStatus`, `TrackStore`, callbacks,
+`PymobileException`) with imports switched from Chaquopy to
+`io.github.intersetwq.pymobile.runtime.*`. `scripts/build-spike.sh` generates
+the qilv_core classes into `typed-app` and packages the qilv_core wheel into
+the payload; `PymobileBridge.initialize(context)` installs the M6.2 payload and
+starts Python, so `QilvClient.initialize(context)` works unchanged from the
+Java caller's point of view.
+
+Bridge mechanics verified in the spike:
+
+- **Handle table + release**: C owns a 1-based handle table with free-list
+  reuse (`PymobileObject` owns one strong Python reference per handle).
+  Generated methods open a thread-local `PymobileScope`; temporary handles
+  created by calls, attribute access, containers and conversions are closed
+  deterministically when the scope exits (including nested callback scopes).
+  Class handles are registered persistently in `PymobileHandles` and released
+  by `close()`; a `PhantomReference`/`ReferenceQueue` fallback releases handles
+  created outside generated scopes.
+- **Typed entry points**: generated methods keep the M3 signatures and
+  conversions for `bool`/`int`/`float`/`str`/`bytes`/`list`/`dict`/`Optional`/
+  POJOs/enums/handles/callbacks; `PymobileException` still exposes
+  `ValueError`/`TypeError` type, message and Python traceback, now formatted
+  by `traceback.format_exception` in the bridge.
+- **Callbacks + threads**: Java callbacks become Python callables through a C
+  Python type that attaches/detaches the JNI env and calls a generated
+  `PymobileCallback` proxy; Python-returned callables stay `PymobileObject`
+  callables. Every native entry uses `PyGILState_Ensure/Release`, so worker
+  threads and nested/re-entrant calls are safe.
+- **Stress**: 4 threads x 20 `listTracks`+`countByStatus` calls (160
+  concurrent calls), 5 re-entrant progress callbacks that call generated Java
+  APIs back into Python, 200 `failDemo("value")` exception storms, and 100
+  `TrackStore` open/close cycles with `openHandleCount()==0`.
+
+Results:
+
+- `arm64-v8a` Huawei DIO-AN00 (Android 12):
+  `PYMOBILE_M6_TYPED: tracks=2, callback=1:step 1 of 3;2:step 2 of 3;3:step 3 of 3;, async=ok, handle=closed, exception=ValueError`;
+  `PYMOBILE_M6_STRESS: concurrent=160 reentrant=5 exceptions=200 handle_cycles=100 native_handles=4/4/4`;
+  `PYMOBILE_M6_TYPED_RESULT: PASS`.
+- `x86_64` emulator (`notes_test`, API 36):
+  same typed result, `PYMOBILE_M6_STRESS: ... native_handles=3/3/3`,
+  `PYMOBILE_M6_TYPED_RESULT: PASS`.
+- M6.2 `spike-app` regression after moving `PymobilePayload` to the runtime
+  package: arm64 PASS (`payload id=cp314-arm64-v8a-ed0237b23775`,
+  `copy_ms=52 total_ms=57`, stale cleanup `stale_removed=1`).
+- `tests/test_bindings.py` adds `test_jni_runtime_generation` and keeps the
+  default Chaquopy golden output unchanged.
+
+Not verified in M6.3: PhantomReference GC fallback is not triggered by the
+stress test because deterministic `PymobileScope` closing releases all
+temporary handles (and Huawei's `System.gc()` did not visibly collect during
+the test); the fallback exists for handles created outside generated scopes.
+Production `pymobile bind` integration and payload AAR packaging remain for
+M6.5; the default generator backend is still Chaquopy.
 
 ## Gate G3 status
 

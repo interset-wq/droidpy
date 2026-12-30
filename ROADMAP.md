@@ -73,7 +73,7 @@ indicative and are re-baselined at every gate.
 | M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Done (device + emulator) |
 | M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Done (device + emulator) |
 | M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Done (device + emulator + Maven) |
-| M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | In progress (M6.1 + M6.2 done; M6.3 next) |
+| M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | In progress (M6.1-M6.3 done; M6.4 next) |
 | M7 Device matrix + 1.0 | Automated arm64 + x86_64 regression, v1.0.0 | 3 ew | 2028-01-17 - 2028-02-25 | Planned |
 
 Total: ~34 engineer-weeks. M1 must land first because every later milestone
@@ -460,15 +460,26 @@ split so each piece can be evaluated on its own.
       payload via the custom finder; details in
       `experiments/m6_runtime_spike/README.md`.
 
-### M6.3 Native bridge and typed codegen (3 ew)
+### M6.3 Native bridge and typed codegen (3 ew) - done
 
-- [ ] Replace Chaquopy `PyObject` usage in generated code with our JNI
+- [x] Replace Chaquopy `PyObject` usage in generated code with our JNI
       bridge: typed entry points, handle table, release/GC behaviour,
-      exception propagation, callbacks, thread attach/detach.
-- [ ] Re-run the M3 typed API on `qilv_core` unchanged from the Java
-      consumer's point of view.
-- [ ] Stress tests: concurrent calls, callback re-entrancy, leaked handles,
-      exception storms.
+      exception propagation, callbacks, thread attach/detach. Implemented as
+      `generate_bindings(..., runtime="jni")` over `PymobileObject`,
+      `PymobileBridge`, `PymobileScope`, `PymobileCallback` and `PyException`;
+      deterministic scopes close temporary handles and `PymobileHandles`
+      persists class handles with a PhantomReference fallback.
+- [x] Re-run the M3 typed API on `qilv_core` unchanged from the Java
+      consumer's point of view. `typed-app` runs the same `verifyTyped`
+      assertions (POJOs, enums, bytes, containers, Optional, callbacks,
+      async futures, handles, properties, close/use-after-close, ValueError
+      and TypeError tracebacks) on the arm64 Huawei device and x86_64
+      emulator: `PYMOBILE_M6_TYPED_RESULT: PASS`.
+- [x] Stress tests: concurrent calls, callback re-entrancy, leaked handles,
+      exception storms. 4 threads x 20 calls (160 concurrent), 5 re-entrant
+      callbacks, 200 exceptions, 100 handle open/close cycles; native handles
+      stayed `4/4/4` on arm64 and `3/3/3` on x86_64; details in
+      `experiments/m6_runtime_spike/README.md`.
 
 ### M6.4 Python-to-Java platform layer (1-2 ew)
 

@@ -5,7 +5,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.widget.TextView;
 
-import io.github.intersetwq.pymobile.spike.PymobilePayload;
+import io.github.intersetwq.pymobile.runtime.PymobilePayload;
 import io.github.intersetwq.pymobile.spike.PymobileRuntime;
 
 public class MainActivity extends Activity {

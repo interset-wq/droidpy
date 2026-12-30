@@ -1,6 +1,7 @@
 spike-core/src/main/jniLibs/
 spike-core/src/main/assets/
 baseline-app/libs/
+typed-app/src/main/java/io/github/intersetwq/pymobile/qilvcore/
 .gradle/
 build/
 **/build/

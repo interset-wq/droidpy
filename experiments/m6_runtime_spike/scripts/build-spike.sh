@@ -39,6 +39,7 @@ python3 scripts/package_payload.py \
   --abi "$ABI" \
   --triple "$TRIPLE" \
   --orjson-wheel "$ORJSON_WHEEL" \
+  --qilv-source "$REPO_ROOT/examples/qilv_core/src/qilv_core" \
   --runtime-dir runtime \
   --assets-dir spike-core/src/main/assets \
   --jni-dir spike-core/src/main/jniLibs \
@@ -52,5 +53,6 @@ if [ -f local.properties ]; then :; else
   printf 'sdk.dir=%s\n' "$SDK" > local.properties
 fi
 
-./gradlew :spike-core:assembleRelease :spike-app:assembleDebug \
+python3 scripts/generate_typed_bindings.py
+./gradlew :spike-core:assembleRelease :spike-app:assembleDebug :typed-app:assembleDebug \
   -Pabi="$ABI" -PpythonPrefix="$PREFIX" --no-daemon --console=plain

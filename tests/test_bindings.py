@@ -90,6 +90,32 @@ class GoldenBindingsTests(unittest.TestCase):
         self.assertIn("public final class Track", generated["Track.java"])
         self.assertIn("public final class PymobileException extends RuntimeException", generated["PymobileException.java"])
 
+    def test_jni_runtime_generation(self) -> None:
+        config = load_config(QILV)
+        generated = generate_bindings(config, runtime="jni")
+        self.assertEqual(generated, generate_bindings(config, runtime="jni"))
+        self.assertNotIn("com.chaquo.python", "\n".join(generated.values()))
+        client = generated["QilvClient.java"]
+        self.assertIn("import io.github.intersetwq.pymobile.runtime.PymobileObject;", client)
+        self.assertIn("import io.github.intersetwq.pymobile.runtime.PymobileScope;", client)
+        self.assertIn("try (PymobileScope scope = PymobileScope.open())", client)
+        self.assertIn("PymobileRuntime.persist(", client)
+        self.assertIn("object.persist();", generated["PymobileHandles.java"])
+        runtime = generated["PymobileRuntime.java"]
+        self.assertIn("PymobileBridge.initialize(application);", runtime)
+        self.assertIn("PymobileBridge.module(name).persist();", runtime)
+        self.assertIn("PymobileBridge.none().persist();", runtime)
+        self.assertIn(
+            "import io.github.intersetwq.pymobile.runtime.PyException;",
+            generated["PymobileException.java"],
+        )
+        self.assertEqual(
+            sorted(generated),
+            sorted(generate_bindings(config)),
+        )
+        with self.assertRaises(ValueError):
+            generate_bindings(config, runtime="unknown")
+
     def test_python_runtime_helper(self) -> None:
         for function in ("is_none", "none", "get_attr", "set_attr", "has_attr", "wrap_callback", "to_bytes"):
             self.assertIn(f"def {function}(", PYTHON_RUNTIME_SOURCE)
