@@ -82,6 +82,26 @@ QilvCore.stop()
 
 A complete runnable consumer is in [`tests/android-consumer`](tests/android-consumer) (plain Java activity + `HttpURLConnection`, no Flutter or Kotlin dependency). Build `arm64-v8a` by default, or pass `-Pabi=x86_64`.
 
+## Continuous integration
+
+GitHub Actions workflows live in `.github/workflows/`:
+
+- `tests.yml` - host unit tests on Python 3.12 and 3.14 plus the CJK source check; a second job runs `flutter pub get`, `dart format --output=none --set-exit-if-changed`, `flutter analyze` and `flutter test` for both apps.
+- `preflight-live.yml` - nightly and manually dispatched `PYMOBILE_LIVE_TESTS=1` preflight tests against PyPI and the Chaquopy index (Python 3.13 and 3.14 installed; needs network).
+- `build-aar.yml` - `qilv_core` preflight and `pymobile bind` for `x86_64` and `arm64-v8a` in separate single-ABI jobs; uploads the AAR and metadata JSON as artifacts.
+- `emulator-smoke.yml` - builds the `x86_64` AAR and the consumer debug APK, boots an API 36 `x86_64` AVD with `reactivecircus/android-emulator-runner`, then runs `scripts/ci-emulator-smoke.sh --skip-build --abi x86_64`. The script installs the APK, launches `MainActivity` and waits for `PYMOBILE_TEST_RESULT: PASS` in logcat; `build/ci-smoke/` (logcat, emulator log, failure screenshot) is uploaded on every run.
+
+The emulator job runs on `ubuntu-latest` by default. If the hosted runners available to the repository cannot provide KVM, set the repository variable `PYMOBILE_EMULATOR_RUNNER_JSON` to a JSON label array for a self-hosted Linux machine with KVM, for example `["self-hosted","linux","x64","kvm"]`.
+
+Run the same smoke test locally (boots an AVD headless, builds, installs, checks logcat, then stops the emulator):
+
+```bash
+./scripts/ci-emulator-smoke.sh --avd notes_test --abi x86_64
+./scripts/ci-emulator-smoke.sh --serial emulator-5554 --skip-build   # reuse a running emulator
+```
+
+Only one ABI is built per job and per invocation, matching the single-ABI build rule.
+
 ## Project conventions
 
 ### `pymobile.toml`

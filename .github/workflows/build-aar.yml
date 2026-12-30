@@ -1,0 +1,50 @@
+name: build-aar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-aar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qilv-core:
+    name: qilv_core AAR (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [x86_64, arm64-v8a]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Preflight
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m pymobile preflight -p examples/qilv_core --abis ${{ matrix.abi }}
+      - name: Bind AAR
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m pymobile bind -p examples/qilv_core --abis ${{ matrix.abi }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qilv_core-aar-${{ matrix.abi }}
+          path: examples/qilv_core/dist/*
+          if-no-files-found: error

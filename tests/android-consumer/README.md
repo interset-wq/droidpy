@@ -6,6 +6,21 @@ It starts the embedded Python service, calls `/health`, checks auth, creates a
 track, lists tracks and logs `PYMOBILE_TEST_RESULT: PASS` or `FAIL` under the
 `PymobileDemo` logcat tag.
 
+## One-command smoke test
+
+From the repository root, `scripts/ci-emulator-smoke.sh` builds the AAR and
+this app for one ABI, installs the debug APK on an emulator, waits for
+`PYMOBILE_TEST_RESULT: PASS` in logcat, and stops an emulator it started:
+
+```bash
+./scripts/ci-emulator-smoke.sh --avd notes_test --abi x86_64
+```
+
+Use `--serial SERIAL` to target an already running emulator, `--skip-build` to
+reuse the current `app/build/` outputs, and `--keep-running` to leave a booted
+emulator alive. Diagnostics (logcat, emulator log, failure screenshot) are
+written to `build/ci-smoke/` at the repository root.
+
 ## Run
 
 ```bash
