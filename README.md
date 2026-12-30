@@ -97,6 +97,8 @@ The emulator job runs on `ubuntu-latest` by default. GitHub-hosted Linux runners
 gh variable set PYMOBILE_EMULATOR_RUNNER_JSON --body '["self-hosted","linux","x64","kvm"]'
 ```
 
+The self-hosted runner must give its user read/write access to `/dev/kvm` (for example by adding it to the `kvm` group); the workflow installs platform-tools, the emulator, the API 36 platform/build-tools and the `google_apis` `x86_64` system image on that runner.
+
 Run the same smoke test locally (boots an AVD headless, builds, installs, checks logcat, then stops the emulator):
 
 ```bash

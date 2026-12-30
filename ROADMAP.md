@@ -120,26 +120,45 @@ touching a device. This is the safety net for all later work.
 - [x] Make the emulator check a script (`scripts/ci-emulator-smoke.sh`) that
       can also run locally.
 - [x] Document CI layout and how to reproduce a failing job locally.
-- [ ] Verify PocketTube and PicPocket x86_64 emulator smoke once (manual is
+- [x] Verify PocketTube and PicPocket x86_64 emulator smoke once (manual is
       fine) so later milestones know the baseline works.
-  - PocketTube `x86_64` release APK (27.0 MB): boots to the shell and gets
-    200 from `/health`, `/api/v1/jobs` and `/api/v1/files` on a warm launch.
-    The first cold launch on the emulator exceeded the app's 15 s health
-    timeout (`TimeoutException ... Future not completed`); tapping Try again
-    then returned 401 on authenticated calls until the app was relaunched.
-    Follow-up: raise the health timeout and make core start/token reuse
-    robust on slow cold starts.
-  - PicPocket `x86_64`: not yet checked; it needs `x86_64` native wheels for
-    `lxml`, `Pillow` and `PyYAML` (downloaded from `chaquo.com` during the
-    build).
+  - PocketTube `x86_64`: built a 17.7 MB AAR and 27.0 MB release APK. On a
+    warm launch the shell loads and `/health`, `/api/v1/jobs` and
+    `/api/v1/files` return 200. The first cold launch on the emulator took
+    longer than the app's 15 s health timeout (`TimeoutException after
+    0:00:15.000000: Future not completed`), and tapping Try again produced
+    401 on authenticated calls until a fresh app launch.
+  - PicPocket `x86_64`: built a 16.3 MB AAR (Chaquopy `x86_64` wheels for
+    `lxml`, `Pillow`, `PyYAML`) and 25.5 MB release APK. It installs, starts
+    the core (`/health` 200), and the Discover UI is present in the
+    uiautomator hierarchy (About, 24 images, Bing/Baidu, search field,
+    suggestion chips, both tabs). `adb screencap` returned a black frame
+    under SwiftShader while the hierarchy was present (emulator GPU capture
+    quirk, not an app failure). Activity recreation produced the same 401
+    token mismatch as below.
+  - Follow-up bug found by both checks (app side, not CI): `corePort` and
+    `coreToken` are `MainActivity` instance fields while the Python service
+    keeps its token in process-global module state. If Android recreates the
+    activity without killing the process, a new token is generated and the
+    existing Python server keeps the old one, so authenticated calls return
+    401 until the process restarts. Fix: keep the bridge token/port in a
+    process-scoped (companion/static) holder and raise the cold-start health
+    timeout on slow emulators.
 
-Status (2026-12-30): `tests`, `build-aar` and live preflight workflows are
-live and green on GitHub-hosted runners (live preflight is scheduled and was
-run manually). `scripts/ci-emulator-smoke.sh` was verified locally on the
-`x86_64` `notes_test` AVD: boot, install, launch and `PYMOBILE_TEST_RESULT:
-PASS` (~80 s boot on this machine). Closing M1 needs a KVM-enabled
-self-hosted runner registered in `PYMOBILE_EMULATOR_RUNNER_JSON` for the
-CI-side emulator check, plus the PicPocket `x86_64` check.
+Status (2026-12-30): `tests`, `build-aar`, `emulator-smoke` and
+`preflight-live` workflows are live and green on commit `8bcef02` (live
+preflight ran manually: 15 tests OK; `build-aar` uploaded both single-ABI
+AARs; hosted Linux runners have no KVM, so `emulator-smoke` records a notice
+and skips its emulator steps). `scripts/ci-emulator-smoke.sh` was verified
+locally on the `x86_64` `notes_test` AVD (boot, install, launch,
+`PYMOBILE_TEST_RESULT: PASS`; boot took about 80 s on this machine). Both
+apps' `x86_64` builds were checked manually as noted above.
+
+Remaining to close M1: register a KVM-enabled self-hosted Linux runner
+(`[self-hosted, linux, x64, kvm]`) and set the repository variable
+`PYMOBILE_EMULATOR_RUNNER_JSON` so the emulator job actually runs the
+emulator steps in CI; fix the app bootstrap token/timeout follow-up before
+M7's device matrix.
 
 Exit: a pull request runs host tests and an x86_64 emulator check
 automatically; failures publish logs and artifacts.
