@@ -19,7 +19,8 @@ Requirements:
 - A build-machine Python with `pip`, matching the major.minor of `[android] python_version` (Chaquopy 17 requirement). `pymobile` auto-detects one; if missing, install one with `uv python install 3.14` or point `[android] build_python` / `PYMOBILE_BUILD_PYTHON` at it.
 
 ```bash
-# Optional: pip install -e . from the repository root; otherwise use PYTHONPATH
+# Optional: pip install -e . from the repository root (distribution name: pymobile-toolchain;
+# the import package and CLI remain pymobile); otherwise use PYTHONPATH
 cd examples/qilv_core
 PYTHONPATH=../.. python3 -m pymobile doctor
 PYTHONPATH=../.. python3 -m pymobile bind -p .
