@@ -2,25 +2,25 @@
 
 ## Build and tooling
 
-### `pymobile` is not found
+### `droidpy` is not found
 
 Install the tool (`pip install -e .` for a checkout) or run it from the
-repository root with `PYTHONPATH=.:` (`python3 -m pymobile ...`).
+repository root with `PYTHONPATH=.:` (`python3 -m droidpy ...`).
 
 ### No matching build-machine Python
 
 Payload packaging and preflight run under a build-machine Python whose
 major.minor matches `[android] python_version`. Install one (for example
 `uv python install 3.14`) or set `[android] build_python` or
-`PYMOBILE_BUILD_PYTHON`.
+`DROIDPY_BUILD_PYTHON`.
 
 ### `missing CPython runtime library: .../libssl_python.so`
 
 The local CPython prefix is incomplete. CPython 3.14 downloads the official
 PEP 738 prefix automatically under
-`~/.cache/pymobile/wheel-build/pythons/`; CPython 3.13 has no official Android
+`~/.cache/droidpy/wheel-build/pythons/`; CPython 3.13 has no official Android
 tarball and needs a complete source-built prefix pointed to by
-`PYMOBILE_PYTHON_PREFIX_3_13` (see [wheel-recipes.md](wheel-recipes.md)).
+`DROIDPY_PYTHON_PREFIX_3_13` (see [wheel-recipes.md](wheel-recipes.md)).
 The prefix must contain the runtime libraries (`libpython*`, `libssl*`,
 `libcrypto*`, `libsqlite3*`) and `lib-dynload` modules for the target ABI.
 
@@ -29,7 +29,7 @@ The prefix must contain the runtime libraries (`libpython*`, `libssl*`,
 Native dependencies need an Android wheel matching the target Python
 (`cp3XX-cpXX-android_<minSdk>_<abi>`). Provide one through `[python]
 wheelhouse`, a local `.whl` path in `requirements`, or an `index_url` serving
-the wheel. `pymobile wheel verify <file>.whl --python 3.14 --abis arm64-v8a`
+the wheel. `droidpy wheel verify <file>.whl --python 3.14 --abis arm64-v8a`
 checks the tag, ELF machine, 16 KB page alignment, `PyInit_*` export and
 dynamic dependencies. Desktop (`manylinux`, `macosx`, `win_amd64`) and sdist
 files are not accepted during `bind`.
@@ -37,7 +37,7 @@ files are not accepted during `bind`.
 ### Preflight is slow or offline build fails
 
 Preflight caches results for 24 hours in
-`<project>/.pymobile/cache/preflight/`. `bind` needs a resolved wheel list;
+`<project>/.droidpy/cache/preflight/`. `bind` needs a resolved wheel list;
 for offline builds place all wheels in a local `wheelhouse` or local PEP 503
 `index_url`. Only run one Gradle/NDK build at a time on memory-constrained
 machines.
@@ -61,16 +61,16 @@ daemon memory settings for small machines (`-Xmx1536m`, Kotlin daemon
 
 Set `packaging.jniLibs.useLegacyPackaging = true` in the app module (Expo:
 `"expo": { "useLegacyPackaging": true }`). Without it Android may not extract
-native modules to `nativeLibraryDir`, which the pymobile loader requires.
+native modules to `nativeLibraryDir`, which the droidpy loader requires.
 Also check that `abiFilters` in the app matches an ABI inside the AAR; the APK
-should contain `lib/<abi>/libpython3.*.so` and `libpymobile_bridge.so`.
+should contain `lib/<abi>/libpython3.*.so` and `libdroidpy_bridge.so`.
 
-### Release build fails with `Failed to import encodings module`, `No module named 'math'`, or `NoSuchMethodError` for `PymobilePlatform`
+### Release build fails with `Failed to import encodings module`, `No module named 'math'`, or `NoSuchMethodError` for `DroidpyPlatform`
 
-Rebuild the AARs and app with pymobile 0.2.0 or newer. Android extracts only
+Rebuild the AARs and app with droidpy 0.2.0 or newer. Android extracts only
 `lib*.so` entries from APK `lib/<abi>/` for release (non-debuggable) installs,
-so pymobile stores Python extension modules as
-`libpymobile_ext_<module><EXT_SUFFIX>.so` and preloads `zlib` during Python
+so droidpy stores Python extension modules as
+`libdroidpy_ext_<module><EXT_SUFFIX>.so` and preloads `zlib` during Python
 startup. AARs also include `consumer-rules.pro` rules that keep the runtime JNI
 classes and generated API names. Debug installs extract every `.so`, which is
 why the problem may only appear in release builds. Do not remove those AAR
@@ -126,10 +126,10 @@ the extension wheel or use a full (self-contained) AAR.
 GitHub-hosted Linux runners do not expose KVM, and the API 36 `x86_64`
 emulator refuses software CPU emulation, so `emulator-smoke.yml` records a
 notice and skips its emulator steps. Set the repository variable
-`PYMOBILE_EMULATOR_RUNNER_JSON` to a self-hosted Linux runner with KVM:
+`DROIDPY_EMULATOR_RUNNER_JSON` to a self-hosted Linux runner with KVM:
 
 ```bash
-gh variable set PYMOBILE_EMULATOR_RUNNER_JSON --body '["self-hosted","linux","x64","kvm"]'
+gh variable set DROIDPY_EMULATOR_RUNNER_JSON --body '["self-hosted","linux","x64","kvm"]'
 ```
 
 Run the same check locally with
@@ -142,7 +142,7 @@ Register a self-hosted Linux runner with the device authorized for its user
 and set:
 
 ```bash
-gh variable set PYMOBILE_DEVICE_RUNNER_JSON --body '["self-hosted","linux","x64","android-device"]'
+gh variable set DROIDPY_DEVICE_RUNNER_JSON --body '["self-hosted","linux","x64","android-device"]'
 ```
 
 The workflow records a notice and skips the build/smoke steps on runners with

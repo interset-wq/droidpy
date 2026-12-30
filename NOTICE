@@ -1,18 +1,18 @@
-pymobile-toolchain NOTICE
+droidpy NOTICE
 ========================
 
 This file summarizes the third-party components that may be distributed in
-artifacts built by pymobile. Each generated metadata JSON file
+artifacts built by droidpy. Each generated metadata JSON file
 (`<name>-<version>-android.json`) also contains a `licenses` list populated
 from the actual wheel METADATA of every packaged Python dependency. The
 packaging code rejects dependencies whose SPDX expression or classifiers
 identify GPL or AGPL terms.
 
-1. pymobile-toolchain
+1. droidpy
 ----------------------
 License: MIT (see LICENSE).
-Includes no third-party source code in the `pymobile` Python package. The
-generated Java/C runtime sources in `pymobile/runtime/android/` are original
+Includes no third-party source code in the `droidpy` Python package. The
+generated Java/C runtime sources in `droidpy/runtime/android/` are original
 to this project; the in-house JNI bridge deliberately avoids vendoring
 pyjnius or any other third-party Java bridge.
 
@@ -106,5 +106,5 @@ their source is available from their respective project repositories.
 -------------------
 Android Gradle Plugin, Gradle, the Android SDK/NDK, Rust/maturin and CMake are
 build-time tools and are not redistributed inside the generated AARs. The
-`libpymobile_bridge.so` library is compiled from this project's C sources and
+`libdroidpy_bridge.so` library is compiled from this project's C sources and
 links only `libpython3.X.so`, `liblog.so`, `libc.so`, `libm.so` and `libdl.so`.

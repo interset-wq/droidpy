@@ -12,8 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from pymobile.config import load_config  # noqa: E402
-from pymobile.payload import (  # noqa: E402
+from droidpy.config import load_config  # noqa: E402
+from droidpy.payload import (  # noqa: E402
     PayloadError,
     _reject_forbidden_license,
     build_app_wheel_entries,
@@ -90,7 +90,7 @@ class PayloadTests(unittest.TestCase):
                 "3.10",
                 {"idna/__init__.py": b"VALUE = 1\n"},
             )
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n'
                 '[python]\nwheelhouse = "wheels"\nrequirements = ["idna==3.10"]\n',
                 encoding="utf-8",
@@ -121,7 +121,7 @@ class PayloadTests(unittest.TestCase):
         entries = build_app_wheel_entries(config)
         self.assertIn("hello_core/__init__.py", entries)
         self.assertIn("hello_core/service.py", entries)
-        self.assertIn("pymobile_recovery.py", entries)
+        self.assertIn("droidpy_recovery.py", entries)
         self.assertIn("hello_core-0.1.0.dist-info/METADATA", entries)
         self.assertNotIn("__pycache__", " ".join(entries))
 
@@ -165,7 +165,7 @@ class PayloadTests(unittest.TestCase):
                 "3.10",
                 {"idna/__init__.py": b"VALUE = 1\n"},
             )
-            (project / "pymobile.toml").write_text(
+            (project / "droidpy.toml").write_text(
                 '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n',
                 encoding="utf-8",
             )
@@ -200,42 +200,42 @@ class PayloadTests(unittest.TestCase):
                 cache_dir=root / "cache",
             )
             self.assertTrue(info.payload_id.startswith("cp314-arm64-v8a-"))
-            manifest = json.loads((assets / "pymobile" / "manifest.json").read_text())
+            manifest = json.loads((assets / "droidpy" / "manifest.json").read_text())
             self.assertEqual(manifest["format"], 2)
             self.assertEqual(manifest["payloads"][0]["abi"], "arm64-v8a")
             self.assertEqual(len(manifest["payloads"][0]["wheels"]), 2)  # app + idna
-            self.assertTrue((assets / "pymobile" / info.payload_id / "stdlib.zip").is_file())
+            self.assertTrue((assets / "droidpy" / info.payload_id / "stdlib.zip").is_file())
             self.assertTrue(
-                (jni / "libpymobile_ext__ssl.cpython-314-aarch64-linux-android.so").is_file()
+                (jni / "libdroidpy_ext__ssl.cpython-314-aarch64-linux-android.so").is_file()
             )
             self.assertFalse(
-                (jni / "libpymobile_ext__testcapi.cpython-314-aarch64-linux-android.so").exists()
+                (jni / "libdroidpy_ext__testcapi.cpython-314-aarch64-linux-android.so").exists()
             )
             for module_file in jni.iterdir():
                 self.assertTrue(
                     module_file.name.startswith("lib") and module_file.name.endswith(".so"),
                     f"native module not extractable by Android: {module_file.name}",
                 )
-            with zipfile.ZipFile(assets / "pymobile" / info.payload_id / "stdlib.zip") as archive:
+            with zipfile.ZipFile(assets / "droidpy" / info.payload_id / "stdlib.zip") as archive:
                 names = set(archive.namelist())
             self.assertIn("os.py", names)
-            self.assertIn("pymobile_loader.py", names)
-            self.assertIn("_pymobile_runtime.py", names)
+            self.assertIn("droidpy_loader.py", names)
+            self.assertIn("_droidpy_runtime.py", names)
             self.assertNotIn("test/test_bad.py", names)
 
     def test_loader_finder_maps_lib_prefixed_native_modules(self):
-        from pymobile.runtime.pymobile_loader import PymobileNativeFinder
+        from droidpy.runtime.droidpy_loader import DroidpyNativeFinder
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "libpymobile_ext_math.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
-            (root / "libpymobile_ext_PIL._imaging.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
+            (root / "libdroidpy_ext_math.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
+            (root / "libdroidpy_ext_PIL._imaging.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
             (root / "libpython3.14.so").write_bytes(b"x")
-            finder = PymobileNativeFinder(str(root))
+            finder = DroidpyNativeFinder(str(root))
             self.assertEqual(finder.suffix, ".cpython-314-aarch64-linux-android.so")
             spec = finder.find_spec("math")
             self.assertIsNotNone(spec)
-            self.assertTrue(spec.origin.endswith("libpymobile_ext_math.cpython-314-aarch64-linux-android.so"))
+            self.assertTrue(spec.origin.endswith("libdroidpy_ext_math.cpython-314-aarch64-linux-android.so"))
             self.assertIsNotNone(finder.find_spec("PIL._imaging"))
             self.assertIsNone(finder.find_spec("libpython3.14"))
             self.assertIsNone(finder.find_spec("missing"))

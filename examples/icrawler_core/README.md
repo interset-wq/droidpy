@@ -1,6 +1,6 @@
 # icrawler_core
 
-Image search service core for Android, built with [pymobile](../../README.md). It
+Image search service core for Android, built with [droidpy](../../README.md). It
 wraps [icrawler](https://github.com/hellock/icrawler) `0.6.10` (MIT) and exposes
 a loopback HTTP API that the [PicPocket](../../apps/picpocket) app uses.
 
@@ -16,17 +16,17 @@ library stored in `library.json`.
   and `PyYAML`).
 - Target Python 3.14: the project wheelhouse (`wheels/`) contains locally
   built Android wheels for `lxml 6.2.1`, `Pillow 13.0.0` and `PyYAML 6.0.5`
-  for both ABIs. Each wheel is built by the repository's `pymobile wheel`
-  recipes against the official PEP 738 CPython 3.14 prefix; `pymobile bind`
+  for both ABIs. Each wheel is built by the repository's `droidpy wheel`
+  recipes against the official PEP 738 CPython 3.14 prefix; `droidpy bind`
   resolves the pure dependencies from PyPI and these native wheels from the
   wheelhouse.
 
 ## Build
 
 ```bash
-cd /home/interset/workspace/pymobile
-PYTHONPATH=. /usr/bin/python3 -m pymobile preflight -p examples/icrawler_core
-PYTHONPATH=. /usr/bin/python3 -m pymobile bind -p examples/icrawler_core --abis arm64-v8a
+cd /home/interset/workspace/droidpy
+PYTHONPATH=. /usr/bin/python3 -m droidpy preflight -p examples/icrawler_core
+PYTHONPATH=. /usr/bin/python3 -m droidpy bind -p examples/icrawler_core --abis arm64-v8a
 ```
 
 `--abis x86_64` builds the emulator variant. Output:
@@ -35,19 +35,19 @@ PYTHONPATH=. /usr/bin/python3 -m pymobile bind -p examples/icrawler_core --abis 
 - `dist/icrawler_core-0.1.0-android.json`
 
 The generated Java bridge class is
-`io.github.intersetwq.pymobile.icrawlercore.IcrawlerCore` with
+`io.github.intersetwq.droidpy.icrawlercore.IcrawlerCore` with
 `start(context, dataDir, token) -> int`, `stop()` and `version()`.
 
 `[android.extras]` enables `files`, `media_store`, `permissions` and
-`foreground_service`, so the AAR also contains `PymobileFiles`,
-`PymobileFileProvider`, `PymobileMedia`, `PymobilePermissions` and
-`PymobileForegroundService` plus their merged manifest entries
+`foreground_service`, so the AAR also contains `DroidpyFiles`,
+`DroidpyFileProvider`, `DroidpyMedia`, `DroidpyPermissions` and
+`DroidpyForegroundService` plus their merged manifest entries
 (M6.5 `arm64-v8a` AAR: 21,202,298 B / 20.2 MiB with extras and the self-hosted runtime payload).
 
 ## Service contract
 
 The module exports `start(data_dir, token) -> port`, `stop()` and `version()`.
-`icrawler_core/__init__.py` re-exports them for pymobile.
+`icrawler_core/__init__.py` re-exports them for droidpy.
 
 ```python
 from icrawler_core import start, stop, version
@@ -145,7 +145,7 @@ Saved files live in `<data_dir>/icrawler/library/`, the index in
 Host tests use a fake `icrawler` module and do not need the real package:
 
 ```bash
-cd /home/interset/workspace/pymobile
+cd /home/interset/workspace/droidpy
 /usr/bin/python3 -m unittest tests.test_icrawler_core
 ```
 

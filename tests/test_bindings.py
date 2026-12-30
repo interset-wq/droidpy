@@ -12,14 +12,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from pymobile.bindings import (  # noqa: E402
+from droidpy.bindings import (  # noqa: E402
     PYTHON_RUNTIME_SOURCE,
     BindingError,
     camel_case,
     generate_bindings,
 )
-from pymobile.cli import main  # noqa: E402
-from pymobile.config import load_config  # noqa: E402
+from droidpy.cli import main  # noqa: E402
+from droidpy.config import load_config  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "bindings_demo"
 GOLDEN = ROOT / "tests" / "golden" / "bindings_demo"
@@ -65,44 +65,44 @@ class GoldenBindingsTests(unittest.TestCase):
         self.assertIn("HelloClient.java", generated)
         client = generated["HelloClient.java"]
         for fragment in (
-            "package io.github.intersetwq.pymobile.hellocore;",
+            "package io.github.intersetwq.droidpy.hellocore;",
             "public static void initialize(Context context)",
             "public static String greet(String name)",
             "public static CompletableFuture<String> greetAsync(String name)",
             "public static byte[] echoBytes(byte[] data)",
             "public static void failDemo(String kind)",
-            "PymobileRuntime.toPythonBytes(data)",
-            "PymobileRuntime.fromPythonBytes(result",
-            "throw PymobileException.from(e, \"hello_core.api.greet\")",
-            "throw PymobileException.from(e, \"hello_core.api.fail_demo\")",
+            "DroidpyRuntime.toPythonBytes(data)",
+            "DroidpyRuntime.fromPythonBytes(result",
+            "throw DroidpyException.from(e, \"hello_core.api.greet\")",
+            "throw DroidpyException.from(e, \"hello_core.api.fail_demo\")",
         ):
             self.assertIn(fragment, client)
         self.assertEqual(
             sorted(generated),
-            ["HelloClient.java", "PymobileException.java", "PymobileHandles.java", "PymobileRuntime.java"],
+            ["DroidpyException.java", "DroidpyHandles.java", "DroidpyRuntime.java", "HelloClient.java"],
         )
-        self.assertIn("public final class PymobileException extends RuntimeException", generated["PymobileException.java"])
+        self.assertIn("public final class DroidpyException extends RuntimeException", generated["DroidpyException.java"])
 
-    def test_pymobile_runtime_generation(self) -> None:
+    def test_droidpy_runtime_generation(self) -> None:
         config = load_config(FIXTURE)
         generated = generate_bindings(config)
-        self.assertEqual(generated, generate_bindings(config, runtime="pymobile"))
+        self.assertEqual(generated, generate_bindings(config, runtime="droidpy"))
         self.assertEqual(generated, generate_bindings(config, runtime="jni"))
         self.assertNotIn("com.chaquo", "\n".join(generated.values()))
         self.assertNotIn("com.chaquo", "\n".join(generate_bindings(config).values()))
         client = generated["DemoClient.java"]
-        self.assertIn("import io.github.intersetwq.pymobile.runtime.PymobileObject;", client)
-        self.assertIn("import io.github.intersetwq.pymobile.runtime.PymobileScope;", client)
-        self.assertIn("try (PymobileScope scope = PymobileScope.open())", client)
-        self.assertIn("PymobileRuntime.persist(", client)
-        self.assertIn("object.persist();", generated["PymobileHandles.java"])
-        runtime = generated["PymobileRuntime.java"]
-        self.assertIn("PymobileBridge.initialize(application);", runtime)
-        self.assertIn("PymobileBridge.module(name).persist();", runtime)
-        self.assertIn("PymobileBridge.none().persist();", runtime)
+        self.assertIn("import io.github.intersetwq.droidpy.runtime.DroidpyObject;", client)
+        self.assertIn("import io.github.intersetwq.droidpy.runtime.DroidpyScope;", client)
+        self.assertIn("try (DroidpyScope scope = DroidpyScope.open())", client)
+        self.assertIn("DroidpyRuntime.persist(", client)
+        self.assertIn("object.persist();", generated["DroidpyHandles.java"])
+        runtime = generated["DroidpyRuntime.java"]
+        self.assertIn("DroidpyBridge.initialize(application);", runtime)
+        self.assertIn("DroidpyBridge.module(name).persist();", runtime)
+        self.assertIn("DroidpyBridge.none().persist();", runtime)
         self.assertIn(
-            "import io.github.intersetwq.pymobile.runtime.PyException;",
-            generated["PymobileException.java"],
+            "import io.github.intersetwq.droidpy.runtime.PyException;",
+            generated["DroidpyException.java"],
         )
         self.assertEqual(
             sorted(generated),
@@ -142,10 +142,10 @@ class BindingsValidationTests(unittest.TestCase):
             path.write_text(textwrap.dedent(content), encoding="utf-8")
         exports_toml = ",\n".join(f'  "{item}"' for item in exports)
         bind_block = f"[bind]\nexports = [\n{exports_toml}\n]\n{extra_bind}\n"
-        (root / "pymobile.toml").write_text(
+        (root / "droidpy.toml").write_text(
             '[package]\nname = "pkg"\nversion = "0.1.0"\nmodule = "pkg"\n\n'
             + bind_block
-            + '\n[android]\nnamespace = "io.pymobile.pkg"\njava_class = "PkgCore"\n'
+            + '\n[android]\nnamespace = "io.droidpy.pkg"\njava_class = "PkgCore"\n'
             'abis = ["x86_64"]\npython_version = "3.14"\n',
             encoding="utf-8",
         )

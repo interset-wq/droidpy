@@ -25,5 +25,5 @@ jobs:
           python-version: "3.14"
       - name: Live preflight tests (network)
         env:
-          PYMOBILE_LIVE_TESTS: "1"
+          DROIDPY_LIVE_TESTS: "1"
         run: python -m unittest tests.test_preflight -v

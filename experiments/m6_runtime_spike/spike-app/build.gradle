@@ -5,11 +5,11 @@ plugins {
 def spikeAbi = (project.findProperty('abi') ?: 'arm64-v8a').toString()
 
 android {
-    namespace 'io.github.intersetwq.pymobile.spikeapp'
+    namespace 'io.github.intersetwq.droidpy.spikeapp'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'io.github.intersetwq.pymobile.spikeapp'
+        applicationId 'io.github.intersetwq.droidpy.spikeapp'
         minSdk 24
         targetSdk 36
         versionCode 1

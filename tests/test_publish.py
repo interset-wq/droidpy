@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
-from pymobile.publish import PublishError, maven_artifact_id, publish_artifact, render_pom
+from droidpy.publish import PublishError, maven_artifact_id, publish_artifact, render_pom
 
 
 class PublishTests(unittest.TestCase):
@@ -46,17 +46,17 @@ class PublishTests(unittest.TestCase):
         self.assertIsNotNone(dependency)
         self.assertEqual(
             dependency.findtext("m:artifactId", namespaces=ns),
-            "pymobile-runtime-cp314-arm64-v8a",
+            "droidpy-runtime-cp314-arm64-v8a",
         )
         self.assertEqual(dependency.findtext("m:scope", namespaces=ns), "compile")
-        self.assertIn("<pymobile.abi>arm64-v8a</pymobile.abi>", pom)
-        self.assertIn("<pymobile.runtime.version>0.1.0</pymobile.runtime.version>", pom)
+        self.assertIn("<droidpy.abi>arm64-v8a</droidpy.abi>", pom)
+        self.assertIn("<droidpy.runtime.version>0.1.0</droidpy.runtime.version>", pom)
 
     def test_render_pom_for_runtime_has_no_dependency(self):
         metadata = {
             "kind": "runtime",
-            "artifact_id": "pymobile-runtime",
-            "name": "pymobile-runtime",
+            "artifact_id": "droidpy-runtime",
+            "name": "droidpy-runtime",
             "version": "0.1.0",
             "runtime_version": "0.1.0",
             "python_version": "3.14",
@@ -66,19 +66,19 @@ class PublishTests(unittest.TestCase):
         pom = render_pom(
             metadata,
             group_id="io.example",
-            artifact_id="pymobile-runtime-cp314-arm64-v8a",
+            artifact_id="droidpy-runtime-cp314-arm64-v8a",
             version="0.1.0",
         )
         self.assertNotIn("<dependencies>", pom)
-        self.assertIn("<pymobile.abi>arm64-v8a</pymobile.abi>", pom)
+        self.assertIn("<droidpy.abi>arm64-v8a</droidpy.abi>", pom)
 
     def test_publish_writes_maven_layout_and_checksums(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             metadata = {
                 "kind": "runtime",
-                "artifact_id": "pymobile-runtime",
-                "name": "pymobile-runtime",
+                "artifact_id": "droidpy-runtime",
+                "name": "droidpy-runtime",
                 "description": "shared runtime",
                 "version": "0.1.0",
                 "runtime_version": "0.1.0",
@@ -92,23 +92,23 @@ class PublishTests(unittest.TestCase):
                 group_id="io.example",
                 repo_dir=root / "m2",
             )
-            self.assertEqual(result.artifact_id, "pymobile-runtime-cp314-arm64-v8a")
+            self.assertEqual(result.artifact_id, "droidpy-runtime-cp314-arm64-v8a")
             directory = (
                 root
                 / "m2"
                 / "io"
                 / "example"
-                / "pymobile-runtime-cp314-arm64-v8a"
+                / "droidpy-runtime-cp314-arm64-v8a"
                 / "0.1.0"
             )
-            self.assertTrue((directory / "pymobile-runtime-cp314-arm64-v8a-0.1.0.aar").is_file())
-            self.assertTrue((directory / "pymobile-runtime-cp314-arm64-v8a-0.1.0.pom").is_file())
+            self.assertTrue((directory / "droidpy-runtime-cp314-arm64-v8a-0.1.0.aar").is_file())
+            self.assertTrue((directory / "droidpy-runtime-cp314-arm64-v8a-0.1.0.pom").is_file())
             for suffix in (".sha1", ".sha256", ".sha512", ".md5"):
                 self.assertTrue(
-                    (directory / ("pymobile-runtime-cp314-arm64-v8a-0.1.0.aar" + suffix)).is_file()
+                    (directory / ("droidpy-runtime-cp314-arm64-v8a-0.1.0.aar" + suffix)).is_file()
                 )
             metadata_xml = (
-                root / "m2" / "io" / "example" / "pymobile-runtime-cp314-arm64-v8a" / "maven-metadata.xml"
+                root / "m2" / "io" / "example" / "droidpy-runtime-cp314-arm64-v8a" / "maven-metadata.xml"
             )
             self.assertIn("<version>0.1.0</version>", metadata_xml.read_text(encoding="utf-8"))
 

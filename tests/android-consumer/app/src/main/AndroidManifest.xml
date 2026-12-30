@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:label="Pymobile Demo"
+        android:label="Droidpy Demo"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.Light">
         <activity

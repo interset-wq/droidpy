@@ -1,7 +1,7 @@
 __pycache__/
 *.pyc
 *.egg-info/
-.pymobile/
+.droidpy/
 dist/
 build/
 .gradle/

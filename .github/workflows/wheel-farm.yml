@@ -45,7 +45,7 @@ jobs:
           ABIS: ${{ matrix.abi }}
           PY_VERSIONS: ${{ inputs.python-versions || '3.14' }}
           RECIPES: ${{ inputs.recipes || 'orjson pydantic-core lxml pillow pyyaml' }}
-          PYMOBILE_PYTHON_PREFIX_3_13: ${{ vars.PYMOBILE_PYTHON_PREFIX_3_13 }}
+          DROIDPY_PYTHON_PREFIX_3_13: ${{ vars.DROIDPY_PYTHON_PREFIX_3_13 }}
         run: |
           set -euo pipefail
           mkdir -p dist/wheels
@@ -53,13 +53,13 @@ jobs:
             for recipe in $RECIPES; do
               if python - "$recipe" "$py" "$ABIS" <<'PY'
           import sys
-          from pymobile.wheel_recipes import find_recipe
+          from droidpy.wheel_recipes import find_recipe
           recipe = find_recipe(sys.argv[1])
           ok = sys.argv[2] in recipe.python_versions and sys.argv[3] in recipe.abis
           raise SystemExit(0 if ok else 1)
           PY
               then
-                python -m pymobile wheel build "$recipe" --python "$py" --abis "$ABIS" -o dist/wheels
+                python -m droidpy wheel build "$recipe" --python "$py" --abis "$ABIS" -o dist/wheels
               else
                 echo "Skipping $recipe for Python $py on $ABIS (not declared by the recipe)"
               fi
@@ -68,7 +68,7 @@ jobs:
           for wheel in dist/wheels/*.whl; do
             py_tag=$(basename "$wheel" | cut -d- -f3)
             py="${py_tag#cp}"
-            python -m pymobile wheel verify "$wheel" --python "${py:0:1}.${py:1}" --abis "$ABIS"
+            python -m droidpy wheel verify "$wheel" --python "${py:0:1}.${py:1}" --abis "$ABIS"
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -93,7 +93,7 @@ jobs:
       - name: Generate PEP 503 index
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pymobile wheel index wheels --output index/simple
+        run: python -m droidpy wheel index wheels --output index/simple
       - uses: actions/upload-artifact@v7
         with:
           name: wheel-index
@@ -103,7 +103,7 @@ jobs:
   deploy-pages:
     name: deploy index to GitHub Pages
     needs: publish
-    if: vars.PYMOBILE_DEPLOY_PAGES == 'true'
+    if: vars.DROIDPY_DEPLOY_PAGES == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write

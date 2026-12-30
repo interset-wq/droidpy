@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = 'pymobile-consumer'
+rootProject.name = 'droidpy-consumer'
 include ':app'

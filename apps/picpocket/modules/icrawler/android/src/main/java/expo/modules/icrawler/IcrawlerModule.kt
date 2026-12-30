@@ -8,9 +8,9 @@ import android.os.Looper
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import io.github.intersetwq.pymobile.icrawlercore.IcrawlerCore
-import io.github.intersetwq.pymobile.icrawlercore.PymobileFiles
-import io.github.intersetwq.pymobile.icrawlercore.PymobileForegroundService
+import io.github.intersetwq.droidpy.icrawlercore.IcrawlerCore
+import io.github.intersetwq.droidpy.icrawlercore.DroidpyFiles
+import io.github.intersetwq.droidpy.icrawlercore.DroidpyForegroundService
 import java.io.File
 import java.security.SecureRandom
 import java.util.concurrent.Executors
@@ -92,7 +92,7 @@ class IcrawlerModule : Module() {
           val context = applicationContext()
           val file = resolveLibraryFile(context, name)
           val type = if (mime.isBlank()) "*/*" else mime
-          val shared = PymobileFiles.shareFile(context, file, type, title)
+          val shared = DroidpyFiles.shareFile(context, file, type, title)
           promise.resolve(shared)
         } catch (error: Throwable) {
           promise.reject("share_failed", error.message ?: error.toString(), error)
@@ -104,7 +104,7 @@ class IcrawlerModule : Module() {
       Handler(Looper.getMainLooper()).post {
         try {
           val context = applicationContext()
-          val started = PymobileForegroundService.start(context, jobId, title, text)
+          val started = DroidpyForegroundService.start(context, jobId, title, text)
           val activity = appContext.currentActivity
           if (
             Build.VERSION.SDK_INT >= 33 &&
@@ -129,11 +129,11 @@ class IcrawlerModule : Module() {
     }
 
     AsyncFunction("updateForeground") { jobId: String, title: String, text: String ->
-      PymobileForegroundService.update(applicationContext(), jobId, title, text)
+      DroidpyForegroundService.update(applicationContext(), jobId, title, text)
     }
 
     AsyncFunction("stopForeground") {
-      PymobileForegroundService.stop(applicationContext())
+      DroidpyForegroundService.stop(applicationContext())
       true
     }
   }

@@ -1,6 +1,6 @@
 """icrawler image search core: loopback HTTP API built on the standard library.
 
-The exported Python API follows the pymobile service contract:
+The exported Python API follows the droidpy service contract:
 ``start(data_dir, token) -> port``, ``stop()`` and ``version()``.
 All ``/api/v1`` endpoints require ``Authorization: Bearer <token>``.
 

@@ -1,4 +1,4 @@
-"""yt-dlp downloader core for pymobile."""
+"""yt-dlp downloader core for droidpy."""
 
 from .service import VERSION, start, stop, version
 

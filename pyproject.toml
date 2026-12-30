@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pymobile-toolchain"
+name = "droidpy"
 version = "0.2.0"
 description = "Embed pure-Python service cores into Android libraries with one command"
 readme = "README.md"
@@ -14,18 +14,18 @@ license = { text = "MIT" }
 Homepage = "https://github.com/interset-wq/droidpy"
 Repository = "https://github.com/interset-wq/droidpy"
 Issues = "https://github.com/interset-wq/droidpy/issues"
-PyPI = "https://pypi.org/project/pymobile-toolchain/"
+PyPI = "https://pypi.org/project/droidpy/"
 
 [project.scripts]
-pymobile = "pymobile.cli:main"
+droidpy = "droidpy.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["pymobile*"]
+include = ["droidpy*"]
 
 [tool.setuptools.package-data]
-pymobile = ["templates/gradle-wrapper/*", "templates/gradle-wrapper/gradle/wrapper/*"]
-"pymobile.runtime" = [
+droidpy = ["templates/gradle-wrapper/*", "templates/gradle-wrapper/gradle/wrapper/*"]
+"droidpy.runtime" = [
     "*.py",
     "android/c/*",
-    "android/java/io/github/intersetwq/pymobile/runtime/*",
+    "android/java/io/github/intersetwq/droidpy/runtime/*",
 ]

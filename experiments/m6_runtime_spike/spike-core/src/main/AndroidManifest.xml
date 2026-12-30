@@ -10,12 +10,12 @@
         android:maxSdkVersion="28" />
     <application>
         <provider
-            android:name="io.github.intersetwq.pymobile.runtime.PymobileFileProvider"
-            android:authorities="${applicationId}.pymobile.runtime.files"
+            android:name="io.github.intersetwq.droidpy.runtime.DroidpyFileProvider"
+            android:authorities="${applicationId}.droidpy.runtime.files"
             android:exported="false"
             android:grantUriPermissions="true" />
         <service
-            android:name="io.github.intersetwq.pymobile.runtime.PymobilePlatformService"
+            android:name="io.github.intersetwq.droidpy.runtime.DroidpyPlatformService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>

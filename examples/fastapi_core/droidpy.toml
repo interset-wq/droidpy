@@ -1,0 +1,22 @@
+[package]
+name = "fastapi_core"
+version = "0.1.0"
+module = "fastapi_core"
+description = "FastAPI service core (pydantic v1 pure-Python stack)"
+
+[service]
+start = "start"
+stop = "stop"
+version = "version"
+
+[android]
+runtime = "droidpy"
+namespace = "io.github.intersetwq.droidpy.fastapicore"
+java_class = "FastapiCore"
+abis = ["arm64-v8a"]
+min_sdk = 24
+compile_sdk = 36
+python_version = "3.13"
+
+[python]
+requirements = ["fastapi==0.120.0", "pydantic==1.10.24", "uvicorn==0.34.0"]

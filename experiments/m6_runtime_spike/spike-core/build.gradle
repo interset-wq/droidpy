@@ -6,7 +6,7 @@ def spikeAbi = (project.findProperty('abi') ?: 'arm64-v8a').toString()
 def pythonPrefix = providers.gradleProperty('pythonPrefix').orNull
 
 android {
-    namespace 'io.github.intersetwq.pymobile.spike'
+    namespace 'io.github.intersetwq.droidpy.spike'
     compileSdk 36
     ndkVersion '28.2.13676358'
 

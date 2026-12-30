@@ -11,12 +11,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        def mavenRepo = providers.gradleProperty("pymobileMavenRepo").orNull
+        def mavenRepo = providers.gradleProperty("droidpyMavenRepo").orNull
         if (mavenRepo) {
             maven { url = uri(mavenRepo) }
         }
     }
 }
 
-rootProject.name = 'pymobile-dual-consumer'
+rootProject.name = 'droidpy-dual-consumer'
 include ':app'

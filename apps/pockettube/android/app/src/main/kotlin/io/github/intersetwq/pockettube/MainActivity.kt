@@ -7,10 +7,10 @@ import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import io.github.intersetwq.pymobile.ytdlpcore.PymobileFiles
-import io.github.intersetwq.pymobile.ytdlpcore.PymobileForegroundService
-import io.github.intersetwq.pymobile.ytdlpcore.PymobilePermissions
-import io.github.intersetwq.pymobile.ytdlpcore.YtdlpCore
+import io.github.intersetwq.droidpy.ytdlpcore.DroidpyFiles
+import io.github.intersetwq.droidpy.ytdlpcore.DroidpyForegroundService
+import io.github.intersetwq.droidpy.ytdlpcore.DroidpyPermissions
+import io.github.intersetwq.droidpy.ytdlpcore.YtdlpCore
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -38,7 +38,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        PymobileForegroundService.setCancelListener { jobId -> cancelCoreJob(jobId) }
+        DroidpyForegroundService.setCancelListener { jobId -> cancelCoreJob(jobId) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -77,7 +77,7 @@ class MainActivity : FlutterActivity() {
         permissions: Array<out String>,
         grantResults: IntArray,
     ) {
-        PymobilePermissions.handleResult(this, requestCode, permissions, grantResults)
+        DroidpyPermissions.handleResult(this, requestCode, permissions, grantResults)
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
@@ -124,17 +124,17 @@ class MainActivity : FlutterActivity() {
         text: String?,
         result: MethodChannel.Result,
     ) {
-        val started = PymobileForegroundService.start(
+        val started = DroidpyForegroundService.start(
             applicationContext,
             jobId ?: "",
             title ?: "Downloading",
             text ?: "Running in background",
         )
         if (Build.VERSION.SDK_INT >= 33 &&
-            !PymobilePermissions.has(this, Manifest.permission.POST_NOTIFICATIONS)
+            !DroidpyPermissions.has(this, Manifest.permission.POST_NOTIFICATIONS)
         ) {
             try {
-                PymobilePermissions.request(
+                DroidpyPermissions.request(
                     this,
                     Manifest.permission.POST_NOTIFICATIONS,
                     REQUEST_POST_NOTIFICATIONS,
@@ -153,7 +153,7 @@ class MainActivity : FlutterActivity() {
         result: MethodChannel.Result,
     ) {
         result.success(
-            PymobileForegroundService.update(
+            DroidpyForegroundService.update(
                 applicationContext,
                 jobId ?: "",
                 title ?: "Downloading",
@@ -163,7 +163,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun stopForeground(result: MethodChannel.Result) {
-        PymobileForegroundService.stop(applicationContext)
+        DroidpyForegroundService.stop(applicationContext)
         result.success(true)
     }
 
@@ -210,7 +210,7 @@ class MainActivity : FlutterActivity() {
         try {
             val file = resolveDownload(name)
             val type = if (mime.isNullOrBlank()) "*/*" else mime
-            if (!PymobileFiles.openFile(this, file, type)) {
+            if (!DroidpyFiles.openFile(this, file, type)) {
                 result.error("no_handler", "No app on this device can open this file type.", null)
             } else {
                 result.success(true)
@@ -224,7 +224,7 @@ class MainActivity : FlutterActivity() {
         try {
             val file = resolveDownload(name)
             val type = if (mime.isNullOrBlank()) "*/*" else mime
-            if (!PymobileFiles.shareFile(this, file, type, title)) {
+            if (!DroidpyFiles.shareFile(this, file, type, title)) {
                 result.error("no_handler", "No app on this device can share files.", null)
             } else {
                 result.success(true)

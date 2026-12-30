@@ -1,23 +1,23 @@
 # Python-to-Java platform layer
 
-Status: implemented and wired into the production `runtime = "pymobile"`
+Status: implemented and wired into the production `runtime = "droidpy"`
 backend in M6.5. Verified on the `arm64-v8a` Huawei DIO-AN00 (Android 12) and
 the `x86_64` `notes_test` emulator (API 36).
 
-With the self-hosted runtime there is no general Java bridge. Instead pymobile
-exposes a small curated `pymobile_android` Python module backed by
-`io.github.intersetwq.pymobile.runtime.PymobilePlatform`.
+With the self-hosted runtime there is no general Java bridge. Instead droidpy
+exposes a small curated `droidpy_android` Python module backed by
+`io.github.intersetwq.droidpy.runtime.DroidpyPlatform`.
 
 ## Decision: in-house JNI wrapper, not vendored pyjnius
 
-Chosen: a small in-house JNI wrapper compiled into `libpymobile_bridge.so`
-and registered as the built-in Python module `pymobile_android`.
+Chosen: a small in-house JNI wrapper compiled into `libdroidpy_bridge.so`
+and registered as the built-in Python module `droidpy_android`.
 
 - The platform needs a fixed set of operations (context/dirs, connectivity,
   notifications, foreground service, file sharing, MediaStore, runtime
   permissions). Java-to-Python typed calls already go through generated
   bindings; Python-to-Java access does not need arbitrary Java classes.
-- C calls fixed `PymobilePlatform` static methods with method IDs cached at
+- C calls fixed `DroidpyPlatform` static methods with method IDs cached at
   platform initialization. There is no Java reflection, no Java object
   proxy/GC layer, and no extra native dependency.
 - Vendored `pyjnius` (MIT) was rejected: it would add a Cython / CPython /
@@ -25,13 +25,13 @@ and registered as the built-in Python module `pymobile_android`.
   lifecycle machinery for capability the cores do not use. If a future core
   needs arbitrary Java APIs, that can be revisited as an explicit opt-in
   bridge rather than the default runtime.
-- Trade-off: a new platform operation requires edits in `PymobilePlatform`
-  (Java), `pymobile_platform.c` (JNI), and this module's docs. That keeps the
+- Trade-off: a new platform operation requires edits in `DroidpyPlatform`
+  (Java), `droidpy_platform.c` (JNI), and this module's docs. That keeps the
   runtime auditable and small: the arm64 spike AAR grew by about 52 KB in
   M6.4 (to 9,948,244 B) and the production `hello_core` arm64 AAR is about 9 MB with
   the typed bridge, extras and platform layer included.
 
-## Python API (`import pymobile_android`)
+## Python API (`import droidpy_android`)
 
 | Area | Functions |
 | --- | --- |
@@ -48,18 +48,18 @@ Semantics:
 - `request_permission` invokes `callback(permission, granted,
   permanently_denied)`; already-granted permissions call back synchronously.
   An app forwards `Activity.onRequestPermissionsResult` to
-  `PymobilePlatform.handlePermissionResult(activity, requestCode,
+  `DroidpyPlatform.handlePermissionResult(activity, requestCode,
   permissions, grantResults)` and must make an Activity current with
-  `PymobilePlatform.setActivity(activity)` (or initialize with an Activity).
-- Foreground service uses the runtime `PymobilePlatformService` data-sync
+  `DroidpyPlatform.setActivity(activity)` (or initialize with an Activity).
+- Foreground service uses the runtime `DroidpyPlatformService` data-sync
   service. The cancel listener runs on the service/main thread through a
   native callback under the GIL. Android 12+ background-start restrictions
   still apply: start it while the app has a foreground activity or another
   allowed exemption.
 - File functions accept only regular files under `filesDir` or `cacheDir`
   and validate canonical paths. Content URIs use the runtime
-  `PymobileFileProvider` with authority
-  `<applicationId>.pymobile.runtime.files`.
+  `DroidpyFileProvider` with authority
+  `<applicationId>.droidpy.runtime.files`.
 - `save_to_gallery` uses scoped MediaStore on API 29+ and returns the
   content URI string; the API 24-28 legacy path needs
   `WRITE_EXTERNAL_STORAGE` and is not device verified.
@@ -76,22 +76,22 @@ The runtime sources merged into a self-contained or runtime AAR declare:
 - `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`,
   `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`, and
   `WRITE_EXTERNAL_STORAGE` with `maxSdkVersion="28"`;
-- `PymobileFileProvider` (`exported=false`, `grantUriPermissions=true`)
-  with authority `${applicationId}.pymobile.runtime.files`;
-- `PymobilePlatformService` (`exported=false`,
+- `DroidpyFileProvider` (`exported=false`, `grantUriPermissions=true`)
+  with authority `${applicationId}.droidpy.runtime.files`;
+- `DroidpyPlatformService` (`exported=false`,
   `foregroundServiceType="dataSync"`).
 
-`PymobileBridge.initialize(context)` installs the stdlib payload, starts
-Python, then calls `PymobilePlatform.initialize(context)`; Python calls before
+`DroidpyBridge.initialize(context)` installs the stdlib payload, starts
+Python, then calls `DroidpyPlatform.initialize(context)`; Python calls before
 initialization raise `RuntimeError`. Android 13+ apps still need to request
 `POST_NOTIFICATIONS` (via `request_permission`) before notifications are
 visible; the foreground service can run without it, but the notification may
 be hidden.
 
 The generated `[android.extras]` helpers remain available in each core's own
-namespace (`PymobileFiles`, `PymobileMedia`, `PymobilePermissions`,
-`PymobileForegroundService`) for app code that uses their Java API. Their
-`PymobilePermissions.requestPython` now takes a runtime `PymobileObject`.
+namespace (`DroidpyFiles`, `DroidpyMedia`, `DroidpyPermissions`,
+`DroidpyForegroundService`) for app code that uses their Java API. Their
+`DroidpyPermissions.requestPython` now takes a runtime `DroidpyObject`.
 
 ## Verified
 
@@ -104,7 +104,7 @@ production examples exercise the platform layer:
   `Activity.onRequestPermissionsResult` forwarding;
 - file URI generation, provider readback via `ContentResolver`, outside-path
   `ValueError`, and `share_file` chooser launch;
-- PNG save to MediaStore (`Pictures/PymobileTest`) and content readback and
+- PNG save to MediaStore (`Pictures/DroidpyTest`) and content readback and
   cleanup;
 - foreground service start/update/cancel callback/stop/restart, plus
   notification active check and cancellation.
@@ -112,7 +112,7 @@ production examples exercise the platform layer:
 Spike results (2026-12-30):
 
 - `arm64-v8a` Huawei DIO-AN00 (Android 12, SDK 31) and `x86_64` emulator
-  (API 36): `PYMOBILE_M6_PLATFORM_RESULT: PASS` with
+  (API 36): `DROIDPY_M6_PLATFORM_RESULT: PASS` with
   `permissions=ok service=ok share=ok+launched provider=ok
   media_cleanup=ok notification=posted+cancelled`; typed and stress tests
   passed (`native_handles=4/4/4` arm64, `3/3/3` x86_64).

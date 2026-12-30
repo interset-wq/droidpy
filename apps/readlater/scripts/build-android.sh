@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the trafilatura_core AAR with pymobile and then the ReadLater APK for
+# Build the trafilatura_core AAR with droidpy and then the ReadLater APK for
 # a single ABI (one ABI per build, as required for low-memory machines).
 #
 # Usage: scripts/build-android.sh [arm64|x86_64] [debug|release]
@@ -40,7 +40,7 @@ PYTHON_BIN="${PYTHON_BIN:-python3}"
 
 echo "==> Building trafilatura_core AAR for $ABI"
 cd "$REPO_ROOT"
-PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m pymobile bind -p examples/trafilatura_core --abis "$ABI"
+PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m droidpy bind -p examples/trafilatura_core --abis "$ABI"
 
 echo "==> Copying AAR into the app"
 mkdir -p "$APP_DIR/app/libs"

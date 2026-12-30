@@ -8,16 +8,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "pymobile" / "runtime"))
+sys.path.insert(0, str(ROOT / "droidpy" / "runtime"))
 
-from pymobile.config import ConfigError, load_config  # noqa: E402
-from pymobile.extras import (  # noqa: E402
+from droidpy.config import ConfigError, load_config  # noqa: E402
+from droidpy.extras import (  # noqa: E402
     recovery_helper_source,
     render_extras,
     render_extras_manifest_parts,
 )
-from pymobile.templates import render_manifest  # noqa: E402
-from pymobile_recovery import JobJournal  # noqa: E402
+from droidpy.templates import render_manifest  # noqa: E402
+from droidpy_recovery import JobJournal  # noqa: E402
 
 
 SERVICE = '''\
@@ -38,9 +38,9 @@ class ExtrasConfigTests(unittest.TestCase):
     def _write_project(self, root: Path, extras_block: str = "") -> None:
         (root / "src" / "pkg").mkdir(parents=True, exist_ok=True)
         (root / "src" / "pkg" / "__init__.py").write_text(SERVICE, encoding="utf-8")
-        (root / "pymobile.toml").write_text(
+        (root / "droidpy.toml").write_text(
             '[package]\nname = "pkg"\nversion = "0.1.0"\nmodule = "pkg"\n\n'
-            '[android]\nnamespace = "io.pymobile.pkg"\njava_class = "PkgCore"\n'
+            '[android]\nnamespace = "io.droidpy.pkg"\njava_class = "PkgCore"\n'
             'abis = ["x86_64"]\npython_version = "3.14"\n' + extras_block,
             encoding="utf-8",
         )
@@ -58,8 +58,8 @@ class ExtrasConfigTests(unittest.TestCase):
             self.assertNotIn("<application>", manifest)
             self.assertIn("INTERNET", manifest)
             runtime_manifest = render_manifest(config)
-            self.assertIn("PymobilePlatformService", runtime_manifest)
-            self.assertIn("PymobileFileProvider", runtime_manifest)
+            self.assertIn("DroidpyPlatformService", runtime_manifest)
+            self.assertIn("DroidpyFileProvider", runtime_manifest)
 
     def test_all_extras_enabled(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,33 +79,33 @@ class ExtrasConfigTests(unittest.TestCase):
             self.assertEqual(
                 sorted(files),
                 [
-                    "PymobileFileProvider.java",
-                    "PymobileFiles.java",
-                    "PymobileForegroundService.java",
-                    "PymobileMedia.java",
-                    "PymobilePermissions.java",
+                    "DroidpyFileProvider.java",
+                    "DroidpyFiles.java",
+                    "DroidpyForegroundService.java",
+                    "DroidpyMedia.java",
+                    "DroidpyPermissions.java",
                 ],
             )
             for name, source in files.items():
-                self.assertTrue(source.startswith("package io.pymobile.pkg;"), name)
+                self.assertTrue(source.startswith("package io.droidpy.pkg;"), name)
                 self.assertNotIn("__NS__", source)
                 self.assertNotIn("__SUFFIX__", source)
                 self.assertNotIn("__NOTIFICATION_ID__", source)
-            self.assertIn('AUTHORITY_SUFFIX = ".pymobile.pkg.files"', files["PymobileFiles.java"])
-            self.assertIn("PymobileFileProvider extends ContentProvider", files["PymobileFileProvider.java"])
-            self.assertIn("MediaStore.Images.Media.EXTERNAL_CONTENT_URI", files["PymobileMedia.java"])
-            self.assertIn("requestPython", files["PymobilePermissions.java"])
-            self.assertIn("PymobileForegroundService extends Service", files["PymobileForegroundService.java"])
-            self.assertIn("FOREGROUND_SERVICE_TYPE_DATA_SYNC", files["PymobileForegroundService.java"])
-            self.assertIn("ACTION_CANCEL", files["PymobileForegroundService.java"])
+            self.assertIn('AUTHORITY_SUFFIX = ".droidpy.pkg.files"', files["DroidpyFiles.java"])
+            self.assertIn("DroidpyFileProvider extends ContentProvider", files["DroidpyFileProvider.java"])
+            self.assertIn("MediaStore.Images.Media.EXTERNAL_CONTENT_URI", files["DroidpyMedia.java"])
+            self.assertIn("requestPython", files["DroidpyPermissions.java"])
+            self.assertIn("DroidpyForegroundService extends Service", files["DroidpyForegroundService.java"])
+            self.assertIn("FOREGROUND_SERVICE_TYPE_DATA_SYNC", files["DroidpyForegroundService.java"])
+            self.assertIn("ACTION_CANCEL", files["DroidpyForegroundService.java"])
             manifest = render_manifest(config)
             self.assertIn("android.permission.FOREGROUND_SERVICE", manifest)
             self.assertIn("android.permission.POST_NOTIFICATIONS", manifest)
             self.assertIn("WRITE_EXTERNAL_STORAGE", manifest)
             self.assertIn('android:maxSdkVersion="28"', manifest)
-            self.assertIn('android:authorities="${applicationId}.pymobile.pkg.files"', manifest)
-            self.assertIn("io.pymobile.pkg.PymobileFileProvider", manifest)
-            self.assertIn("io.pymobile.pkg.PymobileForegroundService", manifest)
+            self.assertIn('android:authorities="${applicationId}.droidpy.pkg.files"', manifest)
+            self.assertIn("io.droidpy.pkg.DroidpyFileProvider", manifest)
+            self.assertIn("io.droidpy.pkg.DroidpyForegroundService", manifest)
             self.assertIn('android:foregroundServiceType="dataSync"', manifest)
             self.assertIn("class JobJournal", recovery_helper_source())
 
@@ -116,11 +116,11 @@ class ExtrasConfigTests(unittest.TestCase):
             config = load_config(root)
             self.assertEqual(
                 sorted(render_extras(config)),
-                ["PymobileFileProvider.java", "PymobileFiles.java"],
+                ["DroidpyFileProvider.java", "DroidpyFiles.java"],
             )
             manifest = render_manifest(config, include_runtime=False)
             self.assertNotIn("FOREGROUND_SERVICE", manifest)
-            self.assertIn("PymobileFileProvider", manifest)
+            self.assertIn("DroidpyFileProvider", manifest)
 
     def test_unknown_extra_and_wrong_type_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

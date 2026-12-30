@@ -19,9 +19,9 @@ jobs:
     # GitHub-hosted Linux runners do not expose KVM, and the API 36 x86_64
     # emulator refuses software CPU emulation. Point this variable at a
     # self-hosted Linux runner that has KVM, for example:
-    #   gh variable set PYMOBILE_EMULATOR_RUNNER_JSON --body '["self-hosted","linux","x64","kvm"]'
+    #   gh variable set DROIDPY_EMULATOR_RUNNER_JSON --body '["self-hosted","linux","x64","kvm"]'
     # Without KVM the job records a notice and skips the emulator steps.
-    runs-on: ${{ fromJSON(vars.PYMOBILE_EMULATOR_RUNNER_JSON || '["ubuntu-latest"]') }}
+    runs-on: ${{ fromJSON(vars.DROIDPY_EMULATOR_RUNNER_JSON || '["ubuntu-latest"]') }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -40,7 +40,7 @@ jobs:
             echo "KVM is available; the emulator smoke test will run."
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Emulator smoke skipped::KVM is not available on this runner. Set the repository variable PYMOBILE_EMULATOR_RUNNER_JSON to a self-hosted Linux runner with KVM, or run scripts/ci-emulator-smoke.sh locally."
+            echo "::notice title=Emulator smoke skipped::KVM is not available on this runner. Set the repository variable DROIDPY_EMULATOR_RUNNER_JSON to a self-hosted Linux runner with KVM, or run scripts/ci-emulator-smoke.sh locally."
           fi
       - uses: actions/checkout@v7
         if: steps.kvm.outputs.enabled == 'true'
@@ -63,7 +63,7 @@ jobs:
         if: steps.kvm.outputs.enabled == 'true'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pymobile bind -p examples/hello_core --abis x86_64
+        run: python -m droidpy bind -p examples/hello_core --abis x86_64
       - name: Build consumer debug APK (x86_64)
         if: steps.kvm.outputs.enabled == 'true'
         run: |

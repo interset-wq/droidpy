@@ -6,11 +6,11 @@ plugins {
 def consumerAbi = (project.findProperty('abi') ?: 'arm64-v8a').toString()
 
 android {
-    namespace 'io.github.intersetwq.pymobile.consumer'
+    namespace 'io.github.intersetwq.droidpy.consumer'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'io.github.intersetwq.pymobile.consumer'
+        applicationId 'io.github.intersetwq.droidpy.consumer'
         minSdk 24
         targetSdk 36
         versionCode 1
@@ -22,7 +22,7 @@ android {
 
     packaging {
         jniLibs {
-            // pymobile loads Python extension modules from nativeLibraryDir.
+            // droidpy loads Python extension modules from nativeLibraryDir.
             useLegacyPackaging = true
         }
     }

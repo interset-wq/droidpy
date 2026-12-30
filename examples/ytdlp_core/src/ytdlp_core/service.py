@@ -1,6 +1,6 @@
 """yt-dlp downloader core: loopback HTTP API built on the standard library.
 
-The exported Python API follows the pymobile service contract:
+The exported Python API follows the droidpy service contract:
 ``start(data_dir, token) -> port``, ``stop()`` and ``version()``.
 All ``/api/v1`` endpoints require ``Authorization: Bearer <token>``.
 """
@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from pymobile_recovery import JobJournal
+from droidpy_recovery import JobJournal
 
 from .formats import extension_mime, summarize_info
 

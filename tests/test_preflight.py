@@ -12,13 +12,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from pymobile._preflight_worker import (  # noqa: E402
+from droidpy._preflight_worker import (  # noqa: E402
     local_wheel_requires_dist,
     marker_environment,
     parse_wheel_filename,
     wheel_supports,
 )
-from pymobile.preflight import format_report  # noqa: E402
+from droidpy.preflight import format_report  # noqa: E402
 
 EXAMPLE_STDLIB = ROOT / "examples" / "hello_core"
 EXAMPLE_FASTAPI = ROOT / "examples" / "fastapi_core"
@@ -158,8 +158,8 @@ class FormatReportTests(unittest.TestCase):
 
 
 def _run_worker_via_build_python(project: Path, request_overrides: dict | None = None) -> dict:
-    from pymobile.android import detect_build_python
-    from pymobile.config import load_config
+    from droidpy.android import detect_build_python
+    from droidpy.config import load_config
 
     config = load_config(project)
     build_python = detect_build_python(config)
@@ -174,12 +174,12 @@ def _run_worker_via_build_python(project: Path, request_overrides: dict | None =
         "python_version": config.android.python_version,
         "min_sdk": config.android.min_sdk,
         "abis": list(config.android.abis),
-        "cache_dir": tempfile.mkdtemp(prefix="pymobile-preflight-cache-"),
+        "cache_dir": tempfile.mkdtemp(prefix="droidpy-preflight-cache-"),
     }
     if request_overrides:
         request.update(request_overrides)
     process = subprocess.run(
-        [build_python, str(ROOT / "pymobile" / "_preflight_worker.py")],
+        [build_python, str(ROOT / "droidpy" / "_preflight_worker.py")],
         input=json.dumps(request),
         capture_output=True,
         text=True,
@@ -189,7 +189,7 @@ def _run_worker_via_build_python(project: Path, request_overrides: dict | None =
     return json.loads(process.stdout)
 
 
-@unittest.skipUnless(os.environ.get("PYMOBILE_LIVE_TESTS") == "1", "set PYMOBILE_LIVE_TESTS=1 for network tests")
+@unittest.skipUnless(os.environ.get("DROIDPY_LIVE_TESTS") == "1", "set DROIDPY_LIVE_TESTS=1 for network tests")
 class LivePreflightTests(unittest.TestCase):
     def test_fastapi_pinned_stack_passes(self) -> None:
         report = _run_worker_via_build_python(EXAMPLE_FASTAPI)
@@ -210,7 +210,7 @@ class LivePreflightTests(unittest.TestCase):
         self.assertEqual(report["packages"], [])
 
     def test_custom_index_supplies_native_wheel(self) -> None:
-        from pymobile.wheel import build_index
+        from droidpy.wheel import build_index
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

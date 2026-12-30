@@ -9,7 +9,7 @@ OLD = """    if 'linux' in sys.platform:
         standard_libs.append('rt')
 """
 
-NEW = """    if 'linux' in sys.platform and not os.environ.get('PYMOBILE_TARGET_PLATFORM'):
+NEW = """    if 'linux' in sys.platform and not os.environ.get('DROIDPY_TARGET_PLATFORM'):
         standard_libs.append('rt')
 """
 

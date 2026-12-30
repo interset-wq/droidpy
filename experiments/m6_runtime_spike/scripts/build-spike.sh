@@ -17,8 +17,8 @@ case "$ABI" in
   *) echo "unsupported ABI: $ABI" >&2; exit 2 ;;
 esac
 
-CACHE="${PYMOBILE_WHEEL_CACHE:-$HOME/.cache/pymobile/wheel-build}"
-PREFIX="${PYMOBILE_PYTHON_PREFIX_3_14:-$CACHE/pythons/python-$PYTHON_VERSION-$TRIPLE/prefix}"
+CACHE="${DROIDPY_WHEEL_CACHE:-$HOME/.cache/droidpy/wheel-build}"
+PREFIX="${DROIDPY_PYTHON_PREFIX_3_14:-$CACHE/pythons/python-$PYTHON_VERSION-$TRIPLE/prefix}"
 if [ ! -f "$PREFIX/lib/libpython3.14.so" ]; then
   echo "CPython prefix not found at $PREFIX" >&2
   exit 1

@@ -1,7 +1,7 @@
 # trafilatura_core
 
 Article extraction service core for Android, built with
-[pymobile](../../README.md). It wraps
+[droidpy](../../README.md). It wraps
 [trafilatura](https://github.com/adbar/trafilatura) `2.4.0` (Apache-2.0), a
 best-in-class web article extractor, and exposes both a loopback HTTP API and
 generated typed Java/Kotlin bindings that the Kotlin Compose app
@@ -23,14 +23,14 @@ the extractor is pure Python apart from `lxml`.
     built from the repository recipe `recipes/regex` (with a `clock_gettime`
     patch for Android API 24).
 - Other dependencies are pure-Python wheels resolved from PyPI by
-  `pymobile bind`.
+  `droidpy bind`.
 
 ## Build
 
 ```bash
-cd /home/interset/workspace/pymobile
-PYTHONPATH=. python3 -m pymobile preflight -p examples/trafilatura_core
-PYTHONPATH=. python3 -m pymobile bind -p examples/trafilatura_core --abis arm64-v8a
+cd /home/interset/workspace/droidpy
+PYTHONPATH=. python3 -m droidpy preflight -p examples/trafilatura_core
+PYTHONPATH=. python3 -m droidpy bind -p examples/trafilatura_core --abis arm64-v8a
 ```
 
 `--abis x86_64` builds the emulator variant. Output:
@@ -39,7 +39,7 @@ PYTHONPATH=. python3 -m pymobile bind -p examples/trafilatura_core --abis arm64-
 - `dist/trafilatura_core-0.1.0-android.json`
 
 The generated Java classes live in
-`io.github.intersetwq.pymobile.trafilaturacore`:
+`io.github.intersetwq.droidpy.trafilaturacore`:
 
 - `TrafilaturaCore` (`start(context, dataDir, token) -> int`, `stop()`,
   `version()`) for service mode;
@@ -47,15 +47,15 @@ The generated Java classes live in
   `extractHtml(html, url)`, async `extractAsync`/`extractHtmlAsync`);
 - `Article` dataclass POJO (`getUrl`, `getTitle`, `getAuthor`, `getDate`,
   `getSitename`, `getExcerpt`, `getLanguage`, `getTags`, `getText`) and
-  `PymobileException`.
+  `DroidpyException`.
 
-`[android.extras]` enables `files`, so the AAR also contains `PymobileFiles`
-and `PymobileFileProvider`.
+`[android.extras]` enables `files`, so the AAR also contains `DroidpyFiles`
+and `DroidpyFileProvider`.
 
 ## Service contract
 
 The module exports `start(data_dir, token) -> port`, `stop()` and `version()`.
-`trafilatura_core/__init__.py` re-exports them for pymobile.
+`trafilatura_core/__init__.py` re-exports them for droidpy.
 
 All `/api/v1` endpoints require `Authorization: Bearer <token>`.
 `GET /health` is public.
@@ -85,7 +85,7 @@ bad URL (`ftp:`, missing host, control characters) or oversized input ->
   `trafilatura.extract_metadata`.
 - trafilatura reads `settings.cfg` from `Path(__file__).parent` at import
   time, which fails when a pure wheel is imported from a zip archive on
-  `sys.path` (the pymobile runtime layout). The core loads `settings.cfg`
+  `sys.path` (the droidpy runtime layout). The core loads `settings.cfg`
   with `importlib.resources` into a `ConfigParser` and passes it explicitly to
   `extract()`/`fetch_url()`.
 - `trafilatura` is imported lazily, so host unit tests use a fake module and
@@ -95,11 +95,11 @@ bad URL (`ftp:`, missing host, control characters) or oversized input ->
 
 Verified on 2026-12-30 with the 0.2.0 self-hosted runtime (CPython 3.14.8):
 
-- `pymobile wheel build` built and `pymobile wheel verify` accepted
+- `droidpy wheel build` built and `droidpy wheel verify` accepted
   `regex-2026.12.32-cp314-cp314-android_24_{x86_64,arm64_v8a}.whl`
   (318,142 B / 312,302 B); the project wheelhouse provides these plus the
   existing `lxml 6.2.1` wheels.
-- `pymobile preflight` resolved all 13 packages (`lxml`/`regex` native from
+- `droidpy preflight` resolved all 13 packages (`lxml`/`regex` native from
   the wheelhouse, the rest pure Python from PyPI).
 - Host extraction with real trafilatura 2.4.0 parsed the ReadLater offline
   sample HTML into `The Quiet Craft of Reading on Paper` / Maya Linwood /
@@ -114,7 +114,7 @@ Host tests use a fake `trafilatura` module and need no network or native
 wheels:
 
 ```bash
-cd /home/interset/workspace/pymobile
+cd /home/interset/workspace/droidpy
 python3 -m unittest tests.test_trafilatura_core
 ```
 

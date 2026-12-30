@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = 'pymobile-m6-spike'
+rootProject.name = 'droidpy-m6-spike'
 include ':spike-core', ':spike-app', ':typed-app', ':baseline-app'

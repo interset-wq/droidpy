@@ -1,18 +1,21 @@
-# pymobile roadmap
+# droidpy roadmap
 
-Status: active. Last updated: 2026-12-30. Distribution `pymobile-toolchain`
-0.1.0 (M0-M4) is published on PyPI; `main` is now version 0.2.0 (unreleased,
-includes M5-M6.5) and is ready for release tagging after the M7 checks. Repository `interset-wq/droidpy`;
-`publish.yml` uses PyPI Trusted Publishing with no GitHub environment.
+Status: active. Last updated: 2026-12-30. Distribution `droidpy`
+0.2.0 is unreleased (`main` includes M5-M6.5 and is ready for release tagging
+after the M7 checks); `droidpy` is not yet registered on PyPI (the earlier
+0.1.0 release used the legacy distribution name). Repository
+`interset-wq/droidpy`; `publish.yml` uses PyPI Trusted Publishing with no
+GitHub environment, so configure a pending trusted publisher for the new
+project before the first release.
 
-This document is the execution plan for turning pymobile from a working
+This document is the execution plan for turning droidpy from a working
 self-hosted packaging tool into a self-contained Python-to-Android
 toolchain. Milestones are ordered, each has a measurable exit criterion, and
 every milestone keeps the existing examples building and verified.
 
 ## Direction
 
-**Goal (v1.0):** `pymobile` owns the whole path from `pymobile.toml` to an
+**Goal (v1.0):** `droidpy` owns the whole path from `droidpy.toml` to an
 Android AAR - dependency resolution, native wheel builds, runtime packaging,
 generated typed bindings, lifecycle helpers, and a shared per-app runtime -
 without depending on the previous third-party runtime, and with device verification automated.
@@ -48,8 +51,8 @@ from generated projects (history: `docs/migration.md`).
 ### Definition of done (every milestone)
 
 1. `python3 -m unittest discover -s tests` passes; live preflight tests pass
-   under `PYMOBILE_LIVE_TESTS=1` when dependency logic is touched.
-2. `pymobile preflight` and `pymobile bind` are exercised for real, including
+   under `DROIDPY_LIVE_TESTS=1` when dependency logic is touched.
+2. `droidpy preflight` and `droidpy bind` are exercised for real, including
    at least one `arm64-v8a` build and one `x86_64` build where applicable.
 3. The touched path is verified on the physical `arm64-v8a` device
    (Huawei DIO-AN00, Android 12) and, for runtime/bridge work, on the
@@ -111,14 +114,14 @@ touching a device. This is the safety net for all later work.
 - [x] Add GitHub Actions workflows:
   - `tests`: host unit tests on Python 3.12 and 3.14 plus the CJK source
     check; `dart format`/`flutter analyze`/`flutter test` for both apps.
-  - `preflight-live`: `PYMOBILE_LIVE_TESTS=1` on a schedule or manual
+  - `preflight-live`: `DROIDPY_LIVE_TESTS=1` on a schedule or manual
     dispatch (network dependent).
   - `build-aar`: build `hello_core` for `x86_64` and `arm64-v8a` in separate
     single-ABI jobs with Gradle caches; upload AARs as artifacts.
   - `emulator-smoke`: boot an `x86_64` API 36 AVD, install
     `tests/android-consumer` with `-Pabi=x86_64`, run the smoke script, and
     upload diagnostics. Hosted runners have no KVM, so the job skips with a
-    notice unless `PYMOBILE_EMULATOR_RUNNER_JSON` points at a self-hosted
+    notice unless `DROIDPY_EMULATOR_RUNNER_JSON` points at a self-hosted
     KVM runner.
 - [x] Make the emulator check a script (`scripts/ci-emulator-smoke.sh`) that
       can also run locally.
@@ -154,12 +157,12 @@ preflight ran manually: 15 tests OK; `build-aar` uploaded both single-ABI
 AARs; hosted Linux runners have no KVM, so `emulator-smoke` records a notice
 and skips its emulator steps). `scripts/ci-emulator-smoke.sh` was verified
 locally on the `x86_64` `notes_test` AVD (boot, install, launch,
-`PYMOBILE_TEST_RESULT: PASS`; boot took about 80 s on this machine). Both
+`DROIDPY_TEST_RESULT: PASS`; boot took about 80 s on this machine). Both
 apps' `x86_64` builds were checked manually as noted above.
 
 Remaining to close M1: register a KVM-enabled self-hosted Linux runner
 (`[self-hosted, linux, x64, kvm]`) and set the repository variable
-`PYMOBILE_EMULATOR_RUNNER_JSON` so the emulator job actually runs the
+`DROIDPY_EMULATOR_RUNNER_JSON` so the emulator job actually runs the
 emulator steps in CI; fix the app bootstrap token/timeout follow-up before
 M7's device matrix.
 
@@ -173,8 +176,8 @@ and resolve them from an index we control.
 
 - [x] Design the recipe format (`recipes/<name>/recipe.toml` + patches):
       package source, build backend, native dependencies, target Pythons,
-      ABIs, minSdk, test import (`pymobile/wheel_recipes.py`).
-- [x] Implement `pymobile wheel build <recipe>`:
+      ABIs, minSdk, test import (`droidpy/wheel_recipes.py`).
+- [x] Implement `droidpy wheel build <recipe>`:
   - cross toolchain environment: NDK clang per target, target sysconfig
     shim (crossenv-style), `-Wl,-z,max-page-size=16384`, API level from
     `minSdk`;
@@ -185,8 +188,8 @@ and resolve them from an index we control.
     `libjpeg-turbo`, `libxml2`, `libxslt`, `libyaml` (no `libpng` yet; not
     required by the current recipes).
 - [x] Define the Android wheel tag (`cp3XX-cp3XX-android_<api>_<abi>`) and a
-      `pymobile wheel verify` command (ABI, `PyInit_*`, page alignment,
-      `DT_NEEDED` check) with pure-Python ELF inspection (`pymobile/elf.py`).
+      `droidpy wheel verify` command (ABI, `PyInit_*`, page alignment,
+      `DT_NEEDED` check) with pure-Python ELF inspection (`droidpy/elf.py`).
 - [x] First recipes (priority order):
   - [x] `lxml`, `Pillow`, `PyYAML` for CPython 3.13 and 3.14, both ABIs
         (3.13 built against a CPython 3.13.16 source-built Android prefix;
@@ -196,9 +199,9 @@ and resolve them from an index we control.
         wheels verified on both ABIs).
   - [ ] one CMake/Meson-based package such as `pandas` or `curl-cffi`
         (timeboxed; G1 stretch item) - not started.
-- [x] `pymobile wheel index`: generate a PEP 503 simple index with hashes
+- [x] `droidpy wheel index`: generate a PEP 503 simple index with hashes
       from a directory of wheels; CI publishes it as an artifact and can
-      deploy to GitHub Pages when `PYMOBILE_DEPLOY_PAGES=true`.
+      deploy to GitHub Pages when `DROIDPY_DEPLOY_PAGES=true`.
 - [x] Config and preflight: `[python] index_url` (plus `extra_index_urls`)
       consulted before PyPI; `bundled_index` option; report shows
       the index source per wheel (`index <url>`).
@@ -206,7 +209,7 @@ and resolve them from an index we control.
       selected recipes per ABI on a schedule or manual dispatch and
       assembles the index artifact. Manual dispatch `orjson` / 3.14 passed on
       GitHub (both ABI build jobs, `wheel-index` artifact; Pages deploy
-      skipped without `PYMOBILE_DEPLOY_PAGES`).
+      skipped without `DROIDPY_DEPLOY_PAGES`).
 - [x] Docs: recipe authoring guide and index usage are in
       `docs/wheel-recipes.md`; the G1 report (device/emulator import checks)
       is recorded below.
@@ -220,7 +223,7 @@ were built and verified for `x86_64` and `arm64-v8a`; CPython 3.13 `lxml`,
 3.13.16 source prefix. Preflight against local generated indexes reports
 `index <path>` for `pydantic-core`/`orjson` (`fastapi_v2`) and for
 `lxml`/`pillow`/`pyyaml` (`icrawler_core`, Python 3.13, `x86_64`).
-`pymobile bind --abis x86_64` on the `icrawler_core` copy with `index_url`
+`droidpy bind --abis x86_64` on the `icrawler_core` copy with `index_url`
 installed `lxml 6.2.1`, `pillow 13.0.0` and `pyyaml 6.0.5` from the local
 index through the previous build backend and produced a 20.4 MB AAR. That AAR was
 packaged into PicPocket (`x86_64` release APK 29.8 MB) and run on the
@@ -236,29 +239,29 @@ PyPI, native wheels come from the local index):
   `pydantic-core` and `orjson` as `native index <path>` and built a 27.6 MB
   dual-ABI stdlib example AAR. A minimal consumer logged `HTTP 200
   {"status":"ok","version":"0.1.0","python":"3.14.8","orjson":"3.13.0"}` and
-  `PYMOBILE_TEST_RESULT: PASS` on the `arm64-v8a` Huawei DIO-AN00 (Android 12)
+  `DROIDPY_TEST_RESULT: PASS` on the `arm64-v8a` Huawei DIO-AN00 (Android 12)
   and the `x86_64` `notes_test` emulator (Android 16, API 36).
 - `icrawler_core` copy with `index_url` only preflighted `lxml`, `pillow` and
   `pyyaml` as `native index <path>` for Python 3.13 and built a 21.0 MB
   `arm64-v8a` AAR. Its minimal consumer logged `/health` 200 with
   `python 3.13.16`, `icrawler 0.6.10` and a Bing search for `cat` (`limit 1`)
   reached `state=finished, found=1` with a decoded 284x177 image, then
-  `PYMOBILE_TEST_RESULT: PASS` on the Huawei device. The earlier PicPocket
+  `DROIDPY_TEST_RESULT: PASS` on the Huawei device. The earlier PicPocket
   `x86_64` emulator run already exercised the same index wheels through a
   search.
 
 Still open as optional stretch / deployment work: the CMake/Meson package
 recipe was not started, and the public GitHub Pages index deploy
-(`PYMOBILE_DEPLOY_PAGES=true` plus Pages configuration) has not been run;
+(`DROIDPY_DEPLOY_PAGES=true` plus Pages configuration) has not been run;
 G1 is met with the local PEP 503 index artifact.
 
 Exit (G1): `icrawler_core` on Python 3.13 and `fastapi_v2` on Python 3.14
-resolve all native wheels from the pymobile index, build, and pass import
+resolve all native wheels from the droidpy index, build, and pass import
 checks on the device and emulator. Met.
 
 ## M3 - Typed bindings and callbacks (5 ew)
 
-Goal: `pymobile bind` generates a typed Java API (function-level, handles,
+Goal: `droidpy bind` generates a typed Java API (function-level, handles,
 data objects, exceptions, callbacks) alongside the existing loopback
 service mode.
 
@@ -287,22 +290,22 @@ Exit: the stdlib example is usable from Java/Kotlin through generated typed meth
 and callbacks, verified on the device and emulator; existing HTTP service
 examples and tests remain green.
 
-Status (2026-12-30): implemented in `pymobile/bindings.py` and wired into
-config (`[bind]`), CLI validation, AAR generation (`pymobile/android.py`) and
+Status (2026-12-30): implemented in `droidpy/bindings.py` and wired into
+config (`[bind]`), CLI validation, AAR generation (`droidpy/android.py`) and
 the early stdlib example (typed client, models and class handle,
-`OnProgressCallback`, `MakeFormatterCallback`, `PymobileException`).
+`OnProgressCallback`, `MakeFormatterCallback`, `DroidpyException`).
 Generated Java is compiled by the consumer app and verified on both targets:
 
 - `x86_64` `notes_test` emulator (Android 16, API 36) and `arm64-v8a`
   Huawei DIO-AN00 (Android 12) both ran `tests/android-consumer`: HTTP
   `/health` 200 / 401 / 201 / 200 plus typed create/list/find/delete,
   dataclass/enum/list/dict/bytes/Optional conversions, Java->Python and
-  Python->Java callbacks, `CompletableFuture` wrappers, `PymobileException`
+  Python->Java callbacks, `CompletableFuture` wrappers, `DroidpyException`
   (`ValueError` type/message/traceback), and a `TrackStore` handle
   (constructor, methods, properties, leak report, idempotent close,
-  use-after-close rejection). Both logged `PYMOBILE_TYPED_RESULT: PASS` and
-  `PYMOBILE_TEST_RESULT: PASS`.
-- `pymobile bind --abis x86_64` and `--abis arm64-v8a` built 12.5 MB AARs
+  use-after-close rejection). Both logged `DROIDPY_TYPED_RESULT: PASS` and
+  `DROIDPY_TEST_RESULT: PASS`.
+- `droidpy bind --abis x86_64` and `--abis arm64-v8a` built 12.5 MB AARs
   (debug consumer APK 23.6 MB on x86_64); metadata records the typed client
   and exports.
 - Tests: offline suite 115 passed, 5 skipped; `tests/test_bindings.py` has a
@@ -340,19 +343,19 @@ background via the template; killing the process leaves an "interrupted"
 state that the app can recover; sharing no longer needs per-app
 `FileProvider` code.
 
-Status (verified): `[android.extras]` generates `PymobileFiles` +
-`PymobileFileProvider`, `PymobileMedia`, `PymobilePermissions` and
-`PymobileForegroundService` with merged manifest entries; `pymobile_recovery`
+Status (verified): `[android.extras]` generates `DroidpyFiles` +
+`DroidpyFileProvider`, `DroidpyMedia`, `DroidpyPermissions` and
+`DroidpyForegroundService` with merged manifest entries; `droidpy_recovery`
 adds `JobJournal` and is integrated into `ytdlp_core` (persisted transitions,
 interrupted recovery, exposed through `/api/v1/jobs`). Both apps migrated and
 no longer declare a FileProvider or `androidx.core`. `tests/android-consumer`
 passed all extras checks on the `x86_64` emulator and `arm64-v8a` device
-(`PYMOBILE_EXTRAS_RESULT: PASS`, `PYMOBILE_TEST_RESULT: PASS`). On the
+(`DROIDPY_EXTRAS_RESULT: PASS`, `DROIDPY_TEST_RESULT: PASS`). On the
 `arm64-v8a` device a throttled PocketTube download kept running after Home
-with the `pymobile_jobs_ytdlpcore` foreground notification (`isForeground=true`),
+with the `droidpy_jobs_ytdlpcore` foreground notification (`isForeground=true`),
 and force-stopping/relaunching showed `Needs attention` /
 `Interrupted when the app process stopped`; a PicPocket Bing search kept
-polling after Home with the `pymobile_jobs_icrawlercore` notification, which
+polling after Home with the `droidpy_jobs_icrawlercore` notification, which
 cleared when the search finished. Offline suite: 122 passed, 5 skipped.
 
 Not yet verified: MediaStore legacy path on API 24-28; the
@@ -362,21 +365,21 @@ the docs are illustrative.
 
 ## M5 - Shared runtime, multi-core, Maven (4 ew)
 
-Goal: one app embeds several pymobile cores over one CPython, delivered as
+Goal: one app embeds several droidpy cores over one CPython, delivered as
 versioned artifacts.
 
-- [x] Split artifacts: `pymobile-runtime` (CPython + stdlib + runtime
+- [x] Split artifacts: `droidpy-runtime` (CPython + stdlib + runtime
       support) and feature cores (Python sources, generated bridge, native
       wheels). Keep the packaging internals in one place; cores reference
       the runtime.
 - [x] Support multiple cores in one app: unique asset namespaces, merged
-      import path, no duplicate classes/resources; `pymobile bind` emits
-      feature-only AARs once `pymobile-runtime` is present.
+      import path, no duplicate classes/resources; `droidpy bind` emits
+      feature-only AARs once `droidpy-runtime` is present.
 - [x] App integration: Gradle snippet or plugin logic for consuming several
       cores plus one runtime; verify with a dual-core consumer (for example
       the stdlib example + `fastapi_core`) that only one interpreter and one
       stdlib payload are packaged.
-- [x] `pymobile publish`: publish AAR + POM to a Maven repository (local
+- [x] `droidpy publish`: publish AAR + POM to a Maven repository (local
       directory first, GitHub Packages second) with release signing hooks;
       AAR metadata includes ABI and runtime version.
 - [x] Docs: consuming from Maven, upgrading runtime vs cores, conflict
@@ -388,20 +391,20 @@ Exit: a sample app with two cores builds, runs on device and emulator, and
 its APK/AAR does not contain two runtimes; artifacts resolve from a Maven
 coordinate.
 
-Status (verified 2026-12-30): `pymobile runtime build --python 3.14 --abis
+Status (verified 2026-12-30): `droidpy runtime build --python 3.14 --abis
 arm64-v8a` produced an 11.9 MB runtime AAR (`cp314-arm64-v8a`; 12.8 MB for
-`x86_64`) containing `PymobileRuntimeHost`. `pymobile bind --shared-runtime`
+`x86_64`) containing `DroidpyRuntimeHost`. `droidpy bind --shared-runtime`
 stripped runtime assets/jni/libs from full builds, merged the core's
-`app.imy` + requirements into one `assets/pymobile/cores/<core>.imy` asset and
-emitted split-mode bridge/binding code that calls `PymobileRuntimeHost`.
+`app.imy` + requirements into one `assets/droidpy/cores/<core>.imy` asset and
+emitted split-mode bridge/binding code that calls `DroidpyRuntimeHost`.
 `tests/dual-core-consumer` embedded the runtime plus the stdlib example (57 KB,
 typed bindings + extras) and a uniquely named `fastapi_v2_core` (4.9 MB,
 recipe `pydantic-core`/`orjson` wheels), built a 27 MB debug APK containing
 exactly one `libpython3.14.so` and one `bootstrap.imy`, and logged
-`PYMOBILE_DUAL_RESULT: PASS` / `PYMOBILE_TEST_RESULT: PASS` on the
+`DROIDPY_DUAL_RESULT: PASS` / `DROIDPY_TEST_RESULT: PASS` on the
 `arm64-v8a` Huawei DIO-AN00 and `x86_64` `notes_test` emulator (Python
 3.14.8 shared by both cores, `orjson 13.0` from the second core, typed
-a typed byte echo from the first). `pymobile publish` wrote local Maven
+a typed byte echo from the first). `droidpy publish` wrote local Maven
 layout with POM dependencies, checksums and ABI/runtime properties; the same
 dual-core consumer resolved the two feature POMs and transitive runtime from
 that repository with Gradle and passed on the Huawei device and the `x86_64`
@@ -423,7 +426,7 @@ split so each piece can be evaluated on its own.
       (`arm64-v8a` and `x86_64`, minSdk 24, 16 KB page alignment); the local
       CPython source rebuild was not re-run in the spike (documented in
       `experiments/m6_runtime_spike/README.md`).
-- [x] Minimal `libpymobile_bridge.so` (NDK) + Java `PymobileRuntime.start`:
+- [x] Minimal `libdroidpy_bridge.so` (NDK) + Java `DroidpyRuntime.start`:
       initialize Python, import a stdlib module, call a function, return a
       value; map `JSONDecodeError` to `IllegalArgumentException`.
 - [x] Measure AAR size delta, cold start, and warm call latency against the
@@ -465,16 +468,16 @@ split so each piece can be evaluated on its own.
 - [x] Replace the previous runtime `PyObject` usage in generated code with our JNI
       bridge: typed entry points, handle table, release/GC behaviour,
       exception propagation, callbacks, thread attach/detach. Implemented as
-      `generate_bindings(..., runtime="jni")` over `PymobileObject`,
-      `PymobileBridge`, `PymobileScope`, `PymobileCallback` and `PyException`;
-      deterministic scopes close temporary handles and `PymobileHandles`
+      `generate_bindings(..., runtime="jni")` over `DroidpyObject`,
+      `DroidpyBridge`, `DroidpyScope`, `DroidpyCallback` and `PyException`;
+      deterministic scopes close temporary handles and `DroidpyHandles`
       persists class handles with a PhantomReference fallback.
 - [x] Re-run the M3 typed API on the stdlib example unchanged from the Java
       consumer's point of view. `typed-app` runs the same `verifyTyped`
       assertions (POJOs, enums, bytes, containers, Optional, callbacks,
       async futures, handles, properties, close/use-after-close, ValueError
       and TypeError tracebacks) on the arm64 Huawei device and x86_64
-      emulator: `PYMOBILE_M6_TYPED_RESULT: PASS`.
+      emulator: `DROIDPY_M6_TYPED_RESULT: PASS`.
 - [x] Stress tests: concurrent calls, callback re-entrancy, leaked handles,
       exception storms. 4 threads x 20 calls (160 concurrent), 5 re-entrant
       callbacks, 200 exceptions, 100 handle open/close cycles; native handles
@@ -486,10 +489,10 @@ split so each piece can be evaluated on its own.
 - [x] Minimal curated Java API for cores: application context, files/cache
       dirs, connectivity check, opening foreground service, notifications,
       sharing files, MediaStore export, runtime permissions. Implemented as
-      the built-in `pymobile_android` C/JNI Python module over
-      `PymobilePlatform`, `PymobilePlatformService` and
-      `PymobileFileProvider`; verified on the arm64 Huawei device and x86_64
-      emulator (`PYMOBILE_M6_PLATFORM_RESULT: PASS`) with sync/async
+      the built-in `droidpy_android` C/JNI Python module over
+      `DroidpyPlatform`, `DroidpyPlatformService` and
+      `DroidpyFileProvider`; verified on the arm64 Huawei device and x86_64
+      emulator (`DROIDPY_M6_PLATFORM_RESULT: PASS`) with sync/async
       permission callbacks, foreground cancel callbacks, FileProvider reads,
       share chooser launch, MediaStore save/read/cleanup and notifications.
 - [x] Decide between a small in-house JNI wrapper and vendored `pyjnius`
@@ -499,12 +502,12 @@ split so each piece can be evaluated on its own.
 
 ### M6.5 Port, remove previous backend, audit (2 ew) - done
 
-- [x] Add `[android] runtime = "pymobile"` and migrate all examples
+- [x] Add `[android] runtime = "droidpy"` and migrate all examples
       (the stdlib example, `fastapi_core`, `fastapi_v2`, `ytdlp_core`,
       `icrawler_core`) and the dual-core consumer; verify on device and
-      emulator. `pymobile` payload packaging builds the stdlib zip, app wheel,
+      emulator. `droidpy` payload packaging builds the stdlib zip, app wheel,
       wheelhouse/index wheels, native extension modules and runtime libs;
-      generated Gradle projects compile `libpymobile_bridge.so` with CMake and
+      generated Gradle projects compile `libdroidpy_bridge.so` with CMake and
       contain no Python Gradle plugin. arm64 device results: stdlib example typed/extras/
       HTTP PASS (AAR 9,449,346 B), fastapi_core PASS (Python 3.13.16, AAR 9,453,334 B),
       fastapi_v2 PASS (AAR 15,653,352 B, orjson 3.13.0), ytdlp PASS (AAR
@@ -516,7 +519,7 @@ split so each piece can be evaluated on its own.
 - [x] Remove the previous runtime templates, dependency resolution via
       `chaquo.com`, and Gradle plugin usage from generated projects; keep a
       short migration note in `docs/migration.md`. `generate_bindings` defaults
-      to the pymobile JNI backend (`runtime="jni"` remains an alias).
+      to the droidpy JNI backend (`runtime="jni"` remains an alias).
 - [x] License audit: PSF, MIT, BSD, Apache components; add `NOTICE`; confirm
       no GPL/AGPL or closed-source dependencies are linked into artifacts.
       Added per-artifact license rows from wheel METADATA, GPL/AGPL rejection
@@ -524,7 +527,7 @@ split so each piece can be evaluated on its own.
 - [x] Publish comparison numbers and known regressions. Sizes: stdlib example arm64
       9.0 MB / x64 9.3 MB; fastapi_v2 arm64 14.9 MB; ytdlp arm64 12.1 MB;
       shared runtime arm64 9.0 MB; features 47 KB / 3.6 MB. Regressions and
-      limits: no arbitrary Java interop (curated `pymobile_android` plus
+      limits: no arbitrary Java interop (curated `droidpy_android` plus
       generated bindings), `useLegacyPackaging=true` required, native wheels
       must be Android wheels from wheelhouse/index/local `.whl` (no source
       builds or legacy index), split wheels cannot bundle `.libs` shared
@@ -560,7 +563,7 @@ baseline backend names.
 
 M7 progress (2026-12-30):
 
-- Tool version bumped to 0.2.0 (`pyproject.toml`, `pymobile/__init__.py`);
+- Tool version bumped to 0.2.0 (`pyproject.toml`, `droidpy/__init__.py`);
   `CHANGELOG.md` added; `tests/test_release.py` checks version consistency and
   changelog sections; `publish.yml` now verifies a release tag matches the
   package version, generates and verifies `SHA256SUMS`, and uploads checksums
@@ -570,47 +573,47 @@ M7 progress (2026-12-30):
 - Remaining for release engineering: update the changelog date and create the
   first versioned tag (`v0.2.0`) through the GitHub release flow.
 - Added `.github/workflows/device-smoke.yml` (nightly, `workflow_dispatch`,
-  and release publication) with a `PYMOBILE_DEVICE_RUNNER_JSON` self-hosted
+  and release publication) with a `DROIDPY_DEVICE_RUNNER_JSON` self-hosted
   runner hook; it builds the arm64 consumer app and runs
   `scripts/ci-emulator-smoke.sh --serial ... --abi arm64-v8a`, skipping with
   a notice when no arm64 device is attached. The script now accepts physical
   devices and resolves the hello_core AAR by glob instead of a hardcoded
   example version.
 - Remaining for the device matrix: register the self-hosted arm64 runner and
-  set `PYMOBILE_DEVICE_RUNNER_JSON` (and a KVM runner for
-  `PYMOBILE_EMULATOR_RUNNER_JSON` so the API 29 + 36 matrix runs in CI).
+  set `DROIDPY_DEVICE_RUNNER_JSON` (and a KVM runner for
+  `DROIDPY_EMULATOR_RUNNER_JSON` so the API 29 + 36 matrix runs in CI).
 - Release-build verification found and fixed two M6.5 gaps on the arm64
   device (2026-12-30):
   - Android extracts only `lib*.so` from `lib/<abi>/` for release installs, so
-    extension modules are now packaged as `libpymobile_ext_<module><EXT_SUFFIX>.so`;
+    extension modules are now packaged as `libdroidpy_ext_<module><EXT_SUFFIX>.so`;
     `zlib` is preloaded as a builtin before Python initialization and the
     loader maps module names to the lib-prefixed files. Verified in release
     PocketTube (minified R8) and PicPocket APKs.
   - AARs now carry R8 consumer rules keeping the runtime JNI platform surface
     and generated API/callback names; verified in minified release PocketTube.
   - Local arm64 verification: debug `hello_core` consumer smoke PASS
-    (`PYMOBILE_TEST_RESULT: PASS`), release PocketTube 20.6 MB boots with
+    (`DROIDPY_TEST_RESULT: PASS`), release PocketTube 20.6 MB boots with
     Python 3.14.8 and `/health`/`/api/v1/jobs`/`/api/v1/files` 200, release
     PicPocket 35.0 MB boots with Python 3.14.8, About shows `icrawler 0.6.10`
     and Bing `cat` search reached 22/24 before cancel showed the partial grid.
     Full download/collection/background flows are still not re-run with M6.5
     AARs; offline suite is now 146 passed, 5 skipped.
   - Rebuilt the arm64 shared-runtime artifacts with 0.2.0 and verified
-    `tests/dual-core-consumer` debug APK: `PYMOBILE_DUAL_RESULT: PASS
-    hello=200 greet=true echo=true fastapi_v2=200`, `PYMOBILE_TEST_RESULT: PASS`, with
-    feature native modules loaded from `libpymobile_ext_*` files in
+    `tests/dual-core-consumer` debug APK: `DROIDPY_DUAL_RESULT: PASS
+    hello=200 greet=true echo=true fastapi_v2=200`, `DROIDPY_TEST_RESULT: PASS`, with
+    feature native modules loaded from `libdroidpy_ext_*` files in
     `nativeLibraryDir`.
   - Full PocketTube/PicPocket release APK flows re-verified on the arm64
     device against 0.2.0 AARs (2026-12-30):
     - PocketTube 20.6 MB: local MP4 analyze (`generic`/`MP4`), progress with
-      speed/ETA, `pymobile_jobs_ytdlpcore` notification, Home background
+      speed/ETA, `droidpy_jobs_ytdlpcore` notification, Home background
       continuation, Saved files entry (`MP4 · 1.6 MB`), open/share chooser,
       Delete confirmation (Keep/Delete), force-stop persistence, in-app Cancel
       and notification CANCEL (`POST /api/v1/jobs/<id>/cancel` 200, notification
       cleared, `Download cancelled.`), and force-stop mid-download ->
       `Interrupted when the app process stopped`.
     - PicPocket 35.0 MB: Bing `cat` 12-result search (4/12 live progress,
-      `pymobile_jobs_icrawlercore` notification, Home background completion,
+      `droidpy_jobs_icrawlercore` notification, Home background completion,
       `Search complete`, notification/service stopped), 24-result cancel at
       22/24, Save to Collection (`POST /api/v1/library` 201, `1 saved image`),
       share chooser, force-stop persistence, Remove (`DELETE` 200, empty
@@ -618,11 +621,11 @@ M7 progress (2026-12-30):
   - Replaced the previous track-store example with the minimal `hello_core`
     example (loopback `/health` + `/api/v1/greetings`, typed `greet`,
     `echoBytes`, `failDemo`, extras). Verified `tests/android-consumer` smoke
-    on the arm64 device and x86_64 API 36 emulator (`PYMOBILE_TYPED_RESULT:
-    PASS`, `PYMOBILE_EXTRAS_RESULT: PASS`, `PYMOBILE_TEST_RESULT: PASS`; AARs
+    on the arm64 device and x86_64 API 36 emulator (`DROIDPY_TYPED_RESULT:
+    PASS`, `DROIDPY_EXTRAS_RESULT: PASS`, `DROIDPY_TEST_RESULT: PASS`; AARs
     9,438,951 B arm64 / 9,694,920 B x86_64), and the dual-core shared-runtime
     consumer with `hello_core` + `fastapi_v2` on arm64 and x86_64
-    (`PYMOBILE_DUAL_RESULT: PASS hello=200 greet=true echo=true
+    (`DROIDPY_DUAL_RESULT: PASS hello=200 greet=true echo=true
     fastapi_v2=200`). FastAPI examples now use `fastapi_core`/`fastapi_v2`
     package names, namespaces and `FastapiCore`/`FastapiV2Core` bridges.
   - Added `examples/trafilatura_core` (trafilatura 2.4.0 + lxml 6.2.1 +
@@ -642,8 +645,8 @@ M7 progress (2026-12-30):
     metadata/body; first extraction took ~93 s under software emulation, so
     the app timeout is 300 s.
   - x86_64 emulator matrix expanded to API 29 and 36 (2026-12-30): `hello_core`
-    consumer smoke (`PYMOBILE_TEST_RESULT: PASS`), `dual-core-consumer`
-    (`PYMOBILE_DUAL_RESULT: PASS hello=200 greet=true echo=true fastapi_v2=200`), and the
+    consumer smoke (`DROIDPY_TEST_RESULT: PASS`), `dual-core-consumer`
+    (`DROIDPY_DUAL_RESULT: PASS hello=200 greet=true echo=true fastapi_v2=200`), and the
     `icrawler_core` consumer (Bing search `found: 1`, PASS) pass on both API
     levels; PocketTube release APK (21.1 MB x86_64) completes a local MP4
     download into Saved files and PicPocket release APK (36.5 MB x86_64) boots

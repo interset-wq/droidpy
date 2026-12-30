@@ -38,11 +38,11 @@ jobs:
       - name: Preflight
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pymobile preflight -p examples/hello_core --abis ${{ matrix.abi }}
+        run: python -m droidpy preflight -p examples/hello_core --abis ${{ matrix.abi }}
       - name: Bind AAR
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pymobile bind -p examples/hello_core --abis ${{ matrix.abi }}
+        run: python -m droidpy bind -p examples/hello_core --abis ${{ matrix.abi }}
       - uses: actions/upload-artifact@v7
         with:
           name: hello_core-aar-${{ matrix.abi }}

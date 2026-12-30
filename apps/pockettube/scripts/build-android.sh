@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the ytdlp_core AAR with pymobile and then the PocketTube APK for a
+# Builds the ytdlp_core AAR with droidpy and then the PocketTube APK for a
 # single ABI (one ABI per build, as required for low-memory machines).
 #
 # Usage: scripts/build-android.sh [arm64|x86_64]
@@ -27,7 +27,7 @@ PYTHON_BIN="${PYTHON_BIN:-python3}"
 
 echo "==> Building ytdlp_core AAR for $ABI"
 cd "$REPO_ROOT"
-PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m pymobile bind -p examples/ytdlp_core --abis "$ABI"
+PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m droidpy bind -p examples/ytdlp_core --abis "$ABI"
 
 echo "==> Copying AAR into the Flutter app"
 mkdir -p "$APP_DIR/android/app/libs"

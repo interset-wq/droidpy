@@ -3,8 +3,8 @@
 `yt-dlp` packaged as an on-device service core. The app talks to it over a loopback HTTP API; the generated `YtdlpCore` bridge only exposes `start(context, dataDir, token)`, `stop()` and `version()`.
 
 - Requirements: `yt-dlp==2026.12.12` (pure Python wheel) and `certifi==2026.11.20` for the CA bundle used by yt-dlp's HTTPS requests.
-- Extras: `[android.extras]` enables `files`, `permissions`, `foreground_service` and `recovery`; `recovery` ships `pymobile_recovery.py` in the AAR and journals jobs in `<data_dir>/jobs.json`.
-- Runtime: self-hosted CPython 3.14 payload from pymobile, `arm64-v8a` and `x86_64` in `pymobile.toml`; build one ABI at a time with `pymobile bind --abis <abi>`.
+- Extras: `[android.extras]` enables `files`, `permissions`, `foreground_service` and `recovery`; `recovery` ships `droidpy_recovery.py` in the AAR and journals jobs in `<data_dir>/jobs.json`.
+- Runtime: self-hosted CPython 3.14 payload from droidpy, `arm64-v8a` and `x86_64` in `droidpy.toml`; build one ABI at a time with `droidpy bind --abis <abi>`.
 - The server is the standard library `ThreadingHTTPServer` bound to `127.0.0.1` on an ephemeral port.
 
 ## HTTP API
@@ -45,12 +45,12 @@ yt-dlp formats are grouped by whether they can be saved in-process without ffmpe
 From the repository root:
 
 ```bash
-PYTHONPATH=. python3 -m pymobile preflight -p examples/ytdlp_core
-PYTHONPATH=. python3 -m pymobile bind -p examples/ytdlp_core --abis arm64-v8a
-PYTHONPATH=. python3 -m pymobile inspect examples/ytdlp_core/dist/ytdlp_core-0.1.0-android.aar
+PYTHONPATH=. python3 -m droidpy preflight -p examples/ytdlp_core
+PYTHONPATH=. python3 -m droidpy bind -p examples/ytdlp_core --abis arm64-v8a
+PYTHONPATH=. python3 -m droidpy inspect examples/ytdlp_core/dist/ytdlp_core-0.1.0-android.aar
 ```
 
-The single-ABI `arm64-v8a` AAR is 12.1 MB with the M6.5 self-hosted runtime payload and extras and contains yt-dlp, certifi, the standard library zip, CPython 3.14, the generated helpers (`PymobileFiles`, `PymobileFileProvider`, `PymobilePermissions`, `PymobileForegroundService`), `pymobile_recovery.py` and the `YtdlpCore` bridge class. Apps consuming an AAR must set `useLegacyPackaging = true` so Python extension modules are extracted to `nativeLibraryDir`.
+The single-ABI `arm64-v8a` AAR is 12.1 MB with the M6.5 self-hosted runtime payload and extras and contains yt-dlp, certifi, the standard library zip, CPython 3.14, the generated helpers (`DroidpyFiles`, `DroidpyFileProvider`, `DroidpyPermissions`, `DroidpyForegroundService`), `droidpy_recovery.py` and the `YtdlpCore` bridge class. Apps consuming an AAR must set `useLegacyPackaging = true` so Python extension modules are extracted to `nativeLibraryDir`.
 
 ## Tests
 

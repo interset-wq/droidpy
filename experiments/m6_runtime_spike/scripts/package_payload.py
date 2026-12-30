@@ -89,8 +89,8 @@ def build_stdlib_zip(
                 relative = (rel_root / name).as_posix()
                 archive.writestr(zip_bytes(relative), full.read_bytes())
                 count += 1
-        archive.writestr(zip_bytes("pymobile_loader.py"), loader.read_bytes())
-        archive.writestr(zip_bytes("_pymobile_runtime.py"), runtime_helper.read_bytes())
+        archive.writestr(zip_bytes("droidpy_loader.py"), loader.read_bytes())
+        archive.writestr(zip_bytes("_droidpy_runtime.py"), runtime_helper.read_bytes())
         count += 2
     return count
 
@@ -101,10 +101,10 @@ def build_wheel(source: Path, output: Path, name: str = "m6probe") -> None:
     dist_info = f"{name}-{version}.dist-info"
     metadata = (
         f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
-        f"Summary: pymobile {name} wheel\n"
+        f"Summary: droidpy {name} wheel\n"
     ).encode()
     wheel_meta = (
-        "Wheel-Version: 1.0\nGenerator: pymobile-m6-spike\n"
+        "Wheel-Version: 1.0\nGenerator: droidpy-m6-spike\n"
         "Root-Is-Purelib: true\nTag: py3-none-any\n"
     ).encode()
     entries = {
@@ -131,7 +131,7 @@ def build_package_wheel(source_dir: Path, name: str, version: str, output: Path)
         "Summary: M6.3 runtime wheel\n"
     ).encode()
     wheel_meta = (
-        "Wheel-Version: 1.0\nGenerator: pymobile-m6-spike\n"
+        "Wheel-Version: 1.0\nGenerator: droidpy-m6-spike\n"
         "Root-Is-Purelib: true\nTag: py3-none-any\n"
     ).encode()
     entries = {}
@@ -211,7 +211,7 @@ def main() -> int:
     if not orjson_wheel.is_file():
         raise SystemExit(f"orjson wheel not found: {orjson_wheel}")
 
-    payload_root = assets_root / "pymobile"
+    payload_root = assets_root / "droidpy"
     if payload_root.exists():
         shutil.rmtree(payload_root)
     jni_dir = jni_root / abi
@@ -232,8 +232,8 @@ def main() -> int:
     stdlib_zip = staging / "stdlib.zip"
     stdlib_files = build_stdlib_zip(
         python_stdlib,
-        runtime_dir / "pymobile_loader.py",
-        runtime_dir / "_pymobile_runtime.py",
+        runtime_dir / "droidpy_loader.py",
+        runtime_dir / "_droidpy_runtime.py",
         stdlib_zip,
     )
     build_wheel(
@@ -279,7 +279,7 @@ def main() -> int:
         "payload_id": payload_id,
         "python": args.python_version,
         "abi": abi,
-        "asset_dir": f"pymobile/{payload_id}",
+        "asset_dir": f"droidpy/{payload_id}",
         "stdlib": {
             "name": "stdlib.zip",
             "sha256": sha256_file(final_dir / "stdlib.zip"),

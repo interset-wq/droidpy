@@ -11,16 +11,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from pymobile._preflight_worker import parse_simple_index  # noqa: E402
-from pymobile.config import load_config  # noqa: E402
-from pymobile.preflight import format_report  # noqa: E402
-from pymobile.templates import render_module_build_gradle  # noqa: E402
-from pymobile.wheel import (  # noqa: E402
+from droidpy._preflight_worker import parse_simple_index  # noqa: E402
+from droidpy.config import load_config  # noqa: E402
+from droidpy.preflight import format_report  # noqa: E402
+from droidpy.templates import render_module_build_gradle  # noqa: E402
+from droidpy.wheel import (  # noqa: E402
     build_index,
     parse_wheel_filename,
     verify_wheel,
 )
-from pymobile.wheel_recipes import (  # noqa: E402
+from droidpy.wheel_recipes import (  # noqa: E402
     RecipeError,
     find_recipe,
     load_recipe,
@@ -38,7 +38,7 @@ def _write_minimal_project(root: Path, python_section: str = "") -> None:
         "def version():\n    return '0.1.0'\n",
         encoding="utf-8",
     )
-    (root / "pymobile.toml").write_text(
+    (root / "droidpy.toml").write_text(
         '[package]\nname = "demo-app"\nversion = "0.1.0"\nmodule = "demo_app"\n'
         + python_section,
         encoding="utf-8",
@@ -164,7 +164,7 @@ class IndexConfigTests(unittest.TestCase):
             urls = config.index_urls
             self.assertEqual(urls[0], str(index_dir.resolve()))
             self.assertEqual(urls[1], "https://example.com/simple")
-            self.assertEqual(len(urls), 3 if "PYMOBILE_BUNDLED_INDEX_URL" not in __import__("os").environ else len(urls))
+            self.assertEqual(len(urls), 3 if "DROIDPY_BUNDLED_INDEX_URL" not in __import__("os").environ else len(urls))
 
     def test_missing_local_index_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -375,7 +375,7 @@ class WheelCliTests(unittest.TestCase):
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT)
         return subprocess.run(
-            [sys.executable, "-m", "pymobile", *args],
+            [sys.executable, "-m", "droidpy", *args],
             cwd=ROOT,
             env=env,
             capture_output=True,

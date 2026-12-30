@@ -1,13 +1,13 @@
 # Typed bindings
 
-`pymobile bind` can generate a typed Java API for selected Python functions
+`droidpy bind` can generate a typed Java API for selected Python functions
 and classes in addition to the loopback HTTP service bridge. The API is
-generated from the project's Python source with `ast` only: pymobile never
+generated from the project's Python source with `ast` only: droidpy never
 imports project code while binding.
 
 ## Configuration
 
-Add a `[bind]` table to `pymobile.toml`:
+Add a `[bind]` table to `droidpy.toml`:
 
 ```toml
 [bind]
@@ -105,21 +105,21 @@ client.runWithProgress(3, (percent, message) -> {
 ```
 
 Java implementations are wrapped as a Python callable by
-`PymobileBridge.wrapCallback` through the `PymobileObject` bridge. A
+`DroidpyBridge.wrapCallback` through the `DroidpyObject` bridge. A
 `Callable` return type generates the same kind of interface, and the returned
 Java value is a proxy that invokes the Python callable and converts arguments
 and results.
 
-`generate_bindings` uses the pymobile JNI runtime by default (the M6.3 name
+`generate_bindings` uses the droidpy JNI runtime by default (the M6.3 name
 `runtime="jni"` is still accepted as an alias). Generated code imports only
-`io.github.intersetwq.pymobile.runtime.PymobileBridge`,
-`PymobileObject`, `PymobileScope` and `PyException`; no third-party Java
+`io.github.intersetwq.droidpy.runtime.DroidpyBridge`,
+`DroidpyObject`, `DroidpyScope` and `PyException`; no third-party Java
 bridge is required.
 
 ## Exceptions
 
-Generated calls catch the runtime `io.github.intersetwq.pymobile.runtime.PyException`
-and throw the generated `PymobileException` (a `RuntimeException`). It exposes:
+Generated calls catch the runtime `io.github.intersetwq.droidpy.runtime.PyException`
+and throw the generated `DroidpyException` (a `RuntimeException`). It exposes:
 
 - `getPythonType()` - exception class name, for example `ValueError`;
 - `getPythonMessage()` - exception message text;
@@ -131,7 +131,7 @@ and throw the generated `PymobileException` (a `RuntimeException`). It exposes:
 
 - Every generated call enters Python synchronously on the calling thread and
   holds the GIL for the duration of the Python call. Temporary handles are
-  released deterministically through a thread-local `PymobileScope`.
+  released deterministically through a thread-local `DroidpyScope`.
 - Do not run blocking or long-running Python calls on the Android main
   thread. Every exported function and bound method also gets a
   `<name>Async(...)` wrapper returning `CompletableFuture<BoxedResult>` (or
@@ -139,7 +139,7 @@ and throw the generated `PymobileException` (a `RuntimeException`). It exposes:
   pool. Exceptions complete the future exceptionally.
 - Callbacks run synchronously on the Python thread that invokes them. Keep
   callback implementations fast and post UI work to the main thread.
-- Python objects, including handles, are not made thread-safe by pymobile;
+- Python objects, including handles, are not made thread-safe by droidpy;
   serialize access when needed. Handle closing is thread-safe enough to
   reject use after close, but callers should not race close with active calls.
 - Async wrappers run on a worker thread. If a bound class is thread-affine
@@ -194,17 +194,17 @@ The generated Java API is covered by golden tests for the
 Verified on 2026-12-30 with the `hello_core` example and
 `tests/android-consumer` on the M6.5 self-hosted runtime:
 
-- `pymobile bind --abis arm64-v8a` built a 9,438,951 B AAR and
+- `droidpy bind --abis arm64-v8a` built a 9,438,951 B AAR and
   `--abis x86_64` built a 9,694,920 B AAR, each containing `HelloCore`,
-  `HelloClient`, `PymobileException`, the generated extras and the embedded
+  `HelloClient`, `DroidpyException`, the generated extras and the embedded
   CPython runtime/platform layer.
 - The x86_64 API 36 emulator and the physical arm64-v8a Huawei DIO-AN00
   (Android 12) both passed the HTTP service checks (`/health`, auth,
   greetings create/list), typed checks (`greet`, `echoBytes`, async greeting,
-  `ValueError`/`TypeError` mapping) and extras checks (`PymobileFiles`,
-  `PymobileMedia`, `PymobilePermissions`, `PymobileForegroundService`). Both
-  logged `PYMOBILE_TYPED_RESULT: PASS`, `PYMOBILE_EXTRAS_RESULT: PASS` and
-  `PYMOBILE_TEST_RESULT: PASS`.
+  `ValueError`/`TypeError` mapping) and extras checks (`DroidpyFiles`,
+  `DroidpyMedia`, `DroidpyPermissions`, `DroidpyForegroundService`). Both
+  logged `DROIDPY_TYPED_RESULT: PASS`, `DROIDPY_EXTRAS_RESULT: PASS` and
+  `DROIDPY_TEST_RESULT: PASS`.
 - Host tests cover the full generated binding surface through the golden
   fixture: dataclass/enum/list/map/bytes/Optional conversions, callbacks in
   both directions, `CompletableFuture` wrappers, exception mapping, handle

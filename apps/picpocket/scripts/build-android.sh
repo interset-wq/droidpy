@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the icrawler_core AAR with pymobile and then the Expo/React Native
+# Build the icrawler_core AAR with droidpy and then the Expo/React Native
 # PicPocket APK for a single ABI (one ABI per build).
 #
 # Usage: scripts/build-android.sh [arm64|x86_64]
@@ -25,7 +25,7 @@ PYTHON_BIN="${PYTHON_BIN:-python3}"
 
 echo "==> Building icrawler_core AAR for $ABI"
 cd "$REPO_ROOT"
-PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m pymobile bind -p examples/icrawler_core --abis "$ABI"
+PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m droidpy bind -p examples/icrawler_core --abis "$ABI"
 
 echo "==> Copying AAR into the local Expo module"
 mkdir -p "$APP_DIR/modules/icrawler/android/libs"

@@ -1,22 +1,22 @@
 # hello_core
 
-Minimal pymobile example: a standard-library loopback HTTP service plus a
+Minimal droidpy example: a standard-library loopback HTTP service plus a
 three-function typed Java API. Use it as the starting point for a new core.
 
 ## Build
 
 ```bash
-PYTHONPATH=../.. python3 -m pymobile bind -p . --abis arm64-v8a
+PYTHONPATH=../.. python3 -m droidpy bind -p . --abis arm64-v8a
 ```
 
 The generated AAR contains:
 
 - `HelloCore`: loopback HTTP service bridge (`start`, `stop`, `version`);
 - `HelloClient`: typed static methods `greet`, `echoBytes` and `failDemo`;
-- `PymobileException`: Python exception type, message and traceback;
-- extras enabled by `[android.extras]`: `PymobileFiles` +
-  `PymobileFileProvider`, `PymobileMedia`, `PymobilePermissions`,
-  `PymobileForegroundService` and recovery helpers. See
+- `DroidpyException`: Python exception type, message and traceback;
+- extras enabled by `[android.extras]`: `DroidpyFiles` +
+  `DroidpyFileProvider`, `DroidpyMedia`, `DroidpyPermissions`,
+  `DroidpyForegroundService` and recovery helpers. See
   [`docs/background-work.md`](../../docs/background-work.md).
 
 ## Python entry points

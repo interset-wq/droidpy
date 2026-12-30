@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from pymobile.config import (  # noqa: E402
+from droidpy.config import (  # noqa: E402
     ConfigError,
     load_config,
     pascal_case,
@@ -26,9 +26,9 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.module, "hello_core")
         self.assertEqual(config.android.abis, ("arm64-v8a", "x86_64"))
         self.assertEqual(config.android.java_class, "HelloCore")
-        self.assertEqual(config.android.namespace, "io.github.intersetwq.pymobile.hellocore")
+        self.assertEqual(config.android.namespace, "io.github.intersetwq.droidpy.hellocore")
         self.assertEqual(config.android.python_version, "3.14")
-        self.assertEqual(config.class_file, "io/github/intersetwq/pymobile/hellocore/HelloCore.class")
+        self.assertEqual(config.class_file, "io/github/intersetwq/droidpy/hellocore/HelloCore.class")
         self.assertEqual(config.bind_client_class, "HelloClient")
         self.assertEqual(
             config.bind.exports,
@@ -49,19 +49,19 @@ class ConfigTests(unittest.TestCase):
                 "def version():\n    return '1.2.3'\n",
                 encoding="utf-8",
             )
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 '[package]\nname = "demo-app"\nversion = "1.2.3"\nmodule = "demo_app"\n',
                 encoding="utf-8",
             )
             config = load_config(root)
-            self.assertEqual(config.android.namespace, "io.pymobile.demoapp")
+            self.assertEqual(config.android.namespace, "io.droidpy.demoapp")
             self.assertEqual(config.android.java_class, "DemoApp")
             self.assertEqual(config.android.abis, ("arm64-v8a", "x86_64"))
             self.assertEqual(config.service.start, "start")
             self.assertEqual(config.service.stop, "stop")
             self.assertEqual(config.requirements, ())
 
-    def test_runtime_is_pymobile_by_default_and_validated(self) -> None:
+    def test_runtime_is_droidpy_by_default_and_validated(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "src" / "demo_app").mkdir(parents=True)
@@ -72,13 +72,13 @@ class ConfigTests(unittest.TestCase):
                 encoding="utf-8",
             )
             base = '[package]\nname = "demo"\nversion = "1"\nmodule = "demo_app"\n'
-            (root / "pymobile.toml").write_text(base, encoding="utf-8")
-            self.assertEqual(load_config(root).android.runtime, "pymobile")
-            (root / "pymobile.toml").write_text(
-                base + '[android]\nruntime = "pymobile"\n', encoding="utf-8"
+            (root / "droidpy.toml").write_text(base, encoding="utf-8")
+            self.assertEqual(load_config(root).android.runtime, "droidpy")
+            (root / "droidpy.toml").write_text(
+                base + '[android]\nruntime = "droidpy"\n', encoding="utf-8"
             )
-            self.assertEqual(load_config(root).android.runtime, "pymobile")
-            (root / "pymobile.toml").write_text(
+            self.assertEqual(load_config(root).android.runtime, "droidpy")
+            (root / "droidpy.toml").write_text(
                 base + '[android]\nruntime = "legacy"\n', encoding="utf-8"
             )
             with self.assertRaises(ConfigError) as ctx:
@@ -88,7 +88,7 @@ class ConfigTests(unittest.TestCase):
     def test_missing_module_directory_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 '[package]\nname = "x"\nversion = "1"\nmodule = "missing"\n',
                 encoding="utf-8",
             )
@@ -100,7 +100,7 @@ class ConfigTests(unittest.TestCase):
             root = Path(tmp)
             (root / "src" / "pkg").mkdir(parents=True)
             (root / "src" / "pkg" / "__init__.py").write_text("", encoding="utf-8")
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 '[package]\nname = "pkg"\nversion = "1"\nmodule = "pkg"\n',
                 encoding="utf-8",
             )
@@ -118,7 +118,7 @@ class ConfigTests(unittest.TestCase):
                 "def version():\n    return '1'\n",
                 encoding="utf-8",
             )
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 '[package]\nname = "pkg"\nversion = "1"\nmodule = "pkg"\n'
                 '[android]\nabis = ["armeabi-v7a"]\n',
                 encoding="utf-8",
@@ -140,7 +140,7 @@ class ConfigTests(unittest.TestCase):
             (root / "wheels").mkdir()
             wheel = root / "wheels" / "demo-1.0-py3-none-any.whl"
             wheel.write_bytes(b"")
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 '[package]\nname = "pkg"\nversion = "1"\nmodule = "pkg"\n'
                 '[python]\nrequirements = ["wheels/demo-1.0-py3-none-any.whl", "idna==3.10"]\n',
                 encoding="utf-8",
@@ -165,7 +165,7 @@ class ConfigTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "wheels").mkdir()
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 '[package]\nname = "pkg"\nversion = "1"\nmodule = "pkg"\n'
                 '[python]\nwheelhouse = "wheels"\nrequirements = ["idna==3.10"]\n',
                 encoding="utf-8",
@@ -174,7 +174,7 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(config.wheelhouse_dir, (root / "wheels").resolve())
             self.assertEqual(config.requirements, ("idna==3.10",))
 
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 '[package]\nname = "pkg"\nversion = "1"\nmodule = "pkg"\n'
                 '[python]\nwheelhouse = "missing-wheels"\n',
                 encoding="utf-8",
@@ -196,35 +196,35 @@ class ConfigTests(unittest.TestCase):
             )
             base = '[package]\nname = "pkg"\nversion = "1"\nmodule = "pkg"\n'
 
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 base + '[bind]\nexports = ["pkg.api.ping"]\n', encoding="utf-8"
             )
             config = load_config(root)
             self.assertEqual(config.bind.exports, ("pkg.api.ping",))
             self.assertEqual(config.bind_client_class, "PkgClient")
 
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 base + '[bind]\nexports = ["not-dotted"]\n', encoding="utf-8"
             )
             with self.assertRaises(ConfigError) as ctx:
                 load_config(root)
             self.assertIn("must be a dotted", str(ctx.exception))
 
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 base + '[bind]\nexports = ["pkg.api.ping", "pkg.api.ping"]\n', encoding="utf-8"
             )
             with self.assertRaises(ConfigError) as ctx:
                 load_config(root)
             self.assertIn("duplicate export", str(ctx.exception))
 
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 base + '[bind]\nexports = "pkg.api.ping"\n', encoding="utf-8"
             )
             with self.assertRaises(ConfigError) as ctx:
                 load_config(root)
             self.assertIn("must be a list", str(ctx.exception))
 
-            (root / "pymobile.toml").write_text(
+            (root / "droidpy.toml").write_text(
                 base + '[bind]\nexports = []\nclient_class = "bad_name"\n', encoding="utf-8"
             )
             with self.assertRaises(ConfigError) as ctx:

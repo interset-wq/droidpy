@@ -1,7 +1,7 @@
-# pymobile
+# droidpy
 
 Turn a pure-Python service core into a self-contained Android AAR with one
-command. `pymobile` packages the whole chain: project config, dependency
+command. `droidpy` packages the whole chain: project config, dependency
 resolution, CPython payload, stdlib, wheels, native extensions, generated Java
 bridge, and a self-hosted runtime.
 
@@ -23,20 +23,20 @@ bridge, and a self-hosted runtime.
 - Android SDK (`platforms/android-36`), NDK 28.x, CMake 3.22.1, JDK 17+
 - A build-machine Python with `pip` matching `[android] python_version`
   (auto-detected; override with `[android] build_python` or
-  `PYMOBILE_BUILD_PYTHON`)
+  `DROIDPY_BUILD_PYTHON`)
 - A CPython Android prefix: 3.14 downloads automatically into
-  `~/.cache/pymobile/wheel-build/pythons/`; 3.13 needs an existing prefix or
-  `PYMOBILE_PYTHON_PREFIX_3_13` (see [wheel recipes](docs/wheel-recipes.md))
+  `~/.cache/droidpy/wheel-build/pythons/`; 3.13 needs an existing prefix or
+  `DROIDPY_PYTHON_PREFIX_3_13` (see [wheel recipes](docs/wheel-recipes.md))
 
 ## Quick start
 
 ```bash
-pip install pymobile-toolchain    # import package and CLI remain `pymobile`
+pip install droidpy    # CLI and import package: droidpy
 # or from a checkout: pip install -e .
 
 cd examples/hello_core
-python3 -m pymobile doctor
-python3 -m pymobile bind -p . --abis arm64-v8a
+python3 -m droidpy doctor
+python3 -m droidpy bind -p . --abis arm64-v8a
 ```
 
 Outputs in `dist/`:
@@ -50,10 +50,10 @@ Build one ABI per invocation (`arm64-v8a` for devices, `x86_64` for the
 emulator). Single-ABI `hello_core` is about 9 MB.
 
 Useful subcommands: `preflight`, `inspect`, `doctor`, `wheel`, `runtime`, and
-`publish` (`python3 -m pymobile --help`). Pass `--verbose` to stream Gradle
+`publish` (`python3 -m droidpy --help`). Pass `--verbose` to stream Gradle
 output.
 
-## `pymobile.toml`
+## `droidpy.toml`
 
 ```toml
 [package]
@@ -71,8 +71,8 @@ exports = ["hello_core.api.greet", "hello_core.api.echo_bytes"]
 client_class = "HelloClient"
 
 [android]
-runtime = "pymobile"                  # only supported runtime
-namespace = "io.github.intersetwq.pymobile.hellocore"
+runtime = "droidpy"                  # only supported runtime
+namespace = "io.github.intersetwq.droidpy.hellocore"
 java_class = "HelloCore"
 abis = ["arm64-v8a", "x86_64"]        # 64-bit only, minSdk 24
 compile_sdk = 36
@@ -112,7 +112,7 @@ The library manifest merges `INTERNET`; allow loopback HTTP in your app with
 `android:usesCleartextTraffic="true"`.
 
 ```kotlin
-import io.github.intersetwq.pymobile.hellocore.HelloCore
+import io.github.intersetwq.droidpy.hellocore.HelloCore
 
 val port = HelloCore.start(applicationContext, dataDir, token)
 val version = HelloCore.version()
@@ -123,7 +123,7 @@ When `[bind]` exports are configured, the same AAR also provides a typed
 direct-call client (no HTTP or JSON):
 
 ```kotlin
-import io.github.intersetwq.pymobile.hellocore.HelloClient
+import io.github.intersetwq.droidpy.hellocore.HelloClient
 
 HelloClient.initialize(applicationContext)
 val greeting = HelloClient.greet("Android")
@@ -143,14 +143,14 @@ Background helpers are opt-in via `[android.extras]` (`files`, `media_store`,
 One CPython runtime AAR can host several feature AARs in the same app:
 
 ```bash
-pymobile runtime build --python 3.14 --abis arm64-v8a -o dist
-pymobile bind -p examples/hello_core --abis arm64-v8a --shared-runtime \
-  --runtime-aar dist/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar -o dist/hello
-pymobile publish dist/hello/hello_core-0.1.0-android.aar --repo-dir dist/maven
+droidpy runtime build --python 3.14 --abis arm64-v8a -o dist
+droidpy bind -p examples/hello_core --abis arm64-v8a --shared-runtime \
+  --runtime-aar dist/droidpy-runtime-0.1.0-cp314-arm64-v8a.aar -o dist/hello
+droidpy publish dist/hello/hello_core-0.1.0-android.aar --repo-dir dist/maven
 ```
 
-The runtime AAR carries CPython, stdlib, `libpymobile_bridge.so`, the platform
-layer and `PymobileRuntimeHost`; feature AARs carry generated Java, pure-Python
+The runtime AAR carries CPython, stdlib, `libdroidpy_bridge.so`, the platform
+layer and `DroidpyRuntimeHost`; feature AARs carry generated Java, pure-Python
 `.imy` payloads and native wheel `.so` modules. `publish` writes a Maven
 layout with POMs, properties and checksums. See
 [docs/shared-runtime.md](docs/shared-runtime.md).
@@ -171,9 +171,9 @@ layout with POMs, properties and checksums. See
 | [`tests/dual-core-consumer`](tests/dual-core-consumer) | One runtime + two feature AARs |
 
 Native wheels come from local `.whl` files, a `wheelhouse`, a configured PEP
-503 index, or PyPI. `pymobile wheel build|verify|index` implements the recipes
+503 index, or PyPI. `droidpy wheel build|verify|index` implements the recipes
 in [`recipes/`](recipes/) and writes a self-hosted index; CPython 3.13 and
-3.14 are supported. pymobile never builds wheels from source during `bind`.
+3.14 are supported. droidpy never builds wheels from source during `bind`.
 Recipe details and the package compat list are in
 [docs/wheel-recipes.md](docs/wheel-recipes.md).
 
@@ -199,13 +199,13 @@ Current M7 state (2026-12-30); full logs and historical results are in
 - M6.5 release APKs (non-debuggable, 0.2.0 AARs) on the arm64 device:
   - PocketTube 20.6 MB (R8 minified): analyzes a local MP4, streams live
     progress/speed/ETA, keeps downloading in the background with the
-    `pymobile_jobs_ytdlpcore` notification, completes into Saved files, opens
-    and shares through the generated `PymobileFiles` helpers, deletes with
+    `droidpy_jobs_ytdlpcore` notification, completes into Saved files, opens
+    and shares through the generated `DroidpyFiles` helpers, deletes with
     confirmation, persists across force-stop, cancels from both the in-app
     button and the notification CANCEL action, and marks a force-stopped job
     as `Interrupted when the app process stopped` on relaunch.
   - PicPocket 35.0 MB: Bing `cat` search streams results with the
-    `pymobile_jobs_icrawlercore` notification, completes in the background,
+    `droidpy_jobs_icrawlercore` notification, completes in the background,
     clears the notification/service on completion, cancels partial results
     (`22 of 24`), saves to the Collection, opens the system share chooser,
     removes with confirmation, and persists the Collection across force-stop.
@@ -225,8 +225,8 @@ Not yet verified:
   emulator.
 - CI-hosted runs of the emulator matrix and device smoke: the workflows define
   the API 29 + 36 matrix and arm64 device smoke, but hosted runners have no KVM
-  or device; self-hosted `PYMOBILE_EMULATOR_RUNNER_JSON` and
-  `PYMOBILE_DEVICE_RUNNER_JSON` runners are not registered yet, so those jobs
+  or device; self-hosted `DROIDPY_EMULATOR_RUNNER_JSON` and
+  `DROIDPY_DEVICE_RUNNER_JSON` runners are not registered yet, so those jobs
   skip with a notice.
 
 ## Limitations
@@ -249,15 +249,16 @@ Not yet verified:
   `examples/trafilatura_core` for a library that reads its `settings.cfg`
   through a configparser path).
 - GPL/AGPL dependencies are rejected. License inventory: [`NOTICE`](NOTICE).
-- PyPI release 0.1.0 predates M5/M6.5; `main` is version 0.2.0 (unreleased)
-  until tagged. See [`CHANGELOG.md`](CHANGELOG.md) and
+- `droidpy` is not yet published on PyPI; `main` is version 0.2.0
+  (unreleased) until tagged. The earlier 0.1.0 release predates M5/M6.5 and
+  used the legacy distribution name. See [`CHANGELOG.md`](CHANGELOG.md) and
   [docs/release.md](docs/release.md).
 - A single-ABI AAR is roughly 9+ MB before app wheels.
 
 ## Repository layout
 
 ```
-pymobile/       # CLI, config, bindings, payload, runtime, wheel pipeline
+droidpy/       # CLI, config, bindings, payload, runtime, wheel pipeline
   runtime/      # CPython loader, JNI bridge, platform Java/C sources
 examples/       # hello_core, fastapi_core, fastapi_v2, ytdlp_core, icrawler_core, trafilatura_core
 apps/           # PocketTube (Flutter), PicPocket (Expo), ReadLater (Kotlin Compose)
@@ -269,8 +270,8 @@ tests/          # unit tests + android-consumer + dual-core-consumer
                     # wheel-farm, publish
 ```
 
-Pipeline: `pymobile.toml` + `src/<module>/` -> `pymobile bind` ->
-`.pymobile/android/` (generated `com.android.library` project, AGP 9.3.1,
+Pipeline: `droidpy.toml` + `src/<module>/` -> `droidpy bind` ->
+`.droidpy/android/` (generated `com.android.library` project, AGP 9.3.1,
 Gradle 9.5.0, NDK/CMake) -> `dist/<name>-<version>-android.aar`.
 
 ## Development
@@ -283,9 +284,9 @@ python3 -m unittest discover -s tests     # offline suite
 CI workflows: `tests` (host tests on 3.12/3.14, CJK check, Flutter, Expo),
 `preflight-live` (network tests), `build-aar` (`hello_core` single-ABI builds),
 `emulator-smoke` (skipped on runners without KVM; set
-`PYMOBILE_EMULATOR_RUNNER_JSON` for a self-hosted KVM runner),
+`DROIDPY_EMULATOR_RUNNER_JSON` for a self-hosted KVM runner),
 `device-smoke` (nightly and release-gate arm64 device check; set
-`PYMOBILE_DEVICE_RUNNER_JSON` for a self-hosted runner with a device),
+`DROIDPY_DEVICE_RUNNER_JSON` for a self-hosted runner with a device),
 `wheel-farm`, and `publish`.
 
 Release notes live in [`CHANGELOG.md`](CHANGELOG.md) and the release process

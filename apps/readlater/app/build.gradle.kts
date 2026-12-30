@@ -8,11 +8,11 @@ plugins {
 val appAbi = (providers.gradleProperty("abi").orNull ?: "arm64-v8a")
 
 android {
-    namespace = "io.github.intersetwq.pymobile.readlater"
+    namespace = "io.github.intersetwq.droidpy.readlater"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.intersetwq.pymobile.readlater"
+        applicationId = "io.github.intersetwq.droidpy.readlater"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
@@ -24,7 +24,7 @@ android {
 
     packaging {
         jniLibs {
-            // pymobile loads Python extension modules from nativeLibraryDir.
+            // droidpy loads Python extension modules from nativeLibraryDir.
             useLegacyPackaging = true
         }
     }

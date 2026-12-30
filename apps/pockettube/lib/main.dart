@@ -519,7 +519,7 @@ class _AboutSheet extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             const Text(
-              'A demo Android app whose whole download engine is Python: yt-dlp packaged into a self-contained AAR by pymobile.',
+              'A demo Android app whose whole download engine is Python: yt-dlp packaged into a self-contained AAR by droidpy.',
               style: TextStyle(
                 color: Colors.white60,
                 fontSize: 13.5,

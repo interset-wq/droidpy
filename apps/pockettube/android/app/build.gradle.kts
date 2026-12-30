@@ -4,7 +4,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Build one ABI at a time, matching the pymobile AAR:
+// Build one ABI at a time, matching the droidpy AAR:
 //   flutter build apk --release --target-platform android-arm64
 //   flutter build apk --release --target-platform android-x64
 val flutterTargetPlatform = providers.gradleProperty("target-platform").orNull ?: "android-arm64"
@@ -29,7 +29,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.intersetwq.pockettube"
-        // The pymobile AAR targets API 24+.
+        // The droidpy AAR targets API 24+.
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -41,7 +41,7 @@ android {
 
     packaging {
         jniLibs {
-            // The pymobile loader imports Python extension modules from nativeLibraryDir.
+            // The droidpy loader imports Python extension modules from nativeLibraryDir.
             useLegacyPackaging = true
             excludes += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
                 .filter { it != androidAbi }

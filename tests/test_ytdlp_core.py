@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "pymobile" / "runtime"))
+sys.path.insert(0, str(ROOT / "droidpy" / "runtime"))
 sys.path.insert(0, str(ROOT / "examples" / "ytdlp_core" / "src"))
 
 from ytdlp_core import service  # noqa: E402

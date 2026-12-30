@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds hello_core and the Android consumer app for one ABI, runs the consumer
 # smoke test on an emulator or connected physical device, and checks logcat for
-# PYMOBILE_TEST_RESULT: PASS.
+# DROIDPY_TEST_RESULT: PASS.
 #
 # Used by .github/workflows/emulator-smoke.yml and device-smoke.yml, but also
 # runs locally:
@@ -26,7 +26,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 LOG_DIR="${CI_SMOKE_LOG_DIR:-$REPO_ROOT/build/ci-smoke}"
-APP_ID="io.github.intersetwq.pymobile.consumer"
+APP_ID="io.github.intersetwq.droidpy.consumer"
 ACTIVITY="$APP_ID/.MainActivity"
 ABI="x86_64"
 SERIAL=""
@@ -293,7 +293,7 @@ if [ "$SKIP_BUILD" != "1" ]; then
   (
     cd "$REPO_ROOT"
     PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" \
-      "$PYTHON_BIN" -m pymobile bind -p examples/hello_core --abis "$ABI"
+      "$PYTHON_BIN" -m droidpy bind -p examples/hello_core --abis "$ABI"
   )
   echo "==> Copying AAR into the consumer app"
   mkdir -p "$REPO_ROOT/tests/android-consumer/app/libs"
@@ -337,12 +337,12 @@ RESULT=""
 DEADLINE=$((SECONDS + RESULT_TIMEOUT))
 while [ "$SECONDS" -lt "$DEADLINE" ]; do
   "$ADB" -s "$SERIAL_CHOSEN" logcat -d \
-    -s PymobileDemo:V python.stdout:V python.stderr:V >"$LOGCAT_FILE" 2>/dev/null || true
-  if grep -q "PYMOBILE_TEST_RESULT: PASS" "$LOGCAT_FILE"; then
+    -s DroidpyDemo:V python.stdout:V python.stderr:V >"$LOGCAT_FILE" 2>/dev/null || true
+  if grep -q "DROIDPY_TEST_RESULT: PASS" "$LOGCAT_FILE"; then
     RESULT="PASS"
     break
   fi
-  if grep -q "PYMOBILE_TEST_RESULT: FAIL" "$LOGCAT_FILE"; then
+  if grep -q "DROIDPY_TEST_RESULT: FAIL" "$LOGCAT_FILE"; then
     RESULT="FAIL"
     break
   fi
@@ -351,12 +351,12 @@ done
 
 if [ "$RESULT" = "PASS" ]; then
   echo "==> Smoke test PASSED on $SERIAL_CHOSEN"
-  grep -E "PymobileDemo|python" "$LOGCAT_FILE" | tail -n 12 || true
+  grep -E "DroidpyDemo|python" "$LOGCAT_FILE" | tail -n 12 || true
   exit 0
 fi
 
 echo "error: smoke test did not report PASS on $SERIAL_CHOSEN (result=${RESULT:-timeout})." >&2
-grep -E "PymobileDemo|python" "$LOGCAT_FILE" | tail -n 30 >&2 || true
+grep -E "DroidpyDemo|python" "$LOGCAT_FILE" | tail -n 30 >&2 || true
 "$ADB" -s "$SERIAL_CHOSEN" logcat -d >"$LOG_DIR/full-logcat.txt" 2>/dev/null || true
 "$ADB" -s "$SERIAL_CHOSEN" exec-out screencap -p >"$LOG_DIR/failure.png" 2>/dev/null || true
 echo "Diagnostics: $LOGCAT_FILE, $LOG_DIR/full-logcat.txt, $LOG_DIR/failure.png" >&2

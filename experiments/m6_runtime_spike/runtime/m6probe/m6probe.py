@@ -28,9 +28,9 @@ def selftest() -> str:
     libc.getpid.restype = ctypes.c_int
     assert libc.getpid() == os.getpid()
 
-    assert lzma.decompress(lzma.compress(b"pymobile-lzma")) == b"pymobile-lzma"
-    assert bz2.decompress(bz2.compress(b"pymobile-bz2")) == b"pymobile-bz2"
-    assert hashlib.sha256(b"pymobile").hexdigest() == (
+    assert lzma.decompress(lzma.compress(b"droidpy-lzma")) == b"droidpy-lzma"
+    assert bz2.decompress(bz2.compress(b"droidpy-bz2")) == b"droidpy-bz2"
+    assert hashlib.sha256(b"droidpy").hexdigest() == (
         "808e12b58b0ecab5f0872eac62bb59f560acb350954d1d29eb6e37aeacb65167"
     )
     assert orjson.loads(orjson.dumps({"ok": True}))["ok"] is True
@@ -47,7 +47,7 @@ def selftest() -> str:
             sqlite3.sqlite_version,
             "ok",
             "ok",
-            hashlib.sha256(b"pymobile").hexdigest()[:12],
+            hashlib.sha256(b"droidpy").hexdigest()[:12],
             probe_path.rsplit("/", 1)[-1],
             native_path.rsplit("/", 1)[-1],
         )

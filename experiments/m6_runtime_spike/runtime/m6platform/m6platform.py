@@ -20,7 +20,7 @@ def _wait_running(android, expected: bool, timeout: float = 10.0) -> bool:
 
 
 def selftest() -> str:
-    import pymobile_android as android
+    import droidpy_android as android
 
     package = android.package_name()
     assert isinstance(package, str) and package, package
@@ -62,9 +62,9 @@ def selftest() -> str:
 
     share_path = os.path.join(files_dir, "platform-share.txt")
     with open(share_path, "w", encoding="utf-8") as handle:
-        handle.write("hello pymobile platform")
+        handle.write("hello droidpy platform")
     share_uri = android.content_uri(share_path)
-    expected_uri = "content://%s.pymobile.runtime.files/f/platform-share.txt" % package
+    expected_uri = "content://%s.droidpy.runtime.files/f/platform-share.txt" % package
     assert share_uri == expected_uri, (share_uri, expected_uri)
     try:
         android.content_uri("/system/build.prop")
@@ -75,9 +75,9 @@ def selftest() -> str:
     png_path = os.path.join(files_dir, "platform-test.png")
     with open(png_path, "wb") as handle:
         handle.write(base64.b64decode(PNG_BASE64))
-    media_name = "pymobile-platform-test-%d.png" % int(time.time() * 1000)
+    media_name = "droidpy-platform-test-%d.png" % int(time.time() * 1000)
     media_uri = android.save_to_gallery(
-        png_path, media_name, "image/png", "PymobileTest"
+        png_path, media_name, "image/png", "DroidpyTest"
     )
     assert media_uri.startswith("content://media/"), media_uri
 
@@ -90,10 +90,10 @@ def selftest() -> str:
         cancel_event.set()
 
     android.set_foreground_cancel_listener(on_cancel)
-    assert android.start_foreground("job-platform", "Pymobile platform", "Running") is True
+    assert android.start_foreground("job-platform", "Droidpy platform", "Running") is True
     assert _wait_running(android, True), "foreground service did not start"
     assert (
-        android.update_foreground("job-platform", "Pymobile platform", "Updated") is True
+        android.update_foreground("job-platform", "Droidpy platform", "Updated") is True
     )
     assert android.cancel_foreground() is True
     if not cancel_event.is_set():
@@ -101,14 +101,14 @@ def selftest() -> str:
     assert cancel_jobs == ["job-platform"], cancel_jobs
     assert _wait_running(android, False), "foreground service did not stop after cancel"
     android.set_foreground_cancel_listener(None)
-    assert android.start_foreground("job-platform-2", "Pymobile platform", "Again") is True
+    assert android.start_foreground("job-platform-2", "Droidpy platform", "Again") is True
     assert _wait_running(android, True), "foreground service did not restart"
     android.stop_foreground()
     assert _wait_running(android, False), "foreground service did not stop"
 
-    posted = android.notify("Pymobile platform", "Notification body")
+    posted = android.notify("Droidpy platform", "Notification body")
     assert posted is True, posted
-    share_launched = android.share_file(share_path, "text/plain", "Pymobile platform")
+    share_launched = android.share_file(share_path, "text/plain", "Droidpy platform")
     assert share_launched is True, share_launched
 
     return (

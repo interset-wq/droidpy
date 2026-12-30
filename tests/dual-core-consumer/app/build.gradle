@@ -6,11 +6,11 @@ plugins {
 def consumerAbi = (project.findProperty('abi') ?: 'arm64-v8a').toString()
 
 android {
-    namespace 'io.github.intersetwq.pymobile.dualconsumer'
+    namespace 'io.github.intersetwq.droidpy.dualconsumer'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'io.github.intersetwq.pymobile.dualconsumer'
+        applicationId 'io.github.intersetwq.droidpy.dualconsumer'
         minSdk 24
         targetSdk 36
         versionCode 1
@@ -22,7 +22,7 @@ android {
 
     packaging {
         jniLibs {
-            // pymobile loads Python extension modules from nativeLibraryDir.
+            // droidpy loads Python extension modules from nativeLibraryDir.
             useLegacyPackaging = true
         }
     }
@@ -39,13 +39,13 @@ android {
     }
 }
 
-def mavenRepo = providers.gradleProperty("pymobileMavenRepo").orNull
-def mavenGroup = providers.gradleProperty("pymobileMavenGroup").orNull ?: 'io.github.intersetwq.pymobile'
-def mavenVersion = providers.gradleProperty("pymobileMavenVersion").orNull ?: '0.1.0'
+def mavenRepo = providers.gradleProperty("droidpyMavenRepo").orNull
+def mavenGroup = providers.gradleProperty("droidpyMavenGroup").orNull ?: 'io.github.intersetwq.droidpy'
+def mavenVersion = providers.gradleProperty("droidpyMavenVersion").orNull ?: '0.1.0'
 
 dependencies {
     if (mavenRepo) {
-        // Feature POMs bring in the matching pymobile-runtime artifact.
+        // Feature POMs bring in the matching droidpy-runtime artifact.
         def classifier = "cp314-${consumerAbi}"
         implementation "${mavenGroup}:hello_core-${classifier}:${mavenVersion}"
         implementation "${mavenGroup}:fastapi_v2_core-${classifier}:${mavenVersion}"

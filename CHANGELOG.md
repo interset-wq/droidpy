@@ -1,23 +1,23 @@
 # Changelog
 
-All notable changes to `pymobile-toolchain` are documented here. Artifact
+All notable changes to `droidpy` are documented here. Artifact
 versions of the examples and apps are independent of the tool version.
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-12-31
 
 ### Added
 
-- Self-hosted CPython runtime payload: `pymobile` packages the CPython
+- Self-hosted CPython runtime payload: `droidpy` packages the CPython
   runtime libraries, `stdlib.zip`, app/dependency wheels and native extension
   modules into a versioned payload with a SHA-256 manifest.
-- Generated JNI bridge (`libpymobile_bridge.so`) and typed Java bindings backed
-  by `PymobileBridge`, `PymobileObject`, `PymobileScope` and `PyException`.
-- Curated Python-to-Java platform module `pymobile_android` and generated
+- Generated JNI bridge (`libdroidpy_bridge.so`) and typed Java bindings backed
+  by `DroidpyBridge`, `DroidpyObject`, `DroidpyScope` and `PyException`.
+- Curated Python-to-Java platform module `droidpy_android` and generated
   Android extras (`files`, `media_store`, `permissions`, `foreground_service`,
   `recovery`).
-- Shared runtime feature AARs plus Maven publishing (`pymobile runtime build`,
-  `pymobile bind --shared-runtime`, `pymobile publish`).
-- `pymobile wheel build|verify|index` recipe pipeline and self-hosted PEP 503
+- Shared runtime feature AARs plus Maven publishing (`droidpy runtime build`,
+  `droidpy bind --shared-runtime`, `droidpy publish`).
+- `droidpy wheel build|verify|index` recipe pipeline and self-hosted PEP 503
   index support for `pydantic-core`, `orjson`, `lxml`, `Pillow`, `PyYAML` and
   `regex`.
 - Dependency preflight and packaging for local `.whl` files, `wheelhouse`,
@@ -32,7 +32,7 @@ versions of the examples and apps are independent of the tool version.
 - Release (non-debuggable) app installs now load the self-hosted runtime.
   Android extracts only `lib*.so` entries from APK `lib/<abi>/` for release
   installs, so extension modules are packaged as
-  `libpymobile_ext_<module><EXT_SUFFIX>.so`; `zlib` is preloaded as a builtin
+  `libdroidpy_ext_<module><EXT_SUFFIX>.so`; `zlib` is preloaded as a builtin
   before Python initialization so the compressed stdlib zip works, and the
   loader maps module names to the lib-prefixed files.
 - AARs now ship R8/ProGuard consumer rules that keep the JNI platform classes
@@ -42,7 +42,7 @@ versions of the examples and apps are independent of the tool version.
 
 ### Changed
 
-- `[android] runtime = "pymobile"` is the only supported runtime; generated
+- `[android] runtime = "droidpy"` is the only supported runtime; generated
   Gradle projects apply only `com.android.library` and compile the bridge with
   the Android NDK/CMake. The previous third-party runtime and its package index
   were removed.
@@ -62,16 +62,17 @@ versions of the examples and apps are independent of the tool version.
 ### Known limitations
 
 - No arbitrary Java interop from Python; use generated `[bind]` bindings or
-  the curated `pymobile_android` API.
+  the curated `droidpy_android` API.
 - Consumer apps must set `packaging.jniLibs.useLegacyPackaging = true`
   (Expo: `expo.useLegacyPackaging=true`).
-- Native dependencies must be prebuilt Android wheels; pymobile does not build
+- Native dependencies must be prebuilt Android wheels; droidpy does not build
   wheels from source during `bind`.
 - CPython 3.13 requires an externally built Android prefix; 3.14 downloads the
   official PEP 738 prefix automatically.
 
 ## [0.1.0]
 
-Initial PyPI release: `pymobile.toml` config validation, dependency preflight,
+Initial PyPI release under the earlier distribution name: `droidpy.toml`
+config validation, dependency preflight,
 Gradle project generation, loopback service bridge, typed bindings, Android
 extras and self-contained AAR packaging for the example cores.

@@ -1,4 +1,4 @@
-"""icrawler image search core for pymobile."""
+"""icrawler image search core for droidpy."""
 
 from .service import VERSION, start, stop, version
 

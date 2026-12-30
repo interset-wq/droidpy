@@ -19,9 +19,9 @@ jobs:
     name: arm64 device smoke
     # Set this variable to a self-hosted Linux runner with a connected
     # arm64-v8a Android device, for example:
-    #   gh variable set PYMOBILE_DEVICE_RUNNER_JSON --body '["self-hosted","linux","x64","android-device"]'
+    #   gh variable set DROIDPY_DEVICE_RUNNER_JSON --body '["self-hosted","linux","x64","android-device"]'
     # Without a device the job records a notice and skips the build/smoke steps.
-    runs-on: ${{ fromJSON(vars.PYMOBILE_DEVICE_RUNNER_JSON || '["ubuntu-latest"]') }}
+    runs-on: ${{ fromJSON(vars.DROIDPY_DEVICE_RUNNER_JSON || '["ubuntu-latest"]') }}
     timeout-minutes: 60
     steps:
       - name: Check for connected arm64 device
@@ -29,13 +29,13 @@ jobs:
         run: |
           if ! command -v adb >/dev/null 2>&1; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Arm64 device smoke skipped::adb is not available on this runner. Set PYMOBILE_DEVICE_RUNNER_JSON to a self-hosted Linux runner with a connected arm64-v8a device."
+            echo "::notice title=Arm64 device smoke skipped::adb is not available on this runner. Set DROIDPY_DEVICE_RUNNER_JSON to a self-hosted Linux runner with a connected arm64-v8a device."
             exit 0
           fi
           serial="$(adb devices | awk 'NR > 1 && $2 == "device" { print $1; exit }')"
           if [ -z "$serial" ]; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Arm64 device smoke skipped::No authorized adb device is connected. Set PYMOBILE_DEVICE_RUNNER_JSON to a self-hosted Linux runner with a connected arm64-v8a device."
+            echo "::notice title=Arm64 device smoke skipped::No authorized adb device is connected. Set DROIDPY_DEVICE_RUNNER_JSON to a self-hosted Linux runner with a connected arm64-v8a device."
             exit 0
           fi
           abi="$(adb -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')"
@@ -71,7 +71,7 @@ jobs:
         if: steps.device.outputs.enabled == 'true'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pymobile bind -p examples/hello_core --abis arm64-v8a
+        run: python -m droidpy bind -p examples/hello_core --abis arm64-v8a
       - name: Build consumer debug APK (arm64-v8a)
         if: steps.device.outputs.enabled == 'true'
         run: |

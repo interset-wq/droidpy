@@ -10,19 +10,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from pymobile.android import inspect_aar  # noqa: E402
+from droidpy.android import inspect_aar  # noqa: E402
 
 
 def make_aar(path: Path, *, with_bridge: bool = True) -> None:
     classes = io.BytesIO()
     with zipfile.ZipFile(classes, "w") as jar:
         jar.writestr("com/example/demo/Core.class", b"fake")
-        jar.writestr("io/github/intersetwq/pymobile/runtime/PymobileBridge.class", b"fake")
+        jar.writestr("io/github/intersetwq/droidpy/runtime/DroidpyBridge.class", b"fake")
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("jni/arm64-v8a/libpython3.14.so", b"so")
         archive.writestr("jni/arm64-v8a/libsqlite3_python.so", b"so")
         archive.writestr("jni/x86_64/libpython3.14.so", b"so")
-        archive.writestr("assets/pymobile/manifest.json", b"{}")
+        archive.writestr("assets/droidpy/manifest.json", b"{}")
         if with_bridge:
             archive.writestr("classes.jar", classes.getvalue())
         archive.writestr("AndroidManifest.xml", b"<manifest/>")

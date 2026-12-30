@@ -1,0 +1,31 @@
+# FastAPI + pydantic v2 acceptance example. The wheelhouse provides
+# pydantic-core 2.50.5 cross-compiled for CPython 3.14 / Android.
+[package]
+name = "fastapi_v2"
+version = "0.1.0"
+module = "fastapi_v2"
+description = "FastAPI + pydantic v2 service core with a local pydantic-core Android wheel"
+
+[service]
+start = "start"
+stop = "stop"
+version = "version"
+
+[android]
+runtime = "droidpy"
+namespace = "io.github.intersetwq.droidpy.fastapiv2"
+java_class = "FastapiV2Core"
+abis = ["arm64-v8a", "x86_64"]
+min_sdk = 24
+compile_sdk = 36
+python_version = "3.14"
+
+[python]
+# Local wheels (pydantic-core for each ABI) are resolved via pip --find-links.
+wheelhouse = "wheels"
+requirements = [
+    "fastapi==0.170.2",
+    "pydantic==2.14.4",
+    "orjson==3.13.0",
+    "uvicorn==0.58.0",
+]

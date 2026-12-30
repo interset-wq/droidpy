@@ -1,4 +1,4 @@
-"""Minimal pymobile example: loopback hello service and typed API."""
+"""Minimal droidpy example: loopback hello service and typed API."""
 
 from .service import start, stop, version
 

@@ -1,4 +1,4 @@
-"""trafilatura article extraction core for pymobile."""
+"""trafilatura article extraction core for droidpy."""
 
 from .service import VERSION, start, stop, version
 

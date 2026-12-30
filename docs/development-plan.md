@@ -1,4 +1,4 @@
-# pymobile development plan (post-0.2.0)
+# droidpy development plan (post-0.2.0)
 
 Status: draft, 2026-12-30. Scope: from the current `main` (tool version 0.2.0,
 unreleased) to a 1.0 release and the first post-1.0 compatibility track.
@@ -11,7 +11,8 @@ builds, arm64 device and x86_64 emulator checks).
 
 ## Baseline (2026-12-30)
 
-- Tool version: 0.2.0 unreleased; PyPI has 0.1.0.
+- Tool version: 0.2.0 unreleased; no `droidpy` PyPI release yet (the
+  earlier 0.1.0 release used the legacy distribution name).
 - Verified examples: `hello_core`, `fastapi_core`, `fastapi_v2`, `ytdlp_core`,
   `icrawler_core`, `trafilatura_core`.
 - Verified apps: PocketTube (Flutter), PicPocket (Expo/React Native),
@@ -24,7 +25,7 @@ builds, arm64 device and x86_64 emulator checks).
   - pure-Python wheels are imported from `.whl` zip files, so libraries that
     read package data with `Path(__file__)` or `configparser.read()` need
     explicit workarounds (`trafilatura_core` does this for `settings.cfg`);
-  - `PYMOBILE_DEVICE_RUNNER_JSON` and `PYMOBILE_EMULATOR_RUNNER_JSON` are not
+  - `DROIDPY_DEVICE_RUNNER_JSON` and `DROIDPY_EMULATOR_RUNNER_JSON` are not
     configured, so the self-hosted smoke workflows still skip;
   - generated bindings are Java only (usable from Kotlin, but not Kotlin-first);
   - platform extras cover a fixed JNI surface; arbitrary Java interop is not
@@ -59,10 +60,12 @@ External dependencies are called out per task.
       passed; 300 s app extraction timeout for the slow software emulator).
 - [ ] Finalize `CHANGELOG.md` 0.2.0 date, run the release checklist in
       `docs/release.md`, and verify the release artifacts locally.
+- [ ] Configure the PyPI Trusted Publisher for the new `droidpy` distribution
+      project (the earlier 0.1.0 release used the legacy name).
 - [ ] Tag `v0.2.0` / create the GitHub release only with explicit user
       approval; then confirm PyPI publication and checksums.
-- [ ] Register self-hosted runners and set `PYMOBILE_DEVICE_RUNNER_JSON`
-      (arm64 device) and `PYMOBILE_EMULATOR_RUNNER_JSON` (KVM x86_64), so
+- [ ] Register self-hosted runners and set `DROIDPY_DEVICE_RUNNER_JSON`
+      (arm64 device) and `DROIDPY_EMULATOR_RUNNER_JSON` (KVM x86_64), so
       `device-smoke` and the API 29 + 36 `emulator-smoke` matrix actually run
       in CI. Owner: external CI/runner setup.
 - [ ] Add a `readlater`/`trafilatura_core` build job or document a manual
@@ -84,7 +87,7 @@ trafilatura.
       `[python] wheel_files = "extract"` (default stays `"zip"` until
       verified):
   - on first start, extract pure-Python wheels into a versioned directory
-    under `filesDir/pymobile/<payload_id>/site-packages` atomically (temp
+    under `filesDir/droidpy/<payload_id>/site-packages` atomically (temp
     directory + rename), or reuse the extracted tree when the payload id
     matches;
   - add the extracted directory to `sys.path` instead of the `.whl` paths;
@@ -115,7 +118,7 @@ regression tests pass; verified on arm64 device and x86_64 emulator.
       wheels per ABI.
 - [ ] Publish the generated PEP 503 index to GitHub Pages (external Pages
       setting), keep `bundled_index = true` in `fastapi_v2`/new examples, and
-      verify a clean-cache `pymobile preflight` + `bind` resolves native
+      verify a clean-cache `droidpy preflight` + `bind` resolves native
       wheels from that index with no local wheelhouse.
 - [ ] Add license/NOTICE entries automatically from the index build and keep
       GPL/AGPL rejection.
@@ -152,7 +155,7 @@ libraries; conflicting library names fail at bind time with a clear error.
   - handle wrappers implementing `AutoCloseable` usable with `use {}`;
   - callback parameters exposed as Kotlin lambdas and, where requested,
     `Flow`-based progress callbacks;
-  - `PymobileException` with Python type/message/traceback properties.
+  - `DroidpyException` with Python type/message/traceback properties.
 - [ ] Extend golden tests with Kotlin output and compile the generated Kotlin
       in a consumer app.
 - [ ] Migrate `apps/readlater` to the generated Kotlin client and keep the
@@ -164,13 +167,13 @@ Kotlin bindings and passes arm64 device verification.
 ### P2.2 Scaffolding and diagnostics
 
 - [ ] Add a project scaffolding command (for example
-      `pymobile new <name> --template compose`) that creates a core module,
-      `pymobile.toml`, a Compose activity and a build script following the
+      `droidpy new <name> --template compose`) that creates a core module,
+      `droidpy.toml`, a Compose activity and a build script following the
       `apps/readlater` structure.
 - [ ] Add a diagnostics surface for app developers: a runtime health/version
       report (core version, Python version, loaded wheels/native modules,
-      payload id), a way to display `PymobileException` tracebacks in debug
-      builds, and a `pymobile inspect`/doctor check for app integration.
+      payload id), a way to display `DroidpyException` tracebacks in debug
+      builds, and a `droidpy inspect`/doctor check for app integration.
 - [ ] Document the generated API, threading rules and debugging workflow.
 
 Exit: the scaffolded project builds and runs on the arm64 device and x86_64
@@ -180,16 +183,16 @@ emulator; docs cover the workflow.
 
 ### P3.1 Expand the curated platform API
 
-- [ ] Extend `pymobile_android` and generated Java/Kotlin extras with the
+- [ ] Extend `droidpy_android` and generated Java/Kotlin extras with the
       most requested operations, each tested in `android-consumer`:
   - SAF document picker/open/save helpers with persistent URI permission
     handling and stream/copy helpers (beyond the current private-file
-    `PymobileFiles`);
+    `DroidpyFiles`);
   - clipboard read/write and share-text chooser;
   - notification channels and channel-aware notifications;
   - basic device/network metadata (network type, battery state, app version).
 - [ ] Keep the fixed native surface auditable; every new operation updates
-      `PymobilePlatform`, the JNI C module, docs and tests.
+      `DroidpyPlatform`, the JNI C module, docs and tests.
 
 Exit: new helpers pass consumer checks on arm64 and x86_64; manifest
 permissions are documented; no arbitrary Java reflection is introduced.

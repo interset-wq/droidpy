@@ -10,8 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from pymobile.bindings import generate_bindings
-from pymobile.config import load_config
+from droidpy.bindings import generate_bindings
+from droidpy.config import load_config
 
 
 def main() -> int:
@@ -26,7 +26,7 @@ def main() -> int:
         / "io"
         / "github"
         / "intersetwq"
-        / "pymobile"
+        / "droidpy"
         / "qilvcore"
     )
     if output.exists():

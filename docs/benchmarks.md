@@ -11,7 +11,7 @@ Measurement targets:
 - Arm64 device: Huawei DIO-AN00, Android 12 (`arm64-v8a`).
 - Emulator: `notes_test` AVD, Android 16 / API 36, `x86_64`, software
   emulation (`swiftshader_indirect`) unless noted.
-- Toolchain: pymobile 0.1.0-era `main` at M6.5 (2026-12-30), Python 3.14.8
+- Toolchain: droidpy 0.1.0-era `main` at M6.5 (2026-12-30), Python 3.14.8
   unless a 3.13 build is listed.
 
 ## Self-contained AAR sizes (M6.5)
@@ -33,12 +33,12 @@ and SQLite; bundled native wheels add the rest.
 
 | Artifact | `arm64-v8a` | `x86_64` |
 | --- | --- | --- |
-| `pymobile-runtime` AAR | 9,408,530 B (8.97 MiB) | 9,664,331 B (9.22 MiB) |
+| `droidpy-runtime` AAR | 9,408,530 B (8.97 MiB) | 9,664,331 B (9.22 MiB) |
 | `hello_core` feature AAR | 33,915 B | 33,913 B |
 | `fastapi_v2_core` feature AAR | 3,774,851 B (3.60 MiB) | 3,992,679 B (3.81 MiB) |
 
 One shared runtime serves both feature cores; the dual-core consumer logged
-`PYMOBILE_DUAL_RESULT: PASS` on the arm64 device and x86_64 emulator.
+`DROIDPY_DUAL_RESULT: PASS` on the arm64 device and x86_64 emulator.
 
 ## Runtime against the previous baseline (M6.1-M6.2 spike)
 
@@ -96,7 +96,7 @@ small-machine Gradle settings used for the 8 GB build host.
 
 ## Reproducing
 
-- AAR sizes and metadata: run `pymobile bind -p examples/<name> --abis <abi>`
+- AAR sizes and metadata: run `droidpy bind -p examples/<name> --abis <abi>`
   and inspect `dist/<name>-<version>-android.json`.
 - Emulator smoke timing: `./scripts/ci-emulator-smoke.sh --avd notes_test
   --abi x86_64`.

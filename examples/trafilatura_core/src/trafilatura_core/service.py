@@ -1,6 +1,6 @@
 """trafilatura article extraction core: loopback HTTP API and Python API.
 
-The exported Python API follows the pymobile service contract:
+The exported Python API follows the droidpy service contract:
 ``start(data_dir, token) -> port``, ``stop()`` and ``version()``.
 All ``/api/v1`` endpoints require ``Authorization: Bearer <token>``.
 """
@@ -118,7 +118,7 @@ def _trafilatura_version() -> str:
 def _trafilatura_config() -> ConfigParser | None:
     """Load trafilatura's settings.cfg from a zipped pure-Python wheel.
 
-    The pymobile runtime imports pure wheels directly from .whl archives on
+    The droidpy runtime imports pure wheels directly from .whl archives on
     sys.path. trafilatura's import-time ``config.read(Path(__file__).parent /
     "settings.cfg")`` cannot open a path inside a zip, so pass a ConfigParser
     built with importlib.resources explicitly to extract()/fetch_url().
