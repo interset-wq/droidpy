@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Single-ABI builds: pass -Pabi=x86_64 or -Pabi=arm64-v8a (default).
+def consumerAbi = (project.findProperty('abi') ?: 'arm64-v8a').toString()
+
+android {
+    namespace 'io.github.intersetwq.pymobile.dualconsumer'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.intersetwq.pymobile.dualconsumer'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        ndk {
+            abiFilters consumerAbi
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+def mavenRepo = providers.gradleProperty("pymobileMavenRepo").orNull
+def mavenGroup = providers.gradleProperty("pymobileMavenGroup").orNull ?: 'io.github.intersetwq.pymobile'
+def mavenVersion = providers.gradleProperty("pymobileMavenVersion").orNull ?: '0.1.0'
+
+dependencies {
+    if (mavenRepo) {
+        // Feature POMs bring in the matching pymobile-runtime artifact.
+        def classifier = "cp314-${consumerAbi}"
+        implementation "${mavenGroup}:qilv_core-${classifier}:${mavenVersion}"
+        implementation "${mavenGroup}:fastapi_v2_core-${classifier}:${mavenVersion}"
+    } else {
+        // Local-file mode: copy the runtime AAR and two feature AARs into app/libs/.
+        implementation fileTree('libs') { include '*.aar' }
+    }
+}

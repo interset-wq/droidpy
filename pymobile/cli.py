@@ -28,6 +28,13 @@ from .android import (
 from .bindings import BindingError, generate_bindings
 from .config import ConfigError, load_config, parse_abis
 from .preflight import format_report, run_preflight
+from .publish import DEFAULT_GROUP_ID, PublishError, publish_artifact
+from .runtime_artifact import (
+    RuntimeArtifactError,
+    build_runtime_aar,
+    runtime_aar_name,
+    runtime_classifier,
+)
 from .wheel import build_index, build_recipe, verify_wheel
 from .wheel_recipes import RecipeError, find_recipe
 
@@ -41,15 +48,17 @@ def _format_size(size: int) -> str:
     return f"{size} B"
 
 
-def _usage_snippet(config, aar: Path) -> str:
+def _usage_snippet(config, aar: Path, metadata: dict | None = None) -> str:
     android = config.android
     service = config.service
     package = android.namespace
     java_class = android.java_class
     call_args = "context, dataDir, token"
-    lines = [
-        f'implementation files("{aar.name}")',
-    ]
+    lines = []
+    runtime_info = (metadata or {}).get("runtime")
+    if runtime_info and runtime_info.get("runtime_aar"):
+        lines.append(f'implementation files("{runtime_info["runtime_aar"]}")')
+    lines.append(f'implementation files("{aar.name}")')
     snippet = "\n".join(lines)
     stop_line = f"{java_class}.stop();" if service.stop else ""
     version_line = f"{java_class}.version();" if service.version else ""
@@ -114,12 +123,30 @@ def _cmd_bind(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
+    runtime_aar = args.runtime_aar
+    if runtime_aar and not args.shared_runtime:
+        print("error: --runtime-aar requires --shared-runtime", file=sys.stderr)
+        return 2
+    if args.shared_runtime and not runtime_aar:
+        if len(config.android.abis) == 1:
+            name = runtime_aar_name(config.android.python_version, config.android.abis[0])
+            candidates = []
+            if args.output:
+                candidates.append(Path(args.output).expanduser().resolve() / name)
+            candidates.append(config.root / "dist" / name)
+            candidates.append(Path.cwd() / "dist" / name)
+            for candidate in candidates:
+                if candidate.is_file():
+                    runtime_aar = str(candidate)
+                    break
     try:
         result = build_android(
             config,
             output_dir=args.output,
             gradle_extra_args=args.gradle_arg or [],
             verbose=args.verbose,
+            shared_runtime=args.shared_runtime,
+            runtime_aar=runtime_aar,
         )
     except RecipeError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -130,6 +157,12 @@ def _cmd_bind(args: argparse.Namespace) -> int:
     except BindingError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    except RuntimeArtifactError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except PublishError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     metadata = result.metadata
     print()
     print(f"Built {config.name} {config.version} for Android")
@@ -141,10 +174,16 @@ def _cmd_bind(args: argparse.Namespace) -> int:
     print(f"  Bridge    : {config.android.namespace}.{config.android.java_class}")
     if config.bind.exports:
         print(f"  Typed API : {config.android.namespace}.{config.bind_client_class} ({len(config.bind.exports)} exports)")
+    runtime_info = metadata.get("runtime")
+    if runtime_info:
+        print(
+            "  Runtime   : shared "
+            f"{runtime_info['version']} ({runtime_info['classifier']}, core {runtime_info['core_id']})"
+        )
     if not metadata["bridge_class_found"]:
         print("  warning   : generated bridge class was not found in classes.jar", file=sys.stderr)
     print()
-    print(_usage_snippet(config, result.aar))
+    print(_usage_snippet(config, result.aar, metadata))
     return 0
 
 
@@ -334,6 +373,64 @@ def _cmd_wheel_index(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_publish(args: argparse.Namespace) -> int:
+    try:
+        result = publish_artifact(
+            args.aar,
+            group_id=args.group_id,
+            artifact_id=args.artifact_id,
+            version=args.version,
+            metadata_path=args.metadata,
+            repo_dir=args.repo_dir,
+            remote_url=args.url,
+            username=args.username,
+            password=args.password,
+            gpg_key=args.gpg_key,
+        )
+    except PublishError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"Published {result.group_id}:{result.artifact_id}:{result.version} "
+        f"({len(result.files)} files)"
+    )
+    if result.local_dir is not None:
+        print(f"  Maven directory : {result.local_dir}")
+    if result.remote_url is not None:
+        print(f"  Remote repository: {result.remote_url}")
+    return 0
+
+
+def _cmd_runtime_build(args: argparse.Namespace) -> int:
+    abis = parse_abis(args.abis)
+    if len(abis) != 1:
+        print(
+            "error: runtime builds require exactly one ABI (for example --abis arm64-v8a)",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        aar, metadata_path, metadata = build_runtime_aar(
+            args.python,
+            abis[0],
+            output_dir=args.output,
+            verbose=args.verbose,
+        )
+    except (RuntimeArtifactError, BuildError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Built shared pymobile runtime {metadata['runtime_version']}")
+    print(f"  AAR        : {aar}")
+    print(f"  Metadata   : {metadata_path}")
+    print(f"  Size       : {_format_size(metadata['size_bytes'])}")
+    print(f"  Classifier : {metadata['classifier']}")
+    print(f"  Python     : {metadata['python_version']} (build: {metadata['build_python']})")
+    print(f"  ABI        : {metadata['abi']}")
+    print()
+    print(f'implementation files("{aar.name}")')
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pymobile",
@@ -360,6 +457,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-preflight",
         action="store_true",
         help="skip the dependency preflight check and go straight to Gradle",
+    )
+    bind.add_argument(
+        "--shared-runtime",
+        action="store_true",
+        help="emit a feature-only AAR that relies on a pymobile runtime AAR",
+    )
+    bind.add_argument(
+        "--runtime-aar",
+        help="runtime AAR for --shared-runtime (default: matching file in <project>/dist)",
     )
     bind.set_defaults(func=_cmd_bind)
 
@@ -419,6 +525,38 @@ def build_parser() -> argparse.ArgumentParser:
     wheel_index.add_argument("--output", "-o", required=True)
     wheel_index.add_argument("--base-url", help="public base URL where the index root is served")
     wheel_index.set_defaults(func=_cmd_wheel_index)
+
+    publish = subparsers.add_parser(
+        "publish", help="publish an AAR and generated POM to a Maven repository"
+    )
+    publish.add_argument("aar", help="feature or runtime AAR built by pymobile")
+    publish.add_argument("--metadata", help="metadata JSON sidecar (default: next to the AAR)")
+    publish.add_argument("--group-id", default=DEFAULT_GROUP_ID, help=f"Maven group id (default: {DEFAULT_GROUP_ID})")
+    publish.add_argument("--artifact-id", help="override the Maven artifact id")
+    publish.add_argument("--version", help="override the Maven version")
+    publish.add_argument("--repo-dir", help="local Maven repository directory to publish into")
+    publish.add_argument("--url", help="remote Maven repository URL (for example GitHub Packages)")
+    publish.add_argument("--username", help="remote repository username")
+    publish.add_argument("--password", help="remote repository password or token")
+    publish.add_argument("--gpg-key", help="GPG key id; writes detached .asc signatures for AAR and POM")
+    publish.set_defaults(func=_cmd_publish)
+
+    runtime = subparsers.add_parser(
+        "runtime", help="build the shared pymobile runtime artifact"
+    )
+    runtime_sub = runtime.add_subparsers(dest="runtime_command", required=True)
+    runtime_build = runtime_sub.add_parser(
+        "build", help="build a pymobile-runtime AAR for one Python version and one ABI"
+    )
+    runtime_build.add_argument(
+        "--python", default="3.14", help="Python major.minor (default: 3.14)"
+    )
+    runtime_build.add_argument(
+        "--abis", default="arm64-v8a", help="single ABI (default: arm64-v8a)"
+    )
+    runtime_build.add_argument("-o", "--output", help="output directory (default: a temp dist/ dir)")
+    runtime_build.add_argument("--verbose", "-v", action="store_true", help="stream the Gradle log")
+    runtime_build.set_defaults(func=_cmd_runtime_build)
     return parser
 
 

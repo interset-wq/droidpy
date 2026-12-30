@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import CHAUQOPY_VERSION, GRADLE_VERSION, __version__
 from .config import ProjectConfig
+from .runtime_artifact import runtime_classifier
 from .templates import (
     render_bridge_java,
     render_gradle_properties,
@@ -153,7 +154,12 @@ def _copy_wrapper(workspace: Path) -> None:
         path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
-def _prepare_workspace(config: ProjectConfig, build_python: str, android_sdk: Path) -> Path:
+def _prepare_workspace(
+    config: ProjectConfig,
+    build_python: str,
+    android_sdk: Path,
+    shared_runtime: dict | None = None,
+) -> Path:
     workspace = config.root / WORKSPACE_RELATIVE
     if workspace.exists():
         shutil.rmtree(workspace)
@@ -177,18 +183,21 @@ def _prepare_workspace(config: ProjectConfig, build_python: str, android_sdk: Pa
         render_local_properties(str(android_sdk)), encoding="utf-8"
     )
     (module_dir / "build.gradle").write_text(
-        render_module_build_gradle(config, build_python, requirements_file), encoding="utf-8"
+        render_module_build_gradle(
+            config, build_python, requirements_file, shared_runtime=shared_runtime
+        ),
+        encoding="utf-8",
     )
     (module_dir / "src" / "main" / "AndroidManifest.xml").write_text(
         render_manifest(config), encoding="utf-8"
     )
     (java_package_dir / f"{config.android.java_class}.java").write_text(
-        render_bridge_java(config), encoding="utf-8"
+        render_bridge_java(config, shared_runtime=shared_runtime), encoding="utf-8"
     )
     if config.bind.exports:
         from .bindings import PYTHON_RUNTIME_SOURCE, generate_bindings
 
-        for filename, source in generate_bindings(config).items():
+        for filename, source in generate_bindings(config, shared_runtime=shared_runtime).items():
             (java_package_dir / filename).write_text(source, encoding="utf-8")
     if config.android.extras.enabled:
         from .extras import render_extras
@@ -299,8 +308,47 @@ def build_android(
     output_dir: str | Path | None = None,
     gradle_extra_args: list[str] | None = None,
     verbose: bool = False,
+    shared_runtime: bool = False,
+    runtime_aar: str | Path | None = None,
 ) -> BuildResult:
     """Build a release AAR for the configured Python service core."""
+    split_info: dict | None = None
+    runtime_metadata: dict | None = None
+    runtime_path: Path | None = None
+    if shared_runtime:
+        if not runtime_aar:
+            raise BuildError(
+                "--shared-runtime requires a runtime AAR (pass --runtime-aar PATH or place "
+                "pymobile-runtime-<version>-<classifier>.aar in the project's dist/ directory)"
+            )
+        if len(config.android.abis) != 1:
+            raise BuildError(
+                "shared runtime builds require exactly one ABI; pass --abis arm64-v8a or x86_64"
+            )
+        from .runtime_artifact import (
+            RuntimeArtifactError,
+            core_asset_path,
+            core_id_for,
+            runtime_classifier,
+            validate_runtime_for,
+        )
+
+        try:
+            runtime_path, runtime_metadata = validate_runtime_for(
+                runtime_aar, config.android.python_version, config.android.abis[0]
+            )
+        except RuntimeArtifactError as exc:
+            raise BuildError(str(exc)) from exc
+        core_id = core_id_for(config)
+        split_info = {
+            "core_id": core_id,
+            "asset_path": core_asset_path(core_id),
+            "runtime_aar": str(runtime_path),
+            "runtime_version": runtime_metadata.get("runtime_version", __version__),
+            "classifier": runtime_classifier(
+                config.android.python_version, config.android.abis[0]
+            ),
+        }
     android_sdk = find_android_sdk()
     if android_sdk is None:
         raise BuildError(
@@ -308,7 +356,9 @@ def build_android(
             "installation containing a platforms/ directory."
         )
     build_python = detect_build_python(config)
-    workspace = _prepare_workspace(config, build_python, android_sdk)
+    workspace = _prepare_workspace(
+        config, build_python, android_sdk, shared_runtime=split_info
+    )
     _run_gradle(workspace, android_sdk, gradle_extra_args or [], verbose)
 
     built_aar = workspace / MODULE_NAME / "build" / "outputs" / "aar" / f"{MODULE_NAME}-release.aar"
@@ -319,7 +369,22 @@ def build_android(
     destination_dir.mkdir(parents=True, exist_ok=True)
     aar_name = f"{config.name}-{config.version}-android.aar"
     destination = destination_dir / aar_name
-    shutil.copy2(built_aar, destination)
+    if split_info is not None:
+        from .runtime_artifact import RuntimeArtifactError, split_feature_aar
+
+        try:
+            split_feature_aar(
+                built_aar,
+                destination,
+                core_id=split_info["core_id"],
+                abi=config.android.abis[0],
+                python_version=config.android.python_version,
+                runtime_version=split_info["runtime_version"],
+            )
+        except RuntimeArtifactError as exc:
+            raise BuildError(str(exc)) from exc
+    else:
+        shutil.copy2(built_aar, destination)
 
     inspection = inspect_aar(destination, expected_class=config.class_file)
     if not inspection["bridge_class_found"]:
@@ -334,7 +399,10 @@ def build_android(
         "artifact": aar_name,
         "sha256": inspection["sha256"],
         "size_bytes": inspection["size_bytes"],
-        "abis": inspection["abis"],
+        "abis": (
+            [config.android.abis[0]] if split_info is not None else inspection["abis"]
+        ),
+        "abi": config.android.abis[0] if len(config.android.abis) == 1 else None,
         "python_version": config.android.python_version,
         "build_python": build_python,
         "min_sdk": config.android.min_sdk,
@@ -363,6 +431,34 @@ def build_android(
         },
         "requirements": list(config.requirements),
         "requirements_file": config.requirements_file,
+        "classifier": (
+            split_info["classifier"]
+            if split_info is not None
+            else (
+                runtime_classifier(
+                    config.android.python_version, config.android.abis[0]
+                )
+                if len(config.android.abis) == 1
+                else None
+            )
+        ),
+        "runtime_version": (
+            split_info["runtime_version"] if split_info is not None else None
+        ),
+        "runtime": (
+            {
+                "shared": True,
+                "version": split_info["runtime_version"],
+                "core_id": split_info["core_id"],
+                "asset": split_info["asset_path"],
+                "classifier": split_info["classifier"],
+                "abi": config.android.abis[0],
+                "python_version": config.android.python_version,
+                "runtime_aar": runtime_path.name if runtime_path is not None else None,
+            }
+            if split_info is not None
+            else None
+        ),
         "chaquopy_version": CHAUQOPY_VERSION,
         "gradle_version": GRADLE_VERSION,
         "pymobile_version": __version__,

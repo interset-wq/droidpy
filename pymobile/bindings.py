@@ -1352,7 +1352,27 @@ def _emit_java_to_py(
     return name
 
 
-def _render_runtime(namespace: str, client_class: str) -> str:
+def _render_runtime(
+    namespace: str, client_class: str, shared_runtime: dict | None = None
+) -> str:
+    runtime_import = ""
+    if shared_runtime is not None:
+        runtime_import = "import io.github.intersetwq.pymobile.runtime.PymobileRuntimeHost;\n"
+    if shared_runtime is not None:
+        init_runtime = (
+            "        PymobileRuntimeHost.ensureCore(\n"
+            "                application,\n"
+            f'                "{shared_runtime["core_id"]}",\n'
+            f'                "{shared_runtime["asset_path"]}");'
+        )
+        platform_import = ""
+    else:
+        init_runtime = (
+            "        if (!Python.isStarted()) {\n"
+            "            Python.start(new AndroidPlatform(application));\n"
+            "        }"
+        )
+        platform_import = "import com.chaquo.python.android.AndroidPlatform;\n"
     return f'''package {namespace};
 
 import android.content.Context;
@@ -1360,8 +1380,7 @@ import android.content.pm.ApplicationInfo;
 
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
-import com.chaquo.python.android.AndroidPlatform;
-
+{platform_import}{runtime_import}
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -1387,9 +1406,7 @@ final class PymobileRuntime {{
             throw new IllegalArgumentException("context is required");
         }}
         Context application = context.getApplicationContext();
-        if (!Python.isStarted()) {{
-            Python.start(new AndroidPlatform(application));
-        }}
+{init_runtime}
         boolean debuggable =
                 (application.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         PymobileHandles.setDebug(debuggable);
@@ -2153,7 +2170,9 @@ def _render_handle(handle: HandleModel, namespace: str) -> str:
     return writer.render()
 
 
-def generate_bindings(config: ProjectConfig) -> dict[str, str]:
+def generate_bindings(
+    config: ProjectConfig, shared_runtime: dict | None = None
+) -> dict[str, str]:
     """Parse ``[bind]`` exports and return generated Java files keyed by filename."""
     if not config.bind.exports:
         return {}
@@ -2161,7 +2180,9 @@ def generate_bindings(config: ProjectConfig) -> dict[str, str]:
     model = parser.parse_exports(config.bind.exports)
     namespace = config.android.namespace
     files: dict[str, str] = {
-        "PymobileRuntime.java": _render_runtime(namespace, model.client_class),
+        "PymobileRuntime.java": _render_runtime(
+            namespace, model.client_class, shared_runtime
+        ),
         "PymobileHandles.java": _render_handles(namespace),
         "PymobileException.java": _render_exception(namespace),
         f"{model.client_class}.java": _render_client(model, namespace),

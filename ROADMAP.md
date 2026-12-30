@@ -33,7 +33,7 @@ we build and package ourselves; Chaquopy is removed at M6.
 | ADR-004 | Android wheel tags follow PEP 738 (`cp3XX-cp3XX-android_<api>_<abi>`), built with NDK and 16 KB page alignment. | Proposed |
 | ADR-005 | One CPython runtime per app; feature cores never embed their own runtime once M5 lands. | Accepted (target state) |
 | ADR-006 | 64-bit only: `arm64-v8a` for devices, `x86_64` for the emulator; `minSdk 24`. | Accepted |
-| ADR-007 | Clean-room runtime (ours) over forking Chaquopy. Chaquopy code may be referenced or vendored under MIT only if a gate shows the clean build is not viable. | Proposed |
+| ADR-007 | Clean-room runtime (ours) over forking Chaquopy. Chaquopy code may be referenced or vendored under MIT only if a gate shows the clean build is not viable. M5 G2 keeps the shared runtime on Chaquopy 17.2 until the M6 clean-room runtime passes G3. | Accepted |
 
 ### Non-goals for v1.0
 
@@ -71,7 +71,7 @@ indicative and are re-baselined at every gate.
 | M2 Native wheels + own index | Build common C/Rust wheels; resolve from our index | 5 ew | 2027-02-08 - 2027-04-09 | Done (G1 met; optional stretch open) |
 | M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Done (device + emulator) |
 | M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Done (device + emulator) |
-| M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Planned |
+| M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Done (device + emulator + Maven) |
 | M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | Planned |
 | M7 Device matrix + 1.0 | Automated arm64 + x86_64 regression, v1.0.0 | 3 ew | 2028-01-17 - 2028-02-25 | Planned |
 
@@ -364,27 +364,52 @@ the docs are illustrative.
 Goal: one app embeds several pymobile cores over one CPython, delivered as
 versioned artifacts.
 
-- [ ] Split artifacts: `pymobile-runtime` (CPython + stdlib + runtime
+- [x] Split artifacts: `pymobile-runtime` (CPython + stdlib + runtime
       support) and feature cores (Python sources, generated bridge, native
       wheels). Keep the packaging internals in one place; cores reference
       the runtime.
-- [ ] Support multiple cores in one app: unique asset namespaces, merged
+- [x] Support multiple cores in one app: unique asset namespaces, merged
       import path, no duplicate classes/resources; `pymobile bind` emits
       feature-only AARs once `pymobile-runtime` is present.
-- [ ] App integration: Gradle snippet or plugin logic for consuming several
+- [x] App integration: Gradle snippet or plugin logic for consuming several
       cores plus one runtime; verify with a dual-core consumer (for example
       `qilv_core` + `fastapi_core`) that only one interpreter and one
       stdlib payload are packaged.
-- [ ] `pymobile publish`: publish AAR + POM to a Maven repository (local
+- [x] `pymobile publish`: publish AAR + POM to a Maven repository (local
       directory first, GitHub Packages second) with release signing hooks;
       AAR metadata includes ABI and runtime version.
-- [ ] Docs: consuming from Maven, upgrading runtime vs cores, conflict
-      rules.
-- [ ] Gate G2 decision recorded in ADR-007.
+- [x] Docs: consuming from Maven, upgrading runtime vs cores, conflict
+      rules (`docs/shared-runtime.md`).
+- [x] Gate G2 decision recorded in ADR-007 (clean-room runtime continues
+      into M6; M5 shared runtime stays on Chaquopy 17.2 until G3).
 
 Exit: a sample app with two cores builds, runs on device and emulator, and
 its APK/AAR does not contain two runtimes; artifacts resolve from a Maven
 coordinate.
+
+Status (verified 2026-12-30): `pymobile runtime build --python 3.14 --abis
+arm64-v8a` produced an 11.9 MB runtime AAR (`cp314-arm64-v8a`; 12.8 MB for
+`x86_64`) containing `PymobileRuntimeHost`. `pymobile bind --shared-runtime`
+stripped runtime assets/jni/libs from full builds, merged the core's
+`app.imy` + requirements into one `assets/pymobile/cores/<core>.imy` asset and
+emitted split-mode bridge/binding code that calls `PymobileRuntimeHost`.
+`tests/dual-core-consumer` embedded the runtime plus `qilv_core` (57 KB,
+typed bindings + extras) and a uniquely named `fastapi_v2_core` (4.9 MB,
+recipe `pydantic-core`/`orjson` wheels), built a 27 MB debug APK containing
+exactly one `libpython3.14.so` and one `bootstrap.imy`, and logged
+`PYMOBILE_DUAL_RESULT: PASS` / `PYMOBILE_TEST_RESULT: PASS` on the
+`arm64-v8a` Huawei DIO-AN00 and `x86_64` `notes_test` emulator (Python
+3.14.8 shared by both cores, `orjson 13.0` from the second core, typed
+`QilvClient.echoBytes` from the first). `pymobile publish` wrote local Maven
+layout with POM dependencies, checksums and ABI/runtime properties; the same
+dual-core consumer resolved the two feature POMs and transitive runtime from
+that repository with Gradle and passed on the Huawei device and the `x86_64`
+emulator. Offline suite: 130 passed, 5 skipped.
+
+Not yet verified: split-mode wheels that carry extra shared libraries under
+`chaquopy/lib` (Chaquopy-index packages); GitHub Packages remote PUT and GPG
+signing hooks (implemented, only local layout/POM/checksums tested); a
+Python 3.13 runtime split build (`runtime build --python 3.13` not run).
 
 ## M6 - Runtime independence: own CPython + JNI bridge (11 ew)
 

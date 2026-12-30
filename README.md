@@ -233,6 +233,11 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
   - Persistence: after `am force-stop` and relaunch, saved images are still listed in the Collection tab (two-image collection during the first pass; the Baidu-saved image on the final build).
   - Tests: 67 host tests pass (4 network-gated skipped), `flutter analyze` is clean, 7 Flutter tests pass.
 
+- Shared runtime, dual-core and Maven (M5), verified on emulator and physical device:
+  - `pymobile runtime build --python 3.14 --abis arm64-v8a` produced an 11.9 MB runtime AAR (`cp314-arm64-v8a`; `x86_64` 12.8 MB) containing `PymobileRuntimeHost`; `pymobile bind --shared-runtime` produced a 57 KB `qilv_core` feature AAR (typed bindings + extras) and a 4.9 MB `fastapi_v2_core` feature AAR (`pydantic-core`/`orjson` recipe wheels), both with only `classes.jar`, manifest/metadata and one `assets/pymobile/cores/<core>.imy`.
+  - `tests/dual-core-consumer` built a 27 MB debug APK with one runtime AAR and both features; the APK contains exactly one `libpython3.14.so` and one `assets/chaquopy/bootstrap.imy`, plus both feature assets. It logged `PYMOBILE_DUAL: qilv 200 {"python":"3.14.8"}`, `PYMOBILE_DUAL: fastapi_v2 200 {"python":"3.14.8","orjson":"3.13.0"}`, `PYMOBILE_DUAL_RESULT: PASS qilv=200 echo=true fastapi_v2=200` and `PYMOBILE_TEST_RESULT: PASS` on the `arm64-v8a` Huawei DIO-AN00 (Android 12).
+  - `pymobile publish` wrote all six AAR/POM/checksum sets (runtime/qilv/fastapi for `arm64-v8a` and `x86_64`) to a local Maven repository; the same consumer resolved the two feature POMs and transitive runtime from that Maven repository with Gradle on `arm64-v8a` (Huawei device) and `x86_64` (`notes_test` emulator, API 36), logging the same PASS on both.
+  - Tests: offline suite 130 passed, 5 skipped, including `tests/test_runtime_artifact.py` and `tests/test_publish.py`.
 - Lifecycle and native helpers (M4), verified on emulator and physical device:
   - `[android.extras]` generates `PymobileFiles` + `PymobileFileProvider`, `PymobileMedia`, `PymobilePermissions` and `PymobileForegroundService` in each core's namespace and auto-merges their manifest entries. `pymobile_recovery` adds `JobJournal`, which marks active jobs `interrupted` after process death.
   - `examples/qilv_core` enables all extras; `examples/ytdlp_core` enables files, permissions, foreground service and recovery (persisting jobs in `jobs.json` and exposing interrupted jobs through `/api/v1/jobs`); `examples/icrawler_core` enables files, MediaStore, permissions and foreground service.
@@ -257,7 +262,7 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
   - `tests/android-consumer` ran on the `x86_64` `notes_test` emulator (Android 16) and the `arm64-v8a` Huawei DIO-AN00 (Android 12): HTTP checks (`/health` 200, no-token 401, create 201, list 200) plus typed create/list/find/delete, dataclass/enum/list/dict/bytes/Optional conversions, callbacks in both directions, `CompletableFuture` wrappers, `ValueError`/`TypeError` mapping via `PymobileException` (type, message, traceback), and a `TrackStore` handle (constructor, methods, properties, debug leak report, idempotent close, use-after-close rejection) all passed. Both targets logged `PYMOBILE_TYPED_RESULT: PASS` and `PYMOBILE_TEST_RESULT: PASS`.
   - Tests: offline suite 115 passed, 5 skipped, including golden Java output and validation-error tests in `tests/test_bindings.py`; `tests/test_config.py` covers `[bind]` parsing. Guide: [`docs/bindings.md`](docs/bindings.md).
 
-Not yet verified: the MediaStore API 24-28 legacy save path (verification targets run API 31/36); the foreground-service Cancel notification action through the UI on device (the helper cancel listener is exercised by `tests/android-consumer`; PocketTube wires it to `/api/v1/jobs/<id>/cancel` and PicPocket's search is too short to test reliably); Kotlin usage of the generated extras snippets as standalone compiled samples (PocketTube and PicPocket call the helpers from Kotlin, but the README/build-time snippets are illustrative); launch/health only for PocketTube on `x86_64` (its full flow was not re-run on the emulator); Android versions/OEM ROMs beyond the two targets above; pinch-to-zoom gestures by an automated test (implemented with `InteractiveViewer`); third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp`, `certifi` and `icrawler` (`lxml`, `Pillow`, `PyYAML` are exercised through icrawler on device; pure-Python `idna` was only checked at build time); Kotlin usage of the generated typed bindings (the verification consumer is Java; the Kotlin snippet is illustrative); typed bindings outside the documented subset in [`docs/bindings.md`](docs/bindings.md).
+Not yet verified: split-mode native wheels with bundled Chaquopy shared libraries (some Chaquopy-index wheels; recipe wheels depending on libpython are verified); GitHub Packages uploads and GPG signing in `pymobile publish` (only local Maven layout, POM and checksums were exercised); the MediaStore API 24-28 legacy save path (verification targets run API 31/36); the foreground-service Cancel notification action through the UI on device (the helper cancel listener is exercised by `tests/android-consumer`; PocketTube wires it to `/api/v1/jobs/<id>/cancel` and PicPocket's search is too short to test reliably); Kotlin usage of the generated extras snippets as standalone compiled samples (PocketTube and PicPocket call the helpers from Kotlin, but the README/build-time snippets are illustrative); launch/health only for PocketTube on `x86_64` (its full flow was not re-run on the emulator); Android versions/OEM ROMs beyond the two targets above; pinch-to-zoom gestures by an automated test (implemented with `InteractiveViewer`); third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp`, `certifi` and `icrawler` (`lxml`, `Pillow`, `PyYAML` are exercised through icrawler on device; pure-Python `idna` was only checked at build time); Kotlin usage of the generated typed bindings (the verification consumer is Java; the Kotlin snippet is illustrative); typed bindings outside the documented subset in [`docs/bindings.md`](docs/bindings.md).
 
 ## Dependency preflight
 
@@ -423,6 +428,20 @@ recovery = true            # pymobile_recovery.py JobJournal in the AAR
 
 `pymobile bind` merges the helper manifest fragment (provider, service, permissions), copies `pymobile_recovery.py` into the AAR when `recovery` is enabled, and emits helper classes in the core's Java namespace. See [`docs/background-work.md`](docs/background-work.md) for the cookbook: sharing/opening files through read-only `filesDir`/`cacheDir` URIs, saving to the gallery, runtime permission callbacks, foreground-service lifecycle and Android 12+ start restrictions, and the JSON job journal/recovery pattern.
 
+## Shared runtime and Maven
+
+`pymobile` can split the runtime from feature cores so one CPython runtime serves several AARs in an app:
+
+```bash
+pymobile runtime build --python 3.14 --abis arm64-v8a -o dist
+pymobile bind -p examples/qilv_core --abis arm64-v8a --shared-runtime \
+  --runtime-aar dist/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar -o dist/qilv
+pymobile publish dist/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar --repo-dir dist/maven
+pymobile publish dist/qilv/qilv_core-0.1.0-android.aar --repo-dir dist/maven
+```
+
+The runtime AAR carries CPython, stdlib, Chaquopy runtime libraries and `PymobileRuntimeHost`; feature AARs carry the generated Java classes plus `assets/pymobile/cores/<core>.imy` (sources and wheels). At runtime the host extracts each feature to `filesDir/pymobile/cores/<core>/<sha256>/` and prepends it to the shared interpreter's `sys.path`. `pymobile publish` writes Maven layout with AAR, POM, metadata properties (`pymobile.python.version`, `pymobile.abi`, `pymobile.runtime.version`) and checksums; feature POMs depend on the matching `pymobile-runtime-<classifier>` artifact. `--url`/`--username`/`--password` target a remote Maven repository such as GitHub Packages and `--gpg-key` adds detached `.asc` signatures. Conflict rules, upgrade notes, limits and verified results are in [`docs/shared-runtime.md`](docs/shared-runtime.md); the verification app is [`tests/dual-core-consumer`](tests/dual-core-consumer).
+
 ## Scope and limitations
 
 - **Android only; guaranteed scope is pure Python + stdlib plus native wheels from recipes, configured indexes, Chaquopy's index, or local `.whl` files.** `sqlite3`, `ssl`, `ctypes` and other CPython stdlib C modules come from the Chaquopy runtime and are verified (`sqlite3`/`http.server`). Third-party native packages need an Android wheel from one of those sources; Chaquopy pip itself never builds from source.
@@ -443,6 +462,8 @@ pymobile/
 │   ├── config.py         # pymobile.toml parsing and static validation
 │   ├── bindings.py       # AST annotation parser and typed Java code generator
 │   ├── extras.py         # generated Android helpers: files/media/permissions/service
+│   ├── runtime_artifact.py # shared runtime AAR build, feature split, runtime host
+│   ├── publish.py        # Maven layout, POM/properties, checksums, remote PUT hooks
 │   ├── runtime/pymobile_recovery.py  # JobJournal copied into AARs with recovery=true
 │   ├── templates.py      # Gradle project + Java bridge generation
 │   ├── android.py        # build pipeline, Gradle invocation, AAR inspection
@@ -463,6 +484,7 @@ pymobile/
 ├── docs/wheel-recipes.md # recipe format, backends, CPython prefix setup, index rules
 ├── docs/bindings.md     # typed bindings config, type mapping, callbacks, limits
 ├── docs/background-work.md # foreground service, recovery, file/media/permission helpers
+├── docs/shared-runtime.md # shared runtime, multi-core and Maven guide
 ├── scripts/ci-emulator-smoke.sh  # local/CI single-command x86_64 emulator smoke test
 ├── .github/workflows/    # tests, preflight-live, build-aar, emulator-smoke, wheel-farm
 ├── tests/
@@ -472,10 +494,13 @@ pymobile/
 │   ├── test_preflight.py
 │   ├── test_service_host.py
 │   ├── test_extras.py    # extras config, manifest merge, generated helpers, recovery
+│   ├── test_runtime_artifact.py # shared runtime ids, split AAR, split codegen
+│   ├── test_publish.py   # Maven layout, POM dependency, checksums
 │   ├── test_ytdlp_core.py # format classification + ytdlp_core HTTP service (fake yt-dlp)
 │   ├── test_icrawler_core.py # validation + icrawler_core HTTP service (fake icrawler)
 │   ├── test_wheel.py     # recipes, index, wheel verify, CLI, config index options
-│   └── android-consumer/ # minimal Android app consuming an AAR (device/emulator verification)
+│   ├── android-consumer/ # minimal Android app consuming an AAR (device/emulator verification)
+│   └── dual-core-consumer/ # one runtime + qilv_core + fastapi_v2_core (M5 verification)
 ├── pyproject.toml
 ├── ROADMAP.md            # milestones, schedule, gates, and exit criteria
 └── README.md
@@ -501,7 +526,7 @@ The full plan, schedule, gates, and exit criteria are in [`ROADMAP.md`](ROADMAP.
 2. **M2 - Native wheel pipeline and own index**: manifest-driven recipes (`lxml`, `Pillow`, `PyYAML`, `pydantic-core`, `orjson`, then C/C++/Rust packages), a self-hosted PEP 503 wheel index, and preflight/bind resolution from it.
 3. **M3 - Typed bindings and callbacks**: generated Java APIs (handles, dataclasses, exceptions, callbacks) so cores can be called directly, gomobile-style, alongside the loopback HTTP mode.
 4. **M4 - Lifecycle and native helpers**: foreground service, task recovery, share/file/MediaStore/permission templates so apps stop hand-writing Android glue.
-5. **M5 - Shared runtime, multi-core, Maven**: one CPython per app hosting several cores, plus versioned Maven artifacts.
+5. **M5 - Shared runtime, multi-core, Maven**: one CPython per app hosting several cores, plus versioned Maven artifacts (implemented: `pymobile runtime build`, `pymobile bind --shared-runtime`, `pymobile publish`).
 6. **M6 - Runtime independence**: our own CPython-for-Android build, packaging, and JNI bridge; Chaquopy is removed. Chaquopy 17.2.0 is MIT-licensed (restrictions ended in 12.0.1), so this step is about control and architecture, not licensing.
 7. **M7 - Device matrix and 1.0**: automated arm64 device plus x86_64 emulator regression, release engineering, v1.0.0.
 
