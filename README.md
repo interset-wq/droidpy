@@ -384,6 +384,7 @@ pymobile/
 │   ├── test_icrawler_core.py # validation + icrawler_core HTTP service (fake icrawler)
 │   └── android-consumer/ # minimal Android app consuming an AAR (device/emulator verification)
 ├── pyproject.toml
+├── ROADMAP.md            # milestones, schedule, gates, and exit criteria
 └── README.md
 ```
 
@@ -401,8 +402,14 @@ dist/<name>-<version>-android.aar     # classes.jar (bridge) + assets/chaquopy +
 
 ## Roadmap
 
-1. Verify `x86_64` in CI and more OEM ROMs/Android versions; add device tests for pure-Python requirements imports.
-2. iOS: `Python-Apple-support` runtime + generated Swift bridge + XCFramework, plus capability adapters (no subprocess, CA bundle, JS runtime).
-3. Native extensions: `pydantic-core 2.50.5` and `orjson 3.13.0` recipes for CPython 3.14 on `arm64-v8a` + `x86_64`, `wheelhouse` resolution, and device + x86_64 emulator verification are done; `icrawler_core` uses Chaquopy-index native wheels (`lxml`, `Pillow`, `PyYAML`) on Python 3.13. Next: C/C++ packages not in the Chaquopy index such as `pandas` or `curl-cffi` (need CMake/Meson/autotools cross recipes); turn `scripts/` into a manifest-driven wheel farm and publish a remote index so projects no longer carry a local wheelhouse.
-4. Desktop target: generate Nuitka/PyInstaller executables from the same `pymobile.toml` ("one core, four targets").
-5. Optional: standard templates for common bridge patterns (event callbacks, streaming progress) instead of generic FFI code generation.
+The full plan, schedule, gates, and exit criteria are in [`ROADMAP.md`](ROADMAP.md). In short:
+
+1. **M1 - CI spine**: host tests plus an `x86_64` emulator smoke test on every push.
+2. **M2 - Native wheel pipeline and own index**: manifest-driven recipes (`lxml`, `Pillow`, `PyYAML`, `pydantic-core`, `orjson`, then C/C++/Rust packages), a self-hosted PEP 503 wheel index, and preflight/bind resolution from it.
+3. **M3 - Typed bindings and callbacks**: generated Java APIs (handles, dataclasses, exceptions, callbacks) so cores can be called directly, gomobile-style, alongside the loopback HTTP mode.
+4. **M4 - Lifecycle and native helpers**: foreground service, task recovery, share/file/MediaStore/permission templates so apps stop hand-writing Android glue.
+5. **M5 - Shared runtime, multi-core, Maven**: one CPython per app hosting several cores, plus versioned Maven artifacts.
+6. **M6 - Runtime independence**: our own CPython-for-Android build, packaging, and JNI bridge; Chaquopy is removed. Chaquopy 17.2.0 is MIT-licensed (restrictions ended in 12.0.1), so this step is about control and architecture, not licensing.
+7. **M7 - Device matrix and 1.0**: automated arm64 device plus x86_64 emulator regression, release engineering, v1.0.0.
+
+Beyond 1.0: iOS and desktop targets from the same `pymobile.toml`.
