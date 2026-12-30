@@ -6,8 +6,14 @@ ABI="${1:?usage: build-spike.sh <arm64-v8a|x86_64> [runtime-aar]}"
 RUNTIME_AAR="${2:-}"
 PYTHON_VERSION="${PYTHON_VERSION:-3.14.8}"
 case "$ABI" in
-  arm64-v8a) TRIPLE=aarch64-linux-android ;;
-  x86_64) TRIPLE=x86_64-linux-android ;;
+  arm64-v8a)
+    TRIPLE=aarch64-linux-android
+    ABI_TAG=arm64_v8a
+    ;;
+  x86_64)
+    TRIPLE=x86_64-linux-android
+    ABI_TAG=x86_64
+    ;;
   *) echo "unsupported ABI: $ABI" >&2; exit 2 ;;
 esac
 
@@ -18,41 +24,25 @@ if [ ! -f "$PREFIX/lib/libpython3.14.so" ]; then
   exit 1
 fi
 
+REPO_ROOT="$(cd ../.. && pwd)"
+ORJSON_WHEEL="${ORJSON_WHEEL:-$REPO_ROOT/examples/fastapi_v2/wheels/orjson-3.13.0-cp314-cp314-android_24_${ABI_TAG}.whl}"
+if [ ! -f "$ORJSON_WHEEL" ]; then
+  echo "orjson wheel not found: $ORJSON_WHEEL" >&2
+  exit 1
+fi
+
 rm -rf spike-core/src/main/jniLibs spike-core/src/main/assets
-mkdir -p "spike-core/src/main/jniLibs/$ABI" spike-core/src/main/assets baseline-app/libs
-cp "$PREFIX/lib/libpython3.14.so" "$PREFIX/lib/libpython3.so" \
-   "$PREFIX/lib/libssl_python.so" "$PREFIX/lib/libcrypto_python.so" \
-   "$PREFIX/lib/libsqlite3_python.so" "spike-core/src/main/jniLibs/$ABI/"
+mkdir -p spike-core/src/main/jniLibs spike-core/src/main/assets baseline-app/libs
 
-python3 - "$PREFIX/lib/python3.14" spike-core/src/main/assets/python314.zip <<'PY'
-import os
-import sys
-import zipfile
-
-source, output = sys.argv[1], sys.argv[2]
-skip_dirs = {
-    "test", "tests", "idlelib", "tkinter", "turtledemo", "ensurepip", "venv",
-    "pydoc_data", "curses", "lib2to3", "site-packages", "__pycache__",
-    "config-3.14-aarch64-linux-android", "config-3.14-x86_64-linux-android",
-}
-count = 0
-with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-    for root, dirs, files in os.walk(source):
-        rel_root = os.path.relpath(root, source)
-        parts = [] if rel_root == "." else rel_root.split(os.sep)
-        if parts and (parts[0] in skip_dirs or parts[0].startswith("config-")):
-            dirs[:] = []
-            continue
-        dirs[:] = [d for d in dirs if d not in skip_dirs and not d.startswith("config-")]
-        for name in sorted(files):
-            if name.endswith((".pyc", ".pyo")):
-                continue
-            full = os.path.join(root, name)
-            relative = os.path.relpath(full, source).replace(os.sep, "/")
-            archive.write(full, f"lib/python3.14/{relative}")
-            count += 1
-print(f"python314.zip: {count} files, {os.path.getsize(output)} bytes")
-PY
+python3 scripts/package_payload.py \
+  --prefix "$PREFIX" \
+  --abi "$ABI" \
+  --triple "$TRIPLE" \
+  --orjson-wheel "$ORJSON_WHEEL" \
+  --runtime-dir runtime \
+  --assets-dir spike-core/src/main/assets \
+  --jni-dir spike-core/src/main/jniLibs \
+  --python-version "$PYTHON_VERSION"
 
 if [ -n "$RUNTIME_AAR" ]; then
   cp "$RUNTIME_AAR" baseline-app/libs/

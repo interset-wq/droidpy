@@ -2,60 +2,44 @@ package io.github.intersetwq.pymobile.spikeapp;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.system.Os;
 import android.util.Log;
 import android.widget.TextView;
 
+import io.github.intersetwq.pymobile.spike.PymobilePayload;
 import io.github.intersetwq.pymobile.spike.PymobileRuntime;
-
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 public class MainActivity extends Activity {
     private static final String TAG = "PymobileSpike";
-
-    private static void extractZip(InputStream in, File targetDir) throws Exception {
-        byte[] buffer = new byte[16384];
-        try (ZipInputStream zip = new ZipInputStream(in)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                File target = new File(targetDir, entry.getName());
-                if (entry.isDirectory()) {
-                    target.mkdirs();
-                } else {
-                    File parent = target.getParentFile();
-                    if (parent != null) parent.mkdirs();
-                    try (OutputStream out = new FileOutputStream(target)) {
-                        int read;
-                        while ((read = zip.read(buffer)) > 0) out.write(buffer, 0, read);
-                    }
-                }
-            }
-        }
-    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         TextView view = new TextView(this);
-        view.setText("pymobile M6.1 clean runtime spike");
+        view.setText("pymobile M6.2 runtime payload spike");
         setContentView(view);
+        boolean payloadErrorTests = getIntent().getBooleanExtra("payloadErrorTests", false);
         new Thread(() -> {
             try {
-                Os.setenv("TMPDIR", getCacheDir().getAbsolutePath(), false);
-                long extractStart = System.nanoTime();
-                File home = new File(getFilesDir(), "python");
-                if (!new File(home, "lib/python3.14/os.py").isFile()) {
-                    extractZip(getAssets().open("python314.zip"), home);
+                if (payloadErrorTests) {
+                    String errors = PymobilePayload.verifyErrorHandling(getApplicationContext());
+                    Log.i(TAG, "PYMOBILE_M6_PAYLOAD_ERRORS: " + errors);
                 }
-                long extractMs = (System.nanoTime() - extractStart) / 1_000_000L;
+
+                long payloadStart = System.nanoTime();
+                PymobilePayload.Installed payload = PymobilePayload.install(getApplicationContext());
+                long payloadMs = (System.nanoTime() - payloadStart) / 1_000_000L;
+                Log.i(TAG, "PYMOBILE_M6_PAYLOAD: id=" + payload.payloadId
+                        + " reused=" + payload.reused
+                        + " repaired=" + payload.repaired
+                        + " copy_ms=" + payload.copyMs
+                        + " verify_ms=" + payload.verifyMs
+                        + " total_ms=" + payloadMs
+                        + " stale_removed=" + payload.staleRemoved
+                        + " dir=" + payload.payloadDir
+                        + " native=" + payload.nativeLibraryDir);
 
                 long start = System.nanoTime();
-                PymobileRuntime.start(home.getAbsolutePath());
+                PymobileRuntime.start(payload.payloadDir, payload.nativeLibraryDir);
                 long startMs = (System.nanoTime() - start) / 1_000_000L;
 
                 long firstStart = System.nanoTime();
@@ -72,6 +56,10 @@ public class MainActivity extends Activity {
                     exceptionMessage = String.valueOf(error.getMessage());
                 }
 
+                long modulesStart = System.nanoTime();
+                String modules = PymobileRuntime.call("m6probe", "selftest", null);
+                long modulesMs = (System.nanoTime() - modulesStart) / 1_000_000L;
+
                 long warmStart = System.nanoTime();
                 int iterations = 500;
                 for (int i = 0; i < iterations; i++) {
@@ -79,12 +67,23 @@ public class MainActivity extends Activity {
                 }
                 long warmMicros = (System.nanoTime() - warmStart) / 1000L / iterations;
 
-                boolean ok = "3.14.8".equals(version) && json.contains("'ok': True")
-                        && exceptionOk && exceptionMessage.contains("JSONDecodeError");
+                boolean ok = "3.14.8".equals(version)
+                        && json.contains("'ok': True")
+                        && exceptionOk
+                        && exceptionMessage.contains("JSONDecodeError")
+                        && modules.contains("ok=True")
+                        && modules.contains("probe_wheel=")
+                        && modules.contains("native=orjson.orjson");
                 Log.i(TAG, "PYMOBILE_M6_SPIKE: version=" + version
-                        + " extract_ms=" + extractMs + " start_ms=" + startMs
-                        + " first_call_ms=" + firstCallMs + " warm_us=" + warmMicros
-                        + " json=" + json + " exception=" + exceptionOk + " msg=" + exceptionMessage);
+                        + " payload_ms=" + payloadMs
+                        + " start_ms=" + startMs
+                        + " first_call_ms=" + firstCallMs
+                        + " modules_ms=" + modulesMs
+                        + " warm_us=" + warmMicros
+                        + " json=" + json
+                        + " exception=" + exceptionOk
+                        + " msg=" + exceptionMessage
+                        + " modules=" + modules);
                 Log.i(TAG, "PYMOBILE_M6_SPIKE_RESULT: " + (ok ? "PASS" : "FAIL"));
             } catch (Throwable error) {
                 Log.e(TAG, "PYMOBILE_M6_SPIKE_RESULT: FAIL", error);

@@ -73,7 +73,7 @@ indicative and are re-baselined at every gate.
 | M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Done (device + emulator) |
 | M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Done (device + emulator) |
 | M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Done (device + emulator + Maven) |
-| M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | In progress (M6.1 G3 GO; M6.2 next) |
+| M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | In progress (M6.1 + M6.2 done; M6.3 next) |
 | M7 Device matrix + 1.0 | Automated arm64 + x86_64 regression, v1.0.0 | 3 ew | 2028-01-17 - 2028-02-25 | Planned |
 
 Total: ~34 engineer-weeks. M1 must land first because every later milestone
@@ -437,16 +437,28 @@ split so each piece can be evaluated on its own.
       Python startup itself is faster (551 ms vs 4271 ms fresh) and the
       device plus 16 KB checks pass. The extraction budget moves into M6.2.
 
-### M6.2 Packaging and loading (2 ew)
+### M6.2 Packaging and loading (2 ew) - done
 
-- [ ] Runtime payload: stdlib zip and pure-Python wheels as versioned assets
+- [x] Runtime payload: stdlib zip and pure-Python wheels as versioned assets
       copied atomically to `filesDir`; native stdlib and wheel modules in
       `jniLibs`; import hook loading extension modules from
-      `nativeLibraryDir` (Android 10+ W^X rule).
-- [ ] App upgrade handling (payload version stamp, cleanup of stale files),
-      first-start time budget, missing/corrupt payload errors.
-- [ ] Verify `ssl`, `sqlite3`, `ctypes`, `_lzma`, `_bz2` and hashlib
-      modules on both targets.
+      `nativeLibraryDir` (Android 10+ W^X rule). Verified with a versioned
+      payload id, SHA-256-verified temp directory and atomic rename; 52 stdlib
+      `.so` modules and flattened `orjson.orjson` wheel `.so` load from
+      `nativeLibraryDir`; compressed stdlib zip is 2.64 MB.
+- [x] App upgrade handling (payload version stamp, cleanup of stale files),
+      first-start time budget, missing/corrupt payload errors. Verified:
+      `.complete` stamp and reuse; missing-asset and SHA-256-mismatch errors
+      clean temp files; deleted `.complete` repairs (`reused=false
+      repaired=true`); planted stale payload/temp/legacy directories are
+      removed; first launch on arm64 is 55 ms payload install + 211 ms Python
+      start + 360 ms first call = 626 ms vs 563 ms Chaquopy baseline (1.11x),
+      and x86_64 fresh total is 5056 ms vs 4271-5192 ms baseline.
+- [x] Verify `ssl`, `sqlite3`, `ctypes`, `_lzma`, `_bz2` and hashlib
+      modules on both targets. `m6probe` wheel self-test passed on the arm64
+      Huawei device and x86_64 emulator, also loading native `orjson` from the
+      payload via the custom finder; details in
+      `experiments/m6_runtime_spike/README.md`.
 
 ### M6.3 Native bridge and typed codegen (3 ew)
 
