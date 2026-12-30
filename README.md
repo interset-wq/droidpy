@@ -176,7 +176,7 @@ Recipe details and the package compat list are in
 
 ## Verified
 
-Current M6.5 state (2026-12-30); full logs and historical results are in
+Current M7 state (2026-12-30); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
 - Offline test suite: 146 passed, 5 skipped. Live preflight: 16 passed.
@@ -186,17 +186,27 @@ Current M6.5 state (2026-12-30); full logs and historical results are in
 - x86_64 emulator (API 36): `qilv_core` and `dual-core-consumer` pass.
 - Self-hosted index path verified by binding `fastapi_v2` with only a local
   PEP 503 `index_url`.
-- M6.5 release APKs (non-debuggable, minified): PocketTube 20.6 MB boots with
-  Python 3.14.8 and serves `/health`/`/api/v1/jobs`/`/api/v1/files` with 200;
-  PicPocket 35.0 MB boots with Python 3.14.8, shows `icrawler 0.6.10` in About,
-  and streams a Bing `cat` search (cancelled at 22 of 24 images).
+- M6.5 release APKs (non-debuggable, 0.2.0 AARs) on the arm64 device:
+  - PocketTube 20.6 MB (R8 minified): analyzes a local MP4, streams live
+    progress/speed/ETA, keeps downloading in the background with the
+    `pymobile_jobs_ytdlpcore` notification, completes into Saved files, opens
+    and shares through the generated `PymobileFiles` helpers, deletes with
+    confirmation, persists across force-stop, cancels from both the in-app
+    button and the notification CANCEL action, and marks a force-stopped job
+    as `Interrupted when the app process stopped` on relaunch.
+  - PicPocket 35.0 MB: Bing `cat` search streams results with the
+    `pymobile_jobs_icrawlercore` notification, completes in the background,
+    clears the notification/service on completion, cancels partial results
+    (`22 of 24`), saves to the Collection, opens the system share chooser,
+    removes with confirmation, and persists the Collection across force-stop.
 
 Not yet verified:
 
 - `fastapi_core`, `fastapi_v2`, and `icrawler_core` on the x86_64 emulator.
-- Full PocketTube/PicPocket end-to-end flows (downloads, save/share/remove,
-  background notifications) with M6.5-built AARs; earlier device runs used the
-  previous runtime.
+- The x86_64 emulator matrix beyond API 36 (API 29 not covered in CI) and
+  PocketTube/PicPocket runs on the x86_64 emulator.
+- The self-hosted arm64 runner (`PYMOBILE_DEVICE_RUNNER_JSON`) is not
+  registered yet; nightly device automation skips without a device.
 
 ## Limitations
 

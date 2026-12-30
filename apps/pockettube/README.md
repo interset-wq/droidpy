@@ -3,12 +3,12 @@
 A small Flutter Android app that turns the `pymobile` toolchain into something you can hold: paste a link, let yt-dlp run on-device, pick a format, and watch the download progress. No server, no upload, no ads.
 
 
-> M6.5 rebuilt `ytdlp_core` on the self-hosted runtime. The M6.5 release APK
-> (20.6 MB, `arm64-v8a`) boots on the arm64 device, the About sheet shows
-> `yt-dlp 2026.12.12`, `Python 3.14.8`, `Core version 0.1.0`, and `/health`,
-> `/api/v1/jobs` and `/api/v1/files` return 200. The deeper download and
-> background checks below were recorded on the earlier runtime and were not
-> all re-run with the M6.5 AAR.
+> M6.5 rebuilt `ytdlp_core` on the self-hosted runtime (0.2.0 AARs). The
+> release APK (20.6 MB, `arm64-v8a`, R8 minified) was re-verified end to end:
+> analyze, live progress, background notification, notification CANCEL,
+> Saved files open/share/delete, persistence, cancel and interrupted-job
+> recovery. Older site-specific checks (Bilibili, AcFun) were recorded on the
+> earlier runtime.
 
 The app owns no download logic of its own. The entire engine is [`examples/ytdlp_core`](../../examples/ytdlp_core): pure Python (`yt-dlp` + `certifi` + a standard-library HTTP server) packaged into a self-contained Android AAR by `pymobile`, booted through the generated `YtdlpCore` bridge class.
 
@@ -82,13 +82,24 @@ flutter test                                   # formatting helpers, API models,
 
 On a physical Huawei DIO-AN00 (Android 12, arm64-v8a) with the release APK:
 
-- M6.5 re-verification (2026-12-30): rebuilt `ytdlp_core` (Python 3.14,
-  self-hosted runtime) and the release APK is 20.6 MB; the app boots, the
-  core reports `/health`, `/api/v1/jobs` and `/api/v1/files` HTTP 200, and the
-  About sheet shows `yt-dlp 2026.12.12`, `Python 3.14.8`, `Core version 0.1.0`,
-  `ffmpeg not bundled`. Full download/cancel/background flows were not re-run
-  in this pass.
-Earlier runtime verification covered byte-level download progress, Bilibili
+- M6.5 end-to-end re-verification (2026-12-30, release APK 20.6 MB):
+  - boots with Python 3.14.8, About shows `yt-dlp 2026.12.12`,
+    `Python 3.14.8`, `Core version 0.1.0`, `ffmpeg not bundled`, and
+    `/health`, `/api/v1/jobs`, `/api/v1/files` return 200;
+  - a throttled local MP4 URL through `adb reverse` analyzes as
+    `generic` / `MP4` / `Direct media file`, downloads with live percent,
+    bytes, speed and ETA, shows the `pymobile_jobs_ytdlpcore` notification
+    with a Cancel action, and keeps progressing after Home;
+  - completion adds `sample` (`MP4 · 1.6 MB`) under Saved files; sharing
+    opens the system chooser, tapping the card opens the system resolver
+    (`PymobileFileProvider` content URI), Delete asks for confirmation (Keep
+    kept the file, Delete removed it) and the library persisted across
+    `am force-stop`;
+  - cancelling from the in-app Cancel button or the notification CANCEL
+    action POSTs `/api/v1/jobs/<id>/cancel`, clears the notification, and
+    shows `Needs attention` / `Download cancelled.`; force-stopping mid
+    download and relaunching shows `Interrupted when the app process stopped`.
+- Earlier runtime verification covered byte-level download progress, Bilibili
 audio-only, AcFun HLS, open/share/delete and the foreground notification:
 
 - App boots, `YtdlpCore.start` launches CPython 3.14.8 + yt-dlp 2026.12.12 inside the app process. The About sheet shows `yt-dlp 2026.12.12`, `Python 3.14.8`, `Core version 0.1.0`, `ffmpeg not bundled`.
@@ -98,7 +109,7 @@ audio-only, AcFun HLS, open/share/delete and the foreground notification:
 - Library actions: tapping a file opens the system chooser through the generated `PymobileFiles`/`PymobileFileProvider` content URI, Share opens the system share sheet, Delete asks for confirmation and removes the file, and the library persists across app restarts via `library.json`.
 - M4 migration verification (2026-12-30): `ytdlp_core` was rebuilt with `[android.extras]` (`files`, `permissions`, `foreground_service`, `recovery`) as an 18.4 MB `arm64-v8a` AAR; the rebuilt 26.5 MB release APK starts the core on the Huawei DIO-AN00 and the core answered `/health`, `/api/v1/jobs` and `/api/v1/files` with HTTP 200. A download from a throttled local MP4 URL showed the foreground notification (`pymobile_jobs_ytdlpcore`, `Downloading`), pressing Home kept the process alive and polling progressing, and after `am force-stop` plus relaunch the Library tab showed `Needs attention` with `video` / `Interrupted when the app process stopped`. The generated helper behavior (content URI open/share, MediaStore save, permission callback, foreground service start/update/cancel/stop) and job-journal recovery are also covered by `tests/android-consumer` on the emulator and device and by `tests/test_ytdlp_core.py`.
 
-Not yet verified: the notification Cancel action through the UI on device (the helper listener is verified in `tests/android-consumer`; this app forwards it to `/api/v1/jobs/<id>/cancel`); x86_64 emulator run for this app, iOS (not supported by pymobile), playlists (rejected), sites that require login/cookies or a JavaScript runtime (for example YouTube, which was also unreachable from the test network).
+Not yet verified: x86_64 emulator run for this app, iOS (not supported by pymobile), playlists (rejected), sites that require login/cookies or a JavaScript runtime (for example YouTube, which was also unreachable from the test network).
 
 ## Limitations
 

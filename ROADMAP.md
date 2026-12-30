@@ -574,8 +574,7 @@ M7 progress (2026-12-30):
   example version.
 - Remaining for the device matrix: register the self-hosted arm64 runner and
   set `PYMOBILE_DEVICE_RUNNER_JSON`; expand the x86_64 emulator matrix to API
-  29 + 36 (consumer and both apps); finish end-to-end PocketTube/PicPocket
-  re-verification with M6.5-built AARs before the v1.0 tag.
+  29 + 36 (consumer and both apps).
 - Release-build verification found and fixed two M6.5 gaps on the arm64
   device (2026-12-30):
   - Android extracts only `lib*.so` from `lib/<abi>/` for release installs, so
@@ -597,6 +596,21 @@ M7 progress (2026-12-30):
     qilv=200 echo=true fastapi_v2=200`, `PYMOBILE_TEST_RESULT: PASS`, with
     feature native modules loaded from `libpymobile_ext_*` files in
     `nativeLibraryDir`.
+  - Full PocketTube/PicPocket release APK flows re-verified on the arm64
+    device against 0.2.0 AARs (2026-12-30):
+    - PocketTube 20.6 MB: local MP4 analyze (`generic`/`MP4`), progress with
+      speed/ETA, `pymobile_jobs_ytdlpcore` notification, Home background
+      continuation, Saved files entry (`MP4 · 1.6 MB`), open/share chooser,
+      Delete confirmation (Keep/Delete), force-stop persistence, in-app Cancel
+      and notification CANCEL (`POST /api/v1/jobs/<id>/cancel` 200, notification
+      cleared, `Download cancelled.`), and force-stop mid-download ->
+      `Interrupted when the app process stopped`.
+    - PicPocket 35.0 MB: Bing `cat` 12-result search (4/12 live progress,
+      `pymobile_jobs_icrawlercore` notification, Home background completion,
+      `Search complete`, notification/service stopped), 24-result cancel at
+      22/24, Save to Collection (`POST /api/v1/library` 201, `1 saved image`),
+      share chooser, force-stop persistence, Remove (`DELETE` 200, empty
+      state).
 
 Exit: release tag builds automatically; nightly device matrix is green for
 one week before tagging.

@@ -7,13 +7,11 @@ search and collection tool. It is the Expo example in this repository;
 
 
 > M6.5 rebuilt `icrawler_core` with CPython 3.14.8 and the bundled 3.14
-> native wheels on the self-hosted runtime. The M6.5 arm64 release APK
-> (35.0 MB) boots, the About dialog shows `icrawler_core 0.1.0`,
-> `icrawler 0.6.10`, `Python 3.14.8`, and `bing, baidu`, and a Bing `cat`
-> search streamed 22 of 24 images before cancel reported
-> `Search cancelled` / `Showing 22 of 24 images.`. The deeper collection and
-> background checks below were recorded on the earlier runtime and were not
-> all re-run with the M6.5 AAR.
+> native wheels on the self-hosted runtime (0.2.0 AARs). The 35.0 MB arm64
+> release APK was re-verified end to end: About, streaming search, background
+> continuation and notification lifecycle, cancel with partial grid, save to
+> Collection, share, remove and persistence across force-stop. Site/network
+> caveats remain the same as documented below.
 
 The app owns no crawler logic: [`examples/icrawler_core`](../../examples/icrawler_core)
 is packaged into a self-contained Android AAR by `pymobile`, and a local Expo
@@ -121,13 +119,19 @@ yarn typecheck                                 # TypeScript strict check
 On a physical Huawei DIO-AN00 (Android 12, arm64-v8a), with the `arm64-v8a`
 release APK (35.0 MB for M6.5, signed with the generated debug keystore):
 
-- M6.5 re-verification (2026-12-30): the release APK boots with one
-  `libpython3.14.so` and one `assets/index.android.bundle`; `/health` returns
-  200; the About dialog shows `icrawler_core 0.1.0`, `icrawler 0.6.10`,
-  `Python 3.14.8`, `Engines: bing, baidu`, `Max results: 60 per search`; and a
-  Bing `cat` search streamed 22 of 24 images before Cancel showed
-  `Search cancelled` / `Showing 22 of 24 images.`. Collection save/share/remove
-  and notification lifecycle were not re-run in this pass.
+- M6.5 end-to-end re-verification (2026-12-30, release APK 35.0 MB): the
+  APK boots with one `libpython3.14.so` and one `assets/index.android.bundle`;
+  `/health` returns 200; the About dialog shows `icrawler_core 0.1.0`,
+  `icrawler 0.6.10`, `Python 3.14.8`, `Engines: bing, baidu`,
+  `Max results: 60 per search`; a Bing `cat` search (24) streamed 22 of 24
+  images before Cancel showed `Search cancelled` / `Showing 22 of 24 images.`;
+  a 12-result search showed live progress (`4 of 12`), the
+  `pymobile_jobs_icrawlercore` foreground notification, and kept polling after
+  Home until `Search complete`, after which the notification and service
+  stopped; saving an image from the viewer (`POST /api/v1/library` 201)
+  showed `1 saved image` in Collection with a `1280 × 851` badge, Share opened
+  the system chooser, the Collection persisted across `am force-stop`, and
+  Remove (`DELETE /api/v1/library/<id>` 200) returned to `Nothing saved yet`.
 - Earlier runtime verification (30 MB APK, Python 3.13.16): the Expo release
   APK builds (single ABI, one `libpython3.13.so` and one
   `assets/index.android.bundle`), installs, starts `IcrawlerCore.start`, and
