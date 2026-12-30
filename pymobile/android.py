@@ -39,6 +39,7 @@ from .runtime_artifact import (
 )
 from .templates import (
     render_bridge_java,
+    render_consumer_rules,
     render_cmake_lists,
     render_gradle_properties,
     render_local_properties,
@@ -384,6 +385,9 @@ def _prepare_workspace(
     )
     (module_dir / "src" / "main" / "AndroidManifest.xml").write_text(
         render_manifest(config, include_runtime=include_runtime), encoding="utf-8"
+    )
+    (module_dir / "consumer-rules.pro").write_text(
+        render_consumer_rules(namespace), encoding="utf-8"
     )
 
     payloads: list[dict] = []

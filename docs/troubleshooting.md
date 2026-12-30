@@ -65,6 +65,17 @@ native modules to `nativeLibraryDir`, which the pymobile loader requires.
 Also check that `abiFilters` in the app matches an ABI inside the AAR; the APK
 should contain `lib/<abi>/libpython3.*.so` and `libpymobile_bridge.so`.
 
+### Release build fails with `Failed to import encodings module`, `No module named 'math'`, or `NoSuchMethodError` for `PymobilePlatform`
+
+Rebuild the AARs and app with pymobile 0.2.0 or newer. Android extracts only
+`lib*.so` entries from APK `lib/<abi>/` for release (non-debuggable) installs,
+so pymobile stores Python extension modules as
+`libpymobile_ext_<module><EXT_SUFFIX>.so` and preloads `zlib` during Python
+startup. AARs also include `consumer-rules.pro` rules that keep the runtime JNI
+classes and generated API names. Debug installs extract every `.so`, which is
+why the problem may only appear in release builds. Do not remove those AAR
+consumer rules from custom app ProGuard configurations.
+
 ### `No usable temporary directory` or temp-file failures
 
 Android has no writable `/tmp`. Since M6.5 the loader points `TMPDIR` and

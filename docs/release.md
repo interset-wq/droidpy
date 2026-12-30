@@ -81,6 +81,14 @@ check its metadata.
   release keystore loaded from environment variables or a local properties
   file); no signing secrets belong in this repository.
 
+## Release-build verification
+
+Test release (non-debuggable) APKs as well as debug builds: Android extracts
+only `lib*.so` entries for release installs and applies R8/ProGuard consumer
+rules, so runtime payload and JNI issues can appear only in release builds.
+The example apps `apps/pockettube` and `apps/picpocket` build release APKs
+with single-ABI scripts.
+
 ## Reproducible build notes
 
 The toolchain versions are pinned in `pymobile/__init__.py` (AGP 9.3.1,

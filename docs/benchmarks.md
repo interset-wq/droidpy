@@ -69,16 +69,19 @@ Notes:
 - Emulator timings are noisy under software emulation (`start_ms` ranged from
   2149 to 4586 ms across runs).
 
-## App APKs (historical, previous runtime)
+## App APKs
 
-| App | Build | Size |
-| --- | --- | --- |
-| PocketTube (`ytdlp_core`, Flutter) | `arm64-v8a` release | 26.5 MB |
-| PicPocket (`icrawler_core`, Expo) | `arm64-v8a` release | 30 MB |
+| App | Runtime | Build | Size |
+| --- | --- | --- | --- |
+| PocketTube (`ytdlp_core`, Flutter) | M6.5 self-hosted, Python 3.14 | `arm64-v8a` release | 20.6 MB |
+| PicPocket (`icrawler_core`, Expo) | M6.5 self-hosted, Python 3.14 | `arm64-v8a` release | 35.0 MB |
+| PocketTube (`ytdlp_core`, Flutter) | earlier runtime | `arm64-v8a` release | 26.5 MB |
+| PicPocket (`icrawler_core`, Expo) | earlier runtime, Python 3.13 | `arm64-v8a` release | 30 MB |
 
-These app measurements predate M6.5 and have not been re-run with M6.5-built
-AARs; see `ROADMAP.md` for the verification gaps. The PicPocket release build
-also documents the small-machine Gradle settings used for the 8 GB build host.
+The M6.5 APKs were verified for boot, About/health, and (PicPocket) a Bing
+search; deeper UI flows were not all re-run. See `ROADMAP.md` for the
+verification gaps. The PicPocket release build also documents the
+small-machine Gradle settings used for the 8 GB build host.
 
 ## Test and CI timings
 

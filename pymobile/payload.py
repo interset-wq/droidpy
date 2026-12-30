@@ -63,6 +63,16 @@ PLATFORM_ABIS = {
     "arm64-v8a": "arm64_v8a",
     "x86_64": "x86_64",
 }
+# Android's package installer only extracts native libraries whose filenames
+# start with "lib" (and end with ".so") into nativeLibraryDir for release
+# builds, even when extractNativeLibs is true. Keep Python's extension suffix
+# but add a lib-prefixed, pymobile-specific basename; pymobile_loader maps
+# module names back to this filename.
+NATIVE_MODULE_PREFIX = "libpymobile_ext_"
+
+
+def native_module_filename(module: str, suffix: str) -> str:
+    return f"{NATIVE_MODULE_PREFIX}{module}{suffix}"
 
 
 class PayloadError(Exception):
@@ -424,8 +434,9 @@ def _package_stdlib_native(
             continue
         if not source.name.endswith(suffix):
             continue
-        shutil.copy2(source, jni_dir / source.name)
-        modules.append(source.name[: -len(suffix)])
+        module = source.name[: -len(suffix)]
+        shutil.copy2(source, jni_dir / native_module_filename(module, suffix))
+        modules.append(module)
     if not modules:
         raise PayloadError(f"no stdlib native modules found under {dynload}")
     return modules
@@ -455,7 +466,7 @@ def _package_wheel_native(
                 module = ".".join(stem.split("/"))
                 if any(part in ("", ".", "..") for part in module.split(".")):
                     raise PayloadError(f"{wheel.filename}: unsafe native module path: {entry}")
-                target = jni_dir / f"{module}{expected}"
+                target = jni_dir / native_module_filename(module, expected)
                 target.write_bytes(archive.read(entry))
                 modules.append(module)
     except zipfile.BadZipFile as error:

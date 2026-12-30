@@ -1,6 +1,7 @@
 package io.github.intersetwq.pymobile.runtime;
 
 import android.content.Context;
+import android.util.Log;
 
 import java.io.IOException;
 
@@ -11,6 +12,8 @@ import java.util.List;
 
 /** Java side of the pymobile JNI bridge. */
 public final class PymobileBridge {
+    private static final String TAG = "PymobileBridge";
+
     static {
         System.loadLibrary("pymobile_bridge");
     }
@@ -27,6 +30,10 @@ public final class PymobileBridge {
             }
             try {
                 PymobilePayload.Installed payload = PymobilePayload.install(context);
+                Log.i(TAG, "payload id=" + payload.payloadId
+                        + " reused=" + payload.reused
+                        + " repaired=" + payload.repaired
+                        + " totalMs=" + payload.totalMs);
                 nativeStart(payload.payloadDir, payload.nativeLibraryDir);
                 PymobilePlatform.initialize(context);
             } catch (IOException error) {

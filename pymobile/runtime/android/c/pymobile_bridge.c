@@ -1,6 +1,9 @@
 #include <jni.h>
 #include <Python.h>
 #include <android/log.h>
+#include <dirent.h>
+#include <dlfcn.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -56,6 +59,62 @@ static void format_python_error(char *buffer, size_t size, const char *prefix) {
     Py_XDECREF(exc_value);
     Py_XDECREF(exc_tb);
     PyErr_Clear();
+}
+
+static int preload_boot_extension(const char *native_dir) {
+    /*
+     * Android release installs only extract native libraries whose basename
+     * starts with "lib" (and ends with ".so"). Our extension modules use
+     * libpymobile_ext_<module><EXT_SUFFIX>, but CPython itself needs zlib to
+     * import encodings from the compressed stdlib zip before pymobile_loader
+     * can register the custom finder. Load zlib and register it as a builtin
+     * module before Py_InitializeFromConfig.
+     */
+    DIR *dir = opendir(native_dir);
+    if (dir == NULL) {
+        __android_log_print(ANDROID_LOG_WARN, TAG,
+                "cannot open native dir %s for zlib preload: errno=%d", native_dir, errno);
+        return 0;
+    }
+    const char *prefix = "libpymobile_ext_zlib.";
+    size_t prefix_len = strlen(prefix);
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        const char *name = entry->d_name;
+        size_t name_len = strlen(name);
+        if (name_len <= prefix_len + 3 || strncmp(name, prefix, prefix_len) != 0 ||
+                strcmp(name + name_len - 3, ".so") != 0) {
+            continue;
+        }
+        char path[2048];
+        int written = snprintf(path, sizeof(path), "%s/%s", native_dir, name);
+        if (written <= 0 || (size_t) written >= sizeof(path)) {
+            continue;
+        }
+        void *handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+        if (handle == NULL) {
+            __android_log_print(ANDROID_LOG_WARN, TAG, "zlib dlopen failed: %s",
+                    dlerror() ? dlerror() : "unknown error");
+            continue;
+        }
+        typedef PyObject *(*initfunc)(void);
+        initfunc init = (initfunc) dlsym(handle, "PyInit_zlib");
+        if (init == NULL) {
+            __android_log_print(ANDROID_LOG_WARN, TAG, "PyInit_zlib symbol missing in %s", path);
+            dlclose(handle);
+            continue;
+        }
+        if (PyImport_AppendInittab("zlib", init) < 0) {
+            __android_log_print(ANDROID_LOG_WARN, TAG, "PyImport_AppendInittab(zlib) failed");
+            dlclose(handle);
+            continue;
+        }
+        closedir(dir);
+        return 1;
+    }
+    closedir(dir);
+    __android_log_print(ANDROID_LOG_WARN, TAG, "no libpymobile_ext_zlib.*.so found in %s", native_dir);
+    return 0;
 }
 
 static void start_runtime_common(
@@ -125,12 +184,20 @@ static void start_runtime_common(
         throw_runtime(env, "java/lang/RuntimeException", "PyImport_AppendInittab failed");
         return;
     }
+    preload_boot_extension(native_utf8);
     status = Py_InitializeFromConfig(&config);
     PyConfig_Clear(&config);
     if (PyStatus_Exception(status)) {
         char message[512];
         snprintf(message, sizeof(message), "Py_InitializeFromConfig failed: %s",
                 status.err_msg ? status.err_msg : (status.func ? status.func : "unknown error"));
+        __android_log_print(ANDROID_LOG_ERROR, TAG, "%s (stdlib=%s)", message, stdlib_zip);
+        if (PyErr_Occurred()) {
+            char detail[1024];
+            format_python_error(detail, sizeof(detail), "init error");
+            __android_log_print(ANDROID_LOG_ERROR, TAG, "%s", detail);
+            PyErr_Clear();
+        }
         (*env)->ReleaseStringUTFChars(env, payload_dir, payload_utf8);
         (*env)->ReleaseStringUTFChars(env, native_library_dir, native_utf8);
         throw_runtime(env, "java/lang/RuntimeException", message);

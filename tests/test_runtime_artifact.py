@@ -82,7 +82,7 @@ class RuntimeArtifactTests(unittest.TestCase):
             with zipfile.ZipFile(full, "w") as archive:
                 archive.writestr("AndroidManifest.xml", "<manifest/>")
                 archive.writestr("classes.jar", b"classes")
-                archive.writestr("jni/arm64-v8a/orjson.orjson.cpython-314-aarch64-linux-android.so", b"lib")
+                archive.writestr("jni/arm64-v8a/libpymobile_ext_orjson.orjson.cpython-314-aarch64-linux-android.so", b"lib")
                 archive.writestr("assets/pymobile/cores/qilv_core.imy", _zip_bytes({"qilv_core/__init__.py": b"a"}))
                 archive.writestr("assets/other/data.txt", b"keep")
             destination = root / "feature.aar"
@@ -107,7 +107,7 @@ class RuntimeArtifactTests(unittest.TestCase):
                 self.assertIn("classes.jar", names)
                 self.assertIn("assets/other/data.txt", names)
                 self.assertIn("assets/pymobile/cores/qilv_core.imy", names)
-                self.assertIn("jni/arm64-v8a/orjson.orjson.cpython-314-aarch64-linux-android.so", names)
+                self.assertIn("jni/arm64-v8a/libpymobile_ext_orjson.orjson.cpython-314-aarch64-linux-android.so", names)
                 self.assertIn("META-INF/pymobile/feature.json", names)
                 descriptor = json.loads(archive.read("META-INF/pymobile/feature.json"))
                 self.assertEqual(descriptor["runtime_version"], "0.1.0")
@@ -142,6 +142,16 @@ class RuntimeArtifactTests(unittest.TestCase):
         )
         self.assertIn("compileOnly files('/tmp/runtime.aar')", gradle)
         self.assertNotIn("CMakeLists.txt", gradle)
+        self.assertIn("consumerProguardFiles 'consumer-rules.pro'", gradle)
+
+    def test_consumer_rules_keep_jni_and_generated_api(self):
+        from pymobile.templates import render_consumer_rules
+
+        rules = render_consumer_rules("io.example.core")
+        self.assertIn("-keep class io.github.intersetwq.pymobile.runtime.** { *; }", rules)
+        self.assertIn("-keep class io.example.core.** { *; }", rules)
+        runtime_rules = render_consumer_rules("io.github.intersetwq.pymobile.runtime")
+        self.assertEqual(runtime_rules.count("pymobile.runtime.**"), 1)
 
 
 class BuildMetadataTests(unittest.TestCase):

@@ -151,7 +151,9 @@ detached ASCII-armored `.asc` signatures for the AAR and POM via `gpg`.
   dependency versions across cores (or rename the package) to avoid surprises.
 - **Native modules are merged by filename.** Two features shipping the same
   extension module filename for the same ABI will collide in `jniLibs`; align
-  versions or keep those features in separate apps.
+  versions or keep those features in separate apps. Native modules are stored
+  as `libpymobile_ext_<module><EXT_SUFFIX>.so` so Android release installs
+  extract them.
 - **Extras are per core.** Provider authorities and notification channel ids
   already include the core namespace, so two cores can enable extras together;
   their generated Java classes must not share a package.

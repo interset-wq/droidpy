@@ -179,19 +179,24 @@ Recipe details and the package compat list are in
 Current M6.5 state (2026-12-30); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
-- Offline test suite: 140 passed, 5 skipped. Live preflight: 16 passed.
+- Offline test suite: 146 passed, 5 skipped. Live preflight: 16 passed.
 - arm64 device (Huawei DIO-AN00, Android 12): `qilv_core` (typed API, extras,
   HTTP), `fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`, and
   shared-runtime `dual-core-consumer` all pass.
 - x86_64 emulator (API 36): `qilv_core` and `dual-core-consumer` pass.
 - Self-hosted index path verified by binding `fastapi_v2` with only a local
   PEP 503 `index_url`.
+- M6.5 release APKs (non-debuggable, minified): PocketTube 20.6 MB boots with
+  Python 3.14.8 and serves `/health`/`/api/v1/jobs`/`/api/v1/files` with 200;
+  PicPocket 35.0 MB boots with Python 3.14.8, shows `icrawler 0.6.10` in About,
+  and streams a Bing `cat` search (cancelled at 22 of 24 images).
 
 Not yet verified:
 
 - `fastapi_core`, `fastapi_v2`, and `icrawler_core` on the x86_64 emulator.
-- Full PocketTube/PicPocket UI flows with M6.5-built AARs (their earlier device
-  runs used the previous runtime).
+- Full PocketTube/PicPocket end-to-end flows (downloads, save/share/remove,
+  background notifications) with M6.5-built AARs; earlier device runs used the
+  previous runtime.
 
 ## Limitations
 

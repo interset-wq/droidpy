@@ -26,6 +26,17 @@ versions of the examples and apps are independent of the tool version.
   background work, platform APIs, shared runtime, wheel recipes and migration.
 - Store `TMPDIR`/`tempfile.tempdir` under the app's private files directory.
 
+### Fixed
+
+- Release (non-debuggable) app installs now load the self-hosted runtime.
+  Android extracts only `lib*.so` entries from APK `lib/<abi>/` for release
+  installs, so extension modules are packaged as
+  `libpymobile_ext_<module><EXT_SUFFIX>.so`; `zlib` is preloaded as a builtin
+  before Python initialization so the compressed stdlib zip works, and the
+  loader maps module names to the lib-prefixed files.
+- AARs now ship R8/ProGuard consumer rules that keep the JNI platform classes
+  and generated callback/API names for minified release apps.
+
 ### Changed
 
 - `[android] runtime = "pymobile"` is the only supported runtime; generated

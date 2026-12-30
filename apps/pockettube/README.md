@@ -3,11 +3,12 @@
 A small Flutter Android app that turns the `pymobile` toolchain into something you can hold: paste a link, let yt-dlp run on-device, pick a format, and watch the download progress. No server, no upload, no ads.
 
 
-> M6.5 migrated the `pymobile bind` backend and example AARs to the
-> self-hosted runtime (see the root README M6.5 results). The app UI checks
-> recorded below are from the earlier runtime release; the full PocketTube
-> and PicPocket UI flows were not re-run against M6.5 AARs, though the apps
-> keep the same generated bridge and extras APIs.
+> M6.5 rebuilt `ytdlp_core` on the self-hosted runtime. The M6.5 release APK
+> (20.6 MB, `arm64-v8a`) boots on the arm64 device, the About sheet shows
+> `yt-dlp 2026.12.12`, `Python 3.14.8`, `Core version 0.1.0`, and `/health`,
+> `/api/v1/jobs` and `/api/v1/files` return 200. The deeper download and
+> background checks below were recorded on the earlier runtime and were not
+> all re-run with the M6.5 AAR.
 
 The app owns no download logic of its own. The entire engine is [`examples/ytdlp_core`](../../examples/ytdlp_core): pure Python (`yt-dlp` + `certifi` + a standard-library HTTP server) packaged into a self-contained Android AAR by `pymobile`, booted through the generated `YtdlpCore` bridge class.
 
@@ -80,6 +81,15 @@ flutter test                                   # formatting helpers, API models,
 ## Verified
 
 On a physical Huawei DIO-AN00 (Android 12, arm64-v8a) with the release APK:
+
+- M6.5 re-verification (2026-12-30): rebuilt `ytdlp_core` (Python 3.14,
+  self-hosted runtime) and the release APK is 20.6 MB; the app boots, the
+  core reports `/health`, `/api/v1/jobs` and `/api/v1/files` HTTP 200, and the
+  About sheet shows `yt-dlp 2026.12.12`, `Python 3.14.8`, `Core version 0.1.0`,
+  `ffmpeg not bundled`. Full download/cancel/background flows were not re-run
+  in this pass.
+Earlier runtime verification covered byte-level download progress, Bilibili
+audio-only, AcFun HLS, open/share/delete and the foreground notification:
 
 - App boots, `YtdlpCore.start` launches CPython 3.14.8 + yt-dlp 2026.12.12 inside the app process. The About sheet shows `yt-dlp 2026.12.12`, `Python 3.14.8`, `Core version 0.1.0`, `ffmpeg not bundled`.
 - Direct media URLs served through `adb reverse` (and a throttled server to watch progress): analyze shows the `generic` extractor with a `MP4 / Direct media file` row; downloads show percent, bytes of total, speed, ETA and a working Cancel; finished files appear under Saved files.

@@ -11,12 +11,15 @@ records the changed behavior and the migration steps.
 - `[android] runtime = "pymobile"` is the only supported runtime. The
   generated Gradle project applies only `com.android.library`; there is no
   `com.chaquo.python` plugin, no `chaquopy { ... }` block, no Chaquopy Maven
-  repository and no `chaquo.com` wheel index lookup.
+  repository and no `chaquo.com` wheel index lookup. Each AAR carries R8
+  consumer rules for the runtime JNI surface and generated API.
 - `pymobile bind` resolves dependencies with `preflight` (PyPI + configured
   `index_url` / `extra_index_urls` / `wheelhouse` / local `.whl` files),
   downloads the selected wheels, and packages them into
   `assets/pymobile/<payload_id>/wheels/` with the stdlib zip and a SHA-256
-  manifest. Native extension `.so` modules are shipped in `jniLibs/<abi>/`.
+  manifest. Native extension `.so` modules are shipped in `jniLibs/<abi>/`
+  as `libpymobile_ext_<module><EXT_SUFFIX>.so` (Android release installs
+  extract only `lib*.so`) and the loader maps module names to those files.
 - The AAR includes the original runtime C/Java sources:
   `libpymobile_bridge.so`, `PymobileBridge`, `PymobilePayload`,
   `PymobileObject`, `PymobileScope`, `PyException`, `PymobilePlatform`,

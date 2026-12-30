@@ -205,14 +205,40 @@ class PayloadTests(unittest.TestCase):
             self.assertEqual(manifest["payloads"][0]["abi"], "arm64-v8a")
             self.assertEqual(len(manifest["payloads"][0]["wheels"]), 2)  # app + idna
             self.assertTrue((assets / "pymobile" / info.payload_id / "stdlib.zip").is_file())
-            self.assertTrue((jni / "_ssl.cpython-314-aarch64-linux-android.so").is_file())
-            self.assertFalse((jni / "_testcapi.cpython-314-aarch64-linux-android.so").exists())
+            self.assertTrue(
+                (jni / "libpymobile_ext__ssl.cpython-314-aarch64-linux-android.so").is_file()
+            )
+            self.assertFalse(
+                (jni / "libpymobile_ext__testcapi.cpython-314-aarch64-linux-android.so").exists()
+            )
+            for module_file in jni.iterdir():
+                self.assertTrue(
+                    module_file.name.startswith("lib") and module_file.name.endswith(".so"),
+                    f"native module not extractable by Android: {module_file.name}",
+                )
             with zipfile.ZipFile(assets / "pymobile" / info.payload_id / "stdlib.zip") as archive:
                 names = set(archive.namelist())
             self.assertIn("os.py", names)
             self.assertIn("pymobile_loader.py", names)
             self.assertIn("_pymobile_runtime.py", names)
             self.assertNotIn("test/test_bad.py", names)
+
+    def test_loader_finder_maps_lib_prefixed_native_modules(self):
+        from pymobile.runtime.pymobile_loader import PymobileNativeFinder
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "libpymobile_ext_math.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
+            (root / "libpymobile_ext_PIL._imaging.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
+            (root / "libpython3.14.so").write_bytes(b"x")
+            finder = PymobileNativeFinder(str(root))
+            self.assertEqual(finder.suffix, ".cpython-314-aarch64-linux-android.so")
+            spec = finder.find_spec("math")
+            self.assertIsNotNone(spec)
+            self.assertTrue(spec.origin.endswith("libpymobile_ext_math.cpython-314-aarch64-linux-android.so"))
+            self.assertIsNotNone(finder.find_spec("PIL._imaging"))
+            self.assertIsNone(finder.find_spec("libpython3.14"))
+            self.assertIsNone(finder.find_spec("missing"))
 
     def test_forbidden_license_rejected(self):
         with self.assertRaises(PayloadError):

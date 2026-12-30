@@ -574,8 +574,29 @@ M7 progress (2026-12-30):
   example version.
 - Remaining for the device matrix: register the self-hosted arm64 runner and
   set `PYMOBILE_DEVICE_RUNNER_JSON`; expand the x86_64 emulator matrix to API
-  29 + 36 (consumer and both apps); re-verify PocketTube and PicPocket with
-  M6.5-built AARs before the v1.0 tag.
+  29 + 36 (consumer and both apps); finish end-to-end PocketTube/PicPocket
+  re-verification with M6.5-built AARs before the v1.0 tag.
+- Release-build verification found and fixed two M6.5 gaps on the arm64
+  device (2026-12-30):
+  - Android extracts only `lib*.so` from `lib/<abi>/` for release installs, so
+    extension modules are now packaged as `libpymobile_ext_<module><EXT_SUFFIX>.so`;
+    `zlib` is preloaded as a builtin before Python initialization and the
+    loader maps module names to the lib-prefixed files. Verified in release
+    PocketTube (minified R8) and PicPocket APKs.
+  - AARs now carry R8 consumer rules keeping the runtime JNI platform surface
+    and generated API/callback names; verified in minified release PocketTube.
+  - Local arm64 verification: debug `qilv_core` consumer smoke PASS
+    (`PYMOBILE_TEST_RESULT: PASS`), release PocketTube 20.6 MB boots with
+    Python 3.14.8 and `/health`/`/api/v1/jobs`/`/api/v1/files` 200, release
+    PicPocket 35.0 MB boots with Python 3.14.8, About shows `icrawler 0.6.10`
+    and Bing `cat` search reached 22/24 before cancel showed the partial grid.
+    Full download/collection/background flows are still not re-run with M6.5
+    AARs; offline suite is now 146 passed, 5 skipped.
+  - Rebuilt the arm64 shared-runtime artifacts with 0.2.0 and verified
+    `tests/dual-core-consumer` debug APK: `PYMOBILE_DUAL_RESULT: PASS
+    qilv=200 echo=true fastapi_v2=200`, `PYMOBILE_TEST_RESULT: PASS`, with
+    feature native modules loaded from `libpymobile_ext_*` files in
+    `nativeLibraryDir`.
 
 Exit: release tag builds automatically; nightly device matrix is green for
 one week before tagging.

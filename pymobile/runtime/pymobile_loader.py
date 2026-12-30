@@ -12,17 +12,43 @@ import os
 import sys
 
 
-class PymobileNativeFinder:
-    """Find extension modules stored flat in nativeLibraryDir."""
+NATIVE_PREFIX = "libpymobile_ext_"
 
-    def __init__(self, native_library_dir: str, suffix: str) -> None:
+
+class PymobileNativeFinder:
+    """Find extension modules stored flat in nativeLibraryDir.
+
+    On release installs Android extracts only files under lib/<abi>/ whose
+    names start with "lib" and end with ".so"; pymobile therefore stores
+    extension modules as libpymobile_ext_<module><EXT_SUFFIX>. Build a lookup
+    table from the directory once instead of relying on importlib's default
+    filename patterns.
+    """
+
+    def __init__(self, native_library_dir: str) -> None:
         self.native_library_dir = native_library_dir
-        self.suffix = suffix
+        self.suffix = ""
         self.loaded: list[str] = []
+        self._modules: dict[str, str] = {}
+        try:
+            names = os.listdir(native_library_dir)
+        except OSError:
+            names = []
+        for name in names:
+            if not (name.startswith(NATIVE_PREFIX) and name.endswith(".so")):
+                continue
+            rest = name[len(NATIVE_PREFIX):-3]
+            marker = rest.find(".cpython-")
+            if marker <= 0:
+                continue
+            module = rest[:marker]
+            self._modules[module] = os.path.join(native_library_dir, name)
+            if not self.suffix:
+                self.suffix = name[len(NATIVE_PREFIX) + len(module):]
 
     def find_spec(self, fullname: str, path=None, target=None):
-        candidate = os.path.join(self.native_library_dir, fullname + self.suffix)
-        if not os.path.isfile(candidate):
+        candidate = self._modules.get(fullname)
+        if candidate is None:
             return None
         loader = importlib.machinery.ExtensionFileLoader(fullname, candidate)
         self.loaded.append(fullname)
@@ -30,7 +56,11 @@ class PymobileNativeFinder:
 
 
 def install(payload_dir: str, native_library_dir: str) -> str:
-    import sysconfig
+    # Register the native finder before importing sysconfig/tempfile and the
+    # rest of the stdlib: some pure-Python modules import extension modules
+    # such as math, which only exist under their lib-prefixed filenames.
+    finder = PymobileNativeFinder(native_library_dir)
+    sys.meta_path.insert(0, finder)
 
     # Android has no writable /tmp. Point tempfile at a private directory under
     # the app files dir (payload_dir is <filesDir>/pymobile/payloads/<id>).
@@ -50,9 +80,6 @@ def install(payload_dir: str, native_library_dir: str) -> str:
 
     tempfile.tempdir = temp_dir
 
-    suffix = sysconfig.get_config_var("EXT_SUFFIX")
-    if not suffix:
-        suffix = importlib.machinery.EXTENSION_SUFFIXES[0]
     wheels_dir = os.path.join(payload_dir, "wheels")
     wheel_paths = []
     if os.path.isdir(wheels_dir):
@@ -62,7 +89,5 @@ def install(payload_dir: str, native_library_dir: str) -> str:
     for wheel_path in wheel_paths:
         if wheel_path not in sys.path:
             sys.path.append(wheel_path)
-    finder = PymobileNativeFinder(native_library_dir, suffix)
-    sys.meta_path.insert(0, finder)
     sys.dont_write_bytecode = True
-    return "suffix=%s wheels=%d native=%s" % (suffix, len(wheel_paths), native_library_dir)
+    return "suffix=%s wheels=%d native=%s" % (finder.suffix, len(wheel_paths), native_library_dir)
