@@ -304,7 +304,9 @@ class PicPocketApi {
       'GET',
       '/health',
       authenticated: false,
-      timeout: const Duration(seconds: 15),
+      // First launch on a cold or emulated device can spend >15 s unpacking
+      // the Python runtime before the loopback server answers.
+      timeout: const Duration(seconds: 60),
     );
     return CoreHealth.fromJson(data);
   }

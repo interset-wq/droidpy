@@ -137,13 +137,13 @@ touching a device. This is the safety net for all later work.
     quirk, not an app failure). Activity recreation produced the same 401
     token mismatch as below.
   - Follow-up bug found by both checks (app side, not CI): `corePort` and
-    `coreToken` are `MainActivity` instance fields while the Python service
-    keeps its token in process-global module state. If Android recreates the
-    activity without killing the process, a new token is generated and the
-    existing Python server keeps the old one, so authenticated calls return
-    401 until the process restarts. Fix: keep the bridge token/port in a
-    process-scoped (companion/static) holder and raise the cold-start health
-    timeout on slow emulators.
+    `coreToken` were `MainActivity` instance fields while the Python service
+    keeps its token in process-global module state. If Android recreated the
+    activity without killing the process, a new token was generated and the
+    existing Python server kept the old one, so authenticated calls returned
+    401 until the process restarted. Fixed in both apps (static executor +
+    port/token in the companion object; `/health` timeout raised to 60 s) and
+    verified by the PicPocket `x86_64` emulator run recorded under M2.
 
 Status (2026-12-30): `tests`, `build-aar`, `emulator-smoke` and
 `preflight-live` workflows are live and green on commit `8bcef02` (live
@@ -201,9 +201,12 @@ and resolve them from an index we control.
       the index source per wheel (`index <url>`).
 - [x] CI job "wheel farm" (`.github/workflows/wheel-farm.yml`) builds
       selected recipes per ABI on a schedule or manual dispatch and
-      assembles the index artifact.
+      assembles the index artifact. Manual dispatch `orjson` / 3.14 passed on
+      GitHub (both ABI build jobs, `wheel-index` artifact; Pages deploy
+      skipped without `PYMOBILE_DEPLOY_PAGES`).
 - [ ] Docs: recipe authoring guide and index usage are in
-      `docs/wheel-recipes.md`; the G1 device-import report is still pending.
+      `docs/wheel-recipes.md`; the G1 report (device/emulator import checks)
+      is partially recorded below.
 
 Status (2026-12-30): recipe pipeline, `wheel build/verify/index` and index
 support in config/preflight/templates are implemented and covered by host
@@ -216,10 +219,16 @@ were built and verified for `x86_64` and `arm64-v8a`; CPython 3.13 `lxml`,
 `lxml`/`pillow`/`pyyaml` (`icrawler_core`, Python 3.13, `x86_64`).
 `pymobile bind --abis x86_64` on the `icrawler_core` copy with `index_url`
 installed `lxml 6.2.1`, `pillow 13.0.0` and `pyyaml 6.0.5` from the local
-index through Chaquopy pip and produced a 20.4 MB AAR. Still open before
-G1: a device/emulator import smoke test of that AAR and of a
-`fastapi_v2` AAR built from the index, the CMake/Meson stretch recipe, and
-a live CI run of `wheel-farm`.
+index through Chaquopy pip and produced a 20.4 MB AAR. That AAR was
+packaged into PicPocket (`x86_64` release APK 29.8 MB) and run on the
+Android 16 `notes_test` emulator: app launch, `/health` 200,
+`/api/v1/library` 200 and a Bing image search for `cat` serving images
+0-21+ with HTTP 200 were observed. The app-side bootstrap bug from M1 was
+fixed in the same pass (process-wide port/token/executor, 60 s health
+timeout). Still open before G1: importing `pydantic-core`/`orjson` on a
+device/emulator from a `fastapi_v2` AAR built against the index, an
+`arm64-v8a` device run of the index wheels, and the CMake/Meson stretch
+recipe.
 
 Exit (G1): `icrawler_core` on Python 3.13 and `fastapi_v2` on Python 3.14
 resolve all native wheels from the pymobile index, build, and pass import

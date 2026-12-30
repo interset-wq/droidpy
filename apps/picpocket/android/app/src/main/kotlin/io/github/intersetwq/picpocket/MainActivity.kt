@@ -17,16 +17,20 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "io.github.intersetwq.picpocket/native"
+
+        // The Python core lives in process-global module state, so its port and
+        // token must outlive individual Activity instances. A static executor
+        // also serializes concurrent startCore calls across recreations.
+        private val executor = Executors.newSingleThreadExecutor()
+
+        @Volatile
+        private var corePort: Int? = null
+
+        @Volatile
+        private var coreToken: String? = null
     }
 
-    private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
-
-    @Volatile
-    private var corePort: Int? = null
-
-    @Volatile
-    private var coreToken: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
