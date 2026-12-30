@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the icrawler_core AAR with pymobile and then the PicPocket APK for a
-# single ABI (one ABI per build, as required for low-memory machines).
+# Build the icrawler_core AAR with pymobile and then the Expo/React Native
+# PicPocket APK for a single ABI (one ABI per build).
 #
 # Usage: scripts/build-android.sh [arm64|x86_64]
 set -euo pipefail
@@ -9,11 +9,9 @@ TARGET="${1:-arm64}"
 case "$TARGET" in
   arm64|arm64-v8a)
     ABI="arm64-v8a"
-    FLUTTER_PLATFORM="android-arm64"
     ;;
   x86_64|x64)
     ABI="x86_64"
-    FLUTTER_PLATFORM="android-x64"
     ;;
   *)
     echo "Unsupported target '$TARGET'. Use arm64 or x86_64." >&2
@@ -29,13 +27,24 @@ echo "==> Building icrawler_core AAR for $ABI"
 cd "$REPO_ROOT"
 PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m pymobile bind -p examples/icrawler_core --abis "$ABI"
 
-echo "==> Copying AAR into the Flutter app"
-mkdir -p "$APP_DIR/android/app/libs"
-cp "$REPO_ROOT/examples/icrawler_core/dist/icrawler_core-0.1.0-android.aar" "$APP_DIR/android/app/libs/"
+echo "==> Copying AAR into the local Expo module"
+mkdir -p "$APP_DIR/modules/icrawler/android/libs"
+cp "$REPO_ROOT/examples/icrawler_core/dist/icrawler_core-0.1.0-android.aar" \
+   "$APP_DIR/modules/icrawler/android/libs/"
 
-echo "==> Building PicPocket APK for $FLUTTER_PLATFORM"
+echo "==> Installing JS dependencies with yarn"
 cd "$APP_DIR"
-flutter pub get
-flutter build apk --release --target-platform "$FLUTTER_PLATFORM"
+yarn install --frozen-lockfile
 
-echo "APK: $APP_DIR/build/app/outputs/flutter-apk/app-release.apk"
+echo "==> Generating the Android project"
+yarn expo prebuild --platform android --no-install
+
+echo "==> Building PicPocket APK for $ABI"
+cd "$APP_DIR/android"
+./gradlew :app:assembleRelease \
+  -PreactNativeArchitectures="$ABI" \
+  -Dorg.gradle.jvmargs="-Xmx1536m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" \
+  -Dkotlin.daemon.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=384m" \
+  --no-daemon --console=plain
+
+echo "APK: $APP_DIR/android/app/build/outputs/apk/release/app-release.apk"

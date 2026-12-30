@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [pockettube, picpocket]
+        app: [pockettube]
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -83,3 +83,21 @@ jobs:
           dart format --output=none --set-exit-if-changed lib test
           flutter analyze
           flutter test
+
+  expo:
+    name: expo (picpocket)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: yarn
+          cache-dependency-path: apps/picpocket/yarn.lock
+      - name: Install dependencies
+        working-directory: apps/picpocket
+        run: yarn install --frozen-lockfile
+      - name: TypeScript check
+        working-directory: apps/picpocket
+        run: yarn typecheck

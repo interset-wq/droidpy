@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "PicPocket",
+    "slug": "picpocket",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "android": {
+      "package": "io.github.intersetwq.picpocket",
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      "./plugins/withPicPocketAndroid"
+    ],
+    "icon": "./assets/icon.png"
+  }
+}
