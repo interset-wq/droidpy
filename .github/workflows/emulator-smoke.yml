@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   x86_64:
-    name: consumer smoke on x86_64 emulator
+    name: consumer smoke on x86_64 emulator (API ${{ matrix.api-level }})
     # GitHub-hosted Linux runners do not expose KVM, and the API 36 x86_64
     # emulator refuses software CPU emulation. Point this variable at a
     # self-hosted Linux runner that has KVM, for example:
@@ -23,6 +23,14 @@ jobs:
     # Without KVM the job records a notice and skips the emulator steps.
     runs-on: ${{ fromJSON(vars.PYMOBILE_EMULATOR_RUNNER_JSON || '["ubuntu-latest"]') }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: 29
+            profile: pixel_3a
+          - api-level: 36
+            profile: pixel_6
     steps:
       - name: Check KVM acceleration
         id: kvm
@@ -48,7 +56,7 @@ jobs:
       - uses: android-actions/setup-android@v4
         if: steps.kvm.outputs.enabled == 'true'
         with:
-          packages: "platform-tools emulator platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358 cmake;3.22.1 system-images;android-36;google_apis;x86_64"
+          packages: "platform-tools emulator platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358 cmake;3.22.1 system-images;android-29;google_apis;x86_64 system-images;android-36;google_apis;x86_64"
       - uses: gradle/actions/setup-gradle@v6
         if: steps.kvm.outputs.enabled == 'true'
       - name: Build qilv_core AAR (x86_64)
@@ -67,10 +75,10 @@ jobs:
         if: steps.kvm.outputs.enabled == 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           script: ./scripts/ci-emulator-smoke.sh --skip-build --abi x86_64
@@ -78,6 +86,6 @@ jobs:
         if: always() && steps.kvm.outputs.enabled == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: emulator-smoke-diagnostics
+          name: emulator-smoke-diagnostics-api${{ matrix.api-level }}
           path: build/ci-smoke/
           if-no-files-found: ignore

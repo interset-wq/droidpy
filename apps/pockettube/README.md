@@ -99,6 +99,11 @@ On a physical Huawei DIO-AN00 (Android 12, arm64-v8a) with the release APK:
     action POSTs `/api/v1/jobs/<id>/cancel`, clears the notification, and
     shows `Needs attention` / `Download cancelled.`; force-stopping mid
     download and relaunching shows `Interrupted when the app process stopped`.
+- x86_64 emulator (API 29 and 36, release APK 21.1 MB): the app boots (cold
+  start takes roughly a minute on the emulator; the health wait is 180 s),
+  analyzes `http://10.0.2.2:8765/tiny.mp4`, downloads it into Saved files
+  (`tiny · MP4 · 1.6 MB`), and logs `/health`, `/api/v1/jobs` and
+  `/api/v1/files` 200.
 - Earlier runtime verification covered byte-level download progress, Bilibili
 audio-only, AcFun HLS, open/share/delete and the foreground notification:
 
@@ -109,7 +114,7 @@ audio-only, AcFun HLS, open/share/delete and the foreground notification:
 - Library actions: tapping a file opens the system chooser through the generated `PymobileFiles`/`PymobileFileProvider` content URI, Share opens the system share sheet, Delete asks for confirmation and removes the file, and the library persists across app restarts via `library.json`.
 - M4 migration verification (2026-12-30): `ytdlp_core` was rebuilt with `[android.extras]` (`files`, `permissions`, `foreground_service`, `recovery`) as an 18.4 MB `arm64-v8a` AAR; the rebuilt 26.5 MB release APK starts the core on the Huawei DIO-AN00 and the core answered `/health`, `/api/v1/jobs` and `/api/v1/files` with HTTP 200. A download from a throttled local MP4 URL showed the foreground notification (`pymobile_jobs_ytdlpcore`, `Downloading`), pressing Home kept the process alive and polling progressing, and after `am force-stop` plus relaunch the Library tab showed `Needs attention` with `video` / `Interrupted when the app process stopped`. The generated helper behavior (content URI open/share, MediaStore save, permission callback, foreground service start/update/cancel/stop) and job-journal recovery are also covered by `tests/android-consumer` on the emulator and device and by `tests/test_ytdlp_core.py`.
 
-Not yet verified: x86_64 emulator run for this app, iOS (not supported by pymobile), playlists (rejected), sites that require login/cookies or a JavaScript runtime (for example YouTube, which was also unreachable from the test network).
+Not yet verified: iOS (not supported by pymobile), playlists (rejected), sites that require login/cookies or a JavaScript runtime (for example YouTube, which was also unreachable from the test network).
 
 ## Limitations
 

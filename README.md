@@ -183,7 +183,10 @@ Current M7 state (2026-12-30); full logs and historical results are in
 - arm64 device (Huawei DIO-AN00, Android 12): `qilv_core` (typed API, extras,
   HTTP), `fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`, and
   shared-runtime `dual-core-consumer` all pass.
-- x86_64 emulator (API 36): `qilv_core` and `dual-core-consumer` pass.
+- x86_64 emulator (API 29 and 36): `qilv_core` consumer smoke,
+  `dual-core-consumer` (shared runtime + `fastapi_v2`), and the
+  `icrawler_core` consumer pass; PocketTube and PicPocket release APKs boot and
+  complete a local MP4 download / Bing `cat` search on both API levels.
 - Self-hosted index path verified by binding `fastapi_v2` with only a local
   PEP 503 `index_url`.
 - M6.5 release APKs (non-debuggable, 0.2.0 AARs) on the arm64 device:
@@ -202,11 +205,13 @@ Current M7 state (2026-12-30); full logs and historical results are in
 
 Not yet verified:
 
-- `fastapi_core`, `fastapi_v2`, and `icrawler_core` on the x86_64 emulator.
-- The x86_64 emulator matrix beyond API 36 (API 29 not covered in CI) and
-  PocketTube/PicPocket runs on the x86_64 emulator.
-- The self-hosted arm64 runner (`PYMOBILE_DEVICE_RUNNER_JSON`) is not
-  registered yet; nightly device automation skips without a device.
+- `fastapi_core` (the CPython 3.13 / pydantic v1 arm64 example) on the x86_64
+  emulator.
+- CI-hosted runs of the emulator matrix and device smoke: the workflows define
+  the API 29 + 36 matrix and arm64 device smoke, but hosted runners have no KVM
+  or device; self-hosted `PYMOBILE_EMULATOR_RUNNER_JSON` and
+  `PYMOBILE_DEVICE_RUNNER_JSON` runners are not registered yet, so those jobs
+  skip with a notice.
 
 ## Limitations
 

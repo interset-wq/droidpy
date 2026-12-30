@@ -542,8 +542,12 @@ baseline backend names.
 - [ ] Arm64 device automation: self-hosted runner with the physical device
       (or a cloud device farm) running the release smoke suite nightly and
       as a release gate.
-- [ ] Expand x86_64 emulator matrix to two API levels (for example 29 and
-      36) for the consumer and both Flutter apps.
+- [x] Expand x86_64 emulator matrix to two API levels (for example 29 and
+      36) for the consumer and both apps. `emulator-smoke` now runs an API
+      29 + 36 matrix; locally verified on both levels: `qilv_core` consumer
+      smoke, shared-runtime `dual-core-consumer`, `icrawler_core` consumer,
+      and the PocketTube/PicPocket release APKs (boot, health/About, local MP4
+      download or Bing search).
 - [ ] Release engineering: versioned tags, signing config hooks, reproducible
       build notes, changelog, artifact checksums.
 - [x] Docs pass: README restructure, migration guide from the previous
@@ -573,8 +577,8 @@ M7 progress (2026-12-30):
   devices and resolves the qilv_core AAR by glob instead of a hardcoded
   example version.
 - Remaining for the device matrix: register the self-hosted arm64 runner and
-  set `PYMOBILE_DEVICE_RUNNER_JSON`; expand the x86_64 emulator matrix to API
-  29 + 36 (consumer and both apps).
+  set `PYMOBILE_DEVICE_RUNNER_JSON` (and a KVM runner for
+  `PYMOBILE_EMULATOR_RUNNER_JSON` so the API 29 + 36 matrix runs in CI).
 - Release-build verification found and fixed two M6.5 gaps on the arm64
   device (2026-12-30):
   - Android extracts only `lib*.so` from `lib/<abi>/` for release installs, so
@@ -611,6 +615,15 @@ M7 progress (2026-12-30):
       22/24, Save to Collection (`POST /api/v1/library` 201, `1 saved image`),
       share chooser, force-stop persistence, Remove (`DELETE` 200, empty
       state).
+  - x86_64 emulator matrix expanded to API 29 and 36 (2026-12-30): `qilv_core`
+    consumer smoke (`PYMOBILE_TEST_RESULT: PASS`), `dual-core-consumer`
+    (`PYMOBILE_DUAL_RESULT: PASS qilv=200 echo=true fastapi_v2=200`), and the
+    `icrawler_core` consumer (Bing search `found: 1`, PASS) pass on both API
+    levels; PocketTube release APK (21.1 MB x86_64) completes a local MP4
+    download into Saved files and PicPocket release APK (36.5 MB x86_64) boots
+    with Python 3.14.8 and completes a Bing `cat` 12-result search on both API
+    levels. PocketTube's first-health timeout is now 180 s because cold start
+    on the emulator takes about a minute.
 
 Exit: release tag builds automatically; nightly device matrix is green for
 one week before tagging.

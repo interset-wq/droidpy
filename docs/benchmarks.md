@@ -74,7 +74,9 @@ Notes:
 | App | Runtime | Build | Size |
 | --- | --- | --- | --- |
 | PocketTube (`ytdlp_core`, Flutter) | M6.5 self-hosted, Python 3.14 | `arm64-v8a` release | 20.6 MB |
+| PocketTube (`ytdlp_core`, Flutter) | M6.5 self-hosted, Python 3.14 | `x86_64` release | 21.1 MB |
 | PicPocket (`icrawler_core`, Expo) | M6.5 self-hosted, Python 3.14 | `arm64-v8a` release | 35.0 MB |
+| PicPocket (`icrawler_core`, Expo) | M6.5 self-hosted, Python 3.14 | `x86_64` release | 36.5 MB |
 | PocketTube (`ytdlp_core`, Flutter) | earlier runtime | `arm64-v8a` release | 26.5 MB |
 | PicPocket (`icrawler_core`, Expo) | earlier runtime, Python 3.13 | `arm64-v8a` release | 30 MB |
 

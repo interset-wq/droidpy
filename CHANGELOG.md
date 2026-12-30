@@ -36,6 +36,8 @@ versions of the examples and apps are independent of the tool version.
   loader maps module names to the lib-prefixed files.
 - AARs now ship R8/ProGuard consumer rules that keep the JNI platform classes
   and generated callback/API names for minified release apps.
+- PocketTube waits up to 180 s for the first `/health` response so cold starts
+  on slow or emulated devices no longer fail at 60 s.
 
 ### Changed
 
@@ -46,7 +48,8 @@ versions of the examples and apps are independent of the tool version.
 - `icrawler_core` now targets CPython 3.14 with bundled Android wheels for
   `lxml`, `Pillow` and `PyYAML`.
 - CI `build-aar` and `emulator-smoke` jobs install NDK 28.2.13676358 and
-  CMake 3.22.1 explicitly.
+  CMake 3.22.1 explicitly; `emulator-smoke` runs the x86_64 consumer smoke as
+  an API 29 + 36 matrix.
 
 ### Known limitations
 

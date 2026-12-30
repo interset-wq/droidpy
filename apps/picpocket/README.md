@@ -132,6 +132,10 @@ release APK (35.0 MB for M6.5, signed with the generated debug keystore):
   showed `1 saved image` in Collection with a `1280 × 851` badge, Share opened
   the system chooser, the Collection persisted across `am force-stop`, and
   Remove (`DELETE /api/v1/library/<id>` 200) returned to `Nothing saved yet`.
+- x86_64 emulator (API 29 and 36, release APK 36.5 MB): the release APK
+  boots, the About dialog shows `icrawler_core 0.1.0`, `icrawler 0.6.10`,
+  `Python 3.14.8`, and a Bing `cat` 12-result search completes
+  (`Search complete`, 12 images).
 - Earlier runtime verification (30 MB APK, Python 3.13.16): the Expo release
   APK builds (single ABI, one `libpython3.13.so` and one
   `assets/index.android.bundle`), installs, starts `IcrawlerCore.start`, and
@@ -150,11 +154,10 @@ release APK (35.0 MB for M6.5, signed with the generated debug keystore):
   bottom tabs, and viewer controls clear of the status bar and navigation
   area on this device; the light status bar style is used on the dark theme.
 
-Not yet verified: x86_64 emulator run for the Expo app, MediaStore export
-(the AAR enables the generated `PymobileMedia` helper but the Expo UI does not
-wire it yet), iOS (not supported by pymobile), other Android versions/OEM
-ROMs, pinch-to-zoom gestures, and websites that change their HTML or add a
-captcha.
+Not yet verified: MediaStore export (the AAR enables the generated
+`PymobileMedia` helper but the Expo UI does not wire it yet), iOS (not
+supported by pymobile), other Android versions/OEM ROMs, pinch-to-zoom
+gestures, and websites that change their HTML or add a captcha.
 
 ## Limitations
 

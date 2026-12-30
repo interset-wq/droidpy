@@ -350,9 +350,9 @@ class YtdlpApi {
       'GET',
       '/health',
       authenticated: false,
-      // First launch on a cold or emulated device can spend >15 s unpacking
-      // the Python runtime before the loopback server answers.
-      timeout: const Duration(seconds: 60),
+      // First launch on a cold or emulated device can spend >60 s unpacking
+      // the Python runtime and importing yt-dlp before the server answers.
+      timeout: const Duration(seconds: 180),
     );
     return CoreHealth.fromJson(data);
   }
