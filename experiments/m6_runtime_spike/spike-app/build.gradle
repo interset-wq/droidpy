@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+def spikeAbi = (project.findProperty('abi') ?: 'arm64-v8a').toString()
+
+android {
+    namespace 'io.github.intersetwq.pymobile.spikeapp'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.intersetwq.pymobile.spikeapp'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        ndk {
+            abiFilters spikeAbi
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':spike-core')
+}

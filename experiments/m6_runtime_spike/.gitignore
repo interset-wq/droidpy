@@ -1,0 +1,10 @@
+spike-core/src/main/jniLibs/
+spike-core/src/main/assets/
+baseline-app/libs/
+.gradle/
+build/
+**/build/
+.cxx/
+**/.cxx/
+local.properties
+*.log

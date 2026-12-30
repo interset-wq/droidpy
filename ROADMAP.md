@@ -73,7 +73,7 @@ indicative and are re-baselined at every gate.
 | M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Done (device + emulator) |
 | M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Done (device + emulator) |
 | M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Done (device + emulator + Maven) |
-| M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | Planned |
+| M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | In progress (M6.1 G3 GO; M6.2 next) |
 | M7 Device matrix + 1.0 | Automated arm64 + x86_64 regression, v1.0.0 | 3 ew | 2028-01-17 - 2028-02-25 | Planned |
 
 Total: ~34 engineer-weeks. M1 must land first because every later milestone
@@ -419,16 +419,23 @@ split so each piece can be evaluated on its own.
 
 ### M6.1 Spike: clean runtime PoC (2-3 ew) - gate G3
 
-- [ ] Cross-build CPython 3.13 (or 3.14 if stable) with the NDK for
-      `arm64-v8a` and `x86_64`, minSdk 24, 16 KB page alignment, using
-      upstream Android support (PEP 738) and, if needed, `python-for-android`
-      patches referenced under MIT.
-- [ ] Minimal `libpymobile_bridge.so` (NDK) + Java `PymobileRuntime.start`:
+- [x] Consume the cached official CPython 3.14.8 PEP 738 Android prefix
+      (`arm64-v8a` and `x86_64`, minSdk 24, 16 KB page alignment); the local
+      CPython source rebuild was not re-run in the spike (documented in
+      `experiments/m6_runtime_spike/README.md`).
+- [x] Minimal `libpymobile_bridge.so` (NDK) + Java `PymobileRuntime.start`:
       initialize Python, import a stdlib module, call a function, return a
-      value; map one exception.
-- [ ] Measure AAR size delta, cold start, and warm call latency against the
-      Chaquopy-based AAR; document numbers.
-- [ ] Go/no-go gate G3; if no-go, stop here and keep the M5 runtime.
+      value; map `JSONDecodeError` to `IllegalArgumentException`.
+- [x] Measure AAR size delta, cold start, and warm call latency against the
+      Chaquopy-based AAR; numbers recorded in the spike README:
+      `arm64-v8a` AAR 9.19 MiB vs 11.90 MiB (-2.71 MiB), device fresh launch
+      778 ms vs 563 ms (1.38x), warm restart 287 ms vs 460 ms (0.62x);
+      `x86_64` AAR 9.45 MiB vs 12.16 MiB (-2.72 MiB), functional PASS.
+- [x] Gate G3: **GO for M6.2**, conditional on reducing first-start payload
+      extraction. The x86_64 software emulator extracts the stdlib zip in
+      8.7-10.7 s (total first launch slower than Chaquopy's 4.3-5.2 s);
+      Python startup itself is faster (551 ms vs 4271 ms fresh) and the
+      device plus 16 KB checks pass. The extraction budget moves into M6.2.
 
 ### M6.2 Packaging and loading (2 ew)
 
