@@ -76,6 +76,15 @@ classes and generated API names. Debug installs extract every `.so`, which is
 why the problem may only appear in release builds. Do not remove those AAR
 consumer rules from custom app ProGuard configurations.
 
+### A pure-Python library cannot find its package data file
+
+Pure wheels are imported directly from `.whl` zip archives on `sys.path`.
+Package data reads via `open(Path(__file__).parent / "file")` or
+`configparser.read()` fail inside a zip, even though `importlib.resources`
+works. Read the resource with `importlib.resources.files(package)` and pass
+the parsed object explicitly (for example `trafilatura_core` loads
+trafilatura's `settings.cfg` into a `ConfigParser`).
+
 ### `No usable temporary directory` or temp-file failures
 
 Android has no writable `/tmp`. Since M6.5 the loader points `TMPDIR` and

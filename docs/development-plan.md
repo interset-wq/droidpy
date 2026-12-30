@@ -1,0 +1,266 @@
+# pymobile development plan (post-0.2.0)
+
+Status: draft, 2026-12-30. Scope: from the current `main` (tool version 0.2.0,
+unreleased) to a 1.0 release and the first post-1.0 compatibility track.
+
+This plan assumes the existing architecture and constraints stay in place:
+one self-hosted CPython runtime per app, 64-bit ABIs (`arm64-v8a`, `x86_64`),
+`minSdk 24`, Linux build hosts, single-ABI builds, ASCII/English repository
+sources, and the M6/M7 verification standard (offline tests, real AAR/app
+builds, arm64 device and x86_64 emulator checks).
+
+## Baseline (2026-12-30)
+
+- Tool version: 0.2.0 unreleased; PyPI has 0.1.0.
+- Verified examples: `hello_core`, `fastapi_core`, `fastapi_v2`, `ytdlp_core`,
+  `icrawler_core`, `trafilatura_core`.
+- Verified apps: PocketTube (Flutter), PicPocket (Expo/React Native),
+  ReadLater (Kotlin Jetpack Compose).
+- Native wheel recipes: `orjson`, `pydantic-core`, `lxml`, `pillow`, `pyyaml`,
+  `regex` (plus `zlib`, `libxml2`, `libxslt`, `libjpeg-turbo`, `libyaml`
+  library recipes).
+- Offline suite: 158 passed, 5 skipped. Live preflight: 16 passed.
+- Known gaps:
+  - pure-Python wheels are imported from `.whl` zip files, so libraries that
+    read package data with `Path(__file__)` or `configparser.read()` need
+    explicit workarounds (`trafilatura_core` does this for `settings.cfg`);
+  - `PYMOBILE_DEVICE_RUNNER_JSON` and `PYMOBILE_EMULATOR_RUNNER_JSON` are not
+    configured, so the self-hosted smoke workflows still skip;
+  - generated bindings are Java only (usable from Kotlin, but not Kotlin-first);
+  - platform extras cover a fixed JNI surface; arbitrary Java interop is not
+    provided;
+  - split/shared-runtime feature AARs reject native wheels that carry extra
+    shared libraries;
+  - release builds are verified but not bit-for-bit reproducible;
+  - AAR/APK builds and app compile checks run locally, while CI builds only
+    `hello_core` for AARs and does not compile the Compose app.
+
+## Priorities
+
+Order is deliberate: release the verified work first, then remove the largest
+library-compatibility blockers, then improve the Kotlin developer experience
+and platform surface, then harden release engineering for 1.0.
+
+| Phase | Outcome | Effort (indicative) |
+| --- | --- | --- |
+| P0 | 0.2.0 released and current example committed | 0.5 ew |
+| P1 | Broader Python compatibility (zip data, recipes, index, split native libs) | 2.0 ew |
+| P2 | Kotlin-first bindings and project templates | 1.5 ew |
+| P3 | Platform extras, controlled Java callbacks and background reliability | 1.5 ew |
+| P4 | Release engineering, CI expansion, performance and v1.0 | 1.5 ew |
+
+Effort is in engineer-weeks at ~0.6 FTE; re-baseline at each phase gate.
+External dependencies are called out per task.
+
+## P0 - Finish and ship 0.2.0
+
+- [x] Commit and push `trafilatura_core`, `readlater`, `recipes/regex`, tests
+      and documentation (arm64 device and x86_64 API 36 emulator checks
+      passed; 300 s app extraction timeout for the slow software emulator).
+- [ ] Finalize `CHANGELOG.md` 0.2.0 date, run the release checklist in
+      `docs/release.md`, and verify the release artifacts locally.
+- [ ] Tag `v0.2.0` / create the GitHub release only with explicit user
+      approval; then confirm PyPI publication and checksums.
+- [ ] Register self-hosted runners and set `PYMOBILE_DEVICE_RUNNER_JSON`
+      (arm64 device) and `PYMOBILE_EMULATOR_RUNNER_JSON` (KVM x86_64), so
+      `device-smoke` and the API 29 + 36 `emulator-smoke` matrix actually run
+      in CI. Owner: external CI/runner setup.
+- [ ] Add a `readlater`/`trafilatura_core` build job or document a manual
+      release-gate command so the Compose example cannot regress unnoticed.
+
+Exit: `v0.2.0` is published (with approval), CI smoke workflows run instead
+of skipping, and the tree is clean and green.
+
+## P1 - Python ecosystem compatibility
+
+### P1.1 Pure-wheel package-data compatibility
+
+Problem: pure wheels live in `.whl` zip archives on `sys.path`; package data
+reads through `os.path`/`Path`/`configparser.read()` fail inside a zip even
+though `importlib.resources` works. This affects real libraries beyond
+trafilatura.
+
+- [ ] Add an opt-in configuration mode, for example
+      `[python] wheel_files = "extract"` (default stays `"zip"` until
+      verified):
+  - on first start, extract pure-Python wheels into a versioned directory
+    under `filesDir/pymobile/<payload_id>/site-packages` atomically (temp
+    directory + rename), or reuse the extracted tree when the payload id
+    matches;
+  - add the extracted directory to `sys.path` instead of the `.whl` paths;
+  - delete stale payload directories on upgrade or provide a cleanup bound;
+  - keep the existing zip path as default/fallback and support shared-runtime
+    feature AARs in both modes.
+- [ ] Add runtime unit tests for both modes; add device/emulator checks with
+      `trafilatura_core` using the extracted mode without the explicit
+      `ConfigParser` workaround, and with at least one other package that
+      reads data files.
+- [ ] Document startup/storage costs in `docs/benchmarks.md`, the config
+      option in `README.md`/`docs/troubleshooting.md`, and update
+      `CHANGELOG.md`.
+
+Exit: with `wheel_files = "extract"`, trafilatura works unmodified and no
+package-data path/`configparser` workaround is required; default mode
+regression tests pass; verified on arm64 device and x86_64 emulator.
+
+### P1.2 Recipe expansion and prebuilt index
+
+- [ ] Add recipes in priority order, timeboxing each (one ABI at a time):
+  - tier 1: `cryptography` (Rust + static OpenSSL recipe deps), `cffi`,
+    `zstandard`, `aiohttp`/`multidict` (native extensions);
+  - tier 2 (only after tier 1 is verified): `numpy` (with an explicit BLAS
+    decision), `greenlet`, and any library requested by users.
+- [ ] Extend `scripts`/workflows so `wheel-farm` builds all recipes for
+      CPython 3.14 on `x86_64` and `arm64-v8a` sequentially and uploads
+      wheels per ABI.
+- [ ] Publish the generated PEP 503 index to GitHub Pages (external Pages
+      setting), keep `bundled_index = true` in `fastapi_v2`/new examples, and
+      verify a clean-cache `pymobile preflight` + `bind` resolves native
+      wheels from that index with no local wheelhouse.
+- [ ] Add license/NOTICE entries automatically from the index build and keep
+      GPL/AGPL rejection.
+
+Exit: at least three new native wheels verified on device and emulator;
+a clean machine can bind an example using only `bundled_index = true`; README
+and `docs/wheel-recipes.md` list verified versions/sizes.
+
+### P1.3 Split shared-runtime native libraries
+
+- [ ] Replace the current blanket rejection of native wheels with extra
+      shared libraries in `--shared-runtime` mode:
+  - namespace extra `.so` files per feature/payload and ship them in the
+    feature AAR's `jniLibs`;
+  - load dependencies before the extension (or extend the loader map) and
+    detect collisions between features;
+  - add host tests for collision rejection and packaging tests for a wheel
+    that carries an extra shared library.
+- [ ] Verify a dual-core app (`hello_core` + a native-heavy feature) on arm64
+      and x86_64.
+
+Exit: shared-runtime feature AARs support native wheels with extra shared
+libraries; conflicting library names fail at bind time with a clear error.
+
+## P2 - Kotlin-first developer experience
+
+### P2.1 Kotlin binding generation
+
+- [ ] Add `[bind] language = "java" | "kotlin" | "both"` (default `java` for
+      compatibility); generate idiomatic Kotlin:
+  - `data class` POJOs, nullable types, default-friendly constructors;
+  - `suspend fun` wrappers for exported functions/methods (in addition to the
+    existing Java `CompletableFuture` API);
+  - handle wrappers implementing `AutoCloseable` usable with `use {}`;
+  - callback parameters exposed as Kotlin lambdas and, where requested,
+    `Flow`-based progress callbacks;
+  - `PymobileException` with Python type/message/traceback properties.
+- [ ] Extend golden tests with Kotlin output and compile the generated Kotlin
+      in a consumer app.
+- [ ] Migrate `apps/readlater` to the generated Kotlin client and keep the
+      Java consumer tests green.
+
+Exit: golden Kotlin files pass compile checks; `ReadLater` uses generated
+Kotlin bindings and passes arm64 device verification.
+
+### P2.2 Scaffolding and diagnostics
+
+- [ ] Add a project scaffolding command (for example
+      `pymobile new <name> --template compose`) that creates a core module,
+      `pymobile.toml`, a Compose activity and a build script following the
+      `apps/readlater` structure.
+- [ ] Add a diagnostics surface for app developers: a runtime health/version
+      report (core version, Python version, loaded wheels/native modules,
+      payload id), a way to display `PymobileException` tracebacks in debug
+      builds, and a `pymobile inspect`/doctor check for app integration.
+- [ ] Document the generated API, threading rules and debugging workflow.
+
+Exit: the scaffolded project builds and runs on the arm64 device and x86_64
+emulator; docs cover the workflow.
+
+## P3 - Platform extras and background reliability
+
+### P3.1 Expand the curated platform API
+
+- [ ] Extend `pymobile_android` and generated Java/Kotlin extras with the
+      most requested operations, each tested in `android-consumer`:
+  - SAF document picker/open/save helpers with persistent URI permission
+    handling and stream/copy helpers (beyond the current private-file
+    `PymobileFiles`);
+  - clipboard read/write and share-text chooser;
+  - notification channels and channel-aware notifications;
+  - basic device/network metadata (network type, battery state, app version).
+- [ ] Keep the fixed native surface auditable; every new operation updates
+      `PymobilePlatform`, the JNI C module, docs and tests.
+
+Exit: new helpers pass consumer checks on arm64 and x86_64; manifest
+permissions are documented; no arbitrary Java reflection is introduced.
+
+### P3.2 Controlled Python-to-Java callbacks
+
+- [ ] Provide a narrow, explicit bridge for Python to invoke host-provided
+      Java/Kotlin methods (for example generated callback interfaces or a
+      registered host-object interface), instead of arbitrary class lookup or
+      vendoring pyjnius.
+- [ ] Define lifecycle rules (object ownership, main-thread dispatch,
+      exceptions) and tests for callback reentrancy/leaks.
+
+Exit: a Python core can call an allowlisted host object on device; leak and
+error paths are tested; no JNI global-reference leaks in a stress test.
+
+### P3.3 Background execution
+
+- [ ] Evaluate and implement a WorkManager-compatible background helper or a
+      documented foreground-service recipe for long-running jobs on Android
+      14+ (including foreground-service type limits and notification
+      permission rules).
+- [ ] Extend recovery tests for process death during a background job and
+      document the supported guarantees.
+
+Exit: a long-running example job continues in the background with the
+documented Android 14+/15 constraints and recovers/records interruption state
+correctly after force-stop.
+
+## P4 - Release engineering, CI, performance and v1.0
+
+- [ ] **Reproducibility and signing**: document deterministic AAR inputs,
+      verify two clean builds produce identical AAR/APK hashes where
+      feasible, add app signing-config hooks for real release keys, and
+      include `SHA256SUMS` for release artifacts.
+- [ ] **Supply chain**: generate SBOM (SPDX or CycloneDX) and license/NOTICE
+      summaries from the selected wheels per artifact; add an offline CVE
+      check to the release checklist or CI.
+- [ ] **CI matrix**: compile at least one example app per UI stack (Flutter,
+      Expo, Kotlin Compose) in CI with hosted toolchains where possible;
+      keep device/emulator smoke as self-hosted gates and expand them to the
+      new examples.
+- [ ] **Performance**: record cold/warm start, payload extraction, bridge
+      call and AAR size for new examples; optimize the startup hot path
+      (payload copy, optional stdlib trimming) without regressing correctness;
+      update `docs/benchmarks.md`.
+- [ ] **v1.0 readiness gate**: all examples and apps build and pass their
+      verified flows on the arm64 device and x86_64 emulator API 29/36 as
+      applicable; docs reflect verified vs unverified; release checklist and
+      changelog complete; tag v1.0.0 only with explicit user approval.
+
+Exit: v1.0.0 released with a green verification matrix, reproducible-enough
+build notes, SBOM/checksums, and no known P0/P1 compatibility blockers.
+
+## Post-1.0 backlog
+
+- iOS target, desktop target, 32-bit ABIs (only if justified).
+- Automatic CPython 3.13 Android prefix build (3.14 already uses the official
+  PEP 738 prefix) and newer CPython versions as they ship Android support.
+- More wheel recipes driven by demand and an automated dependency-update bot.
+- Streaming/socket bridge helpers and richer progress channels.
+- Optional built-in profiling/telemetry hooks for Python cores.
+
+## Open decisions and external blockers
+
+- **PyPI release**: tagging/publishing 0.2.0 or 1.0 requires explicit user
+  approval (`publish.yml` publishes on release publication).
+- **CI runners**: self-hosted arm64 device and KVM runners must be registered
+  outside the repository; until then workflows skip cleanly.
+- **GitHub Pages**: publishing the bundled wheel index requires Pages to be
+  enabled for the repository.
+- **Default wheel mode**: stays `zip` until `extract` mode is verified on both
+  ABIs; switching the default later is a separate decision with startup/storage
+  measurements.

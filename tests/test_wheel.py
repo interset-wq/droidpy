@@ -79,6 +79,14 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(lxml.deps, ("zlib", "libxml2", "libxslt"))
         self.assertEqual(lxml.python_versions, ("3.13", "3.14"))
 
+        regex = load_recipe(ROOT / "recipes" / "regex")
+        self.assertEqual(regex.name, "regex")
+        self.assertEqual(regex.kind, "python")
+        self.assertEqual(regex.build_backend, "setuptools")
+        self.assertEqual(regex.python_versions, ("3.14",))
+        self.assertEqual(len(regex.patches), 1)
+        self.assertEqual(regex.test_import, "regex")
+
         zlib = load_recipe(ROOT / "recipes" / "zlib")
         self.assertEqual(zlib.kind, "library")
         self.assertEqual(zlib.build_backend, "cmake")

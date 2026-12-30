@@ -13,6 +13,8 @@ bridge, and a self-hosted runtime.
   [`PocketTube`](apps/pockettube).
 - [`icrawler_core`](examples/icrawler_core) + Expo/React Native app
   [`PicPocket`](apps/picpocket).
+- [`trafilatura_core`](examples/trafilatura_core) + Kotlin Compose app
+  [`ReadLater`](apps/readlater).
 
 ## Requirements
 
@@ -162,8 +164,10 @@ layout with POMs, properties and checksums. See
 | [`examples/fastapi_v2`](examples/fastapi_v2) | FastAPI + pydantic v2 + local `pydantic-core`/`orjson` wheels (3.14) |
 | [`examples/ytdlp_core`](examples/ytdlp_core) | `yt-dlp` packaged from pure-Python requirements |
 | [`examples/icrawler_core`](examples/icrawler_core) | `icrawler` with bundled 3.14 `lxml`/`pillow`/`pyyaml` wheels |
+| [`examples/trafilatura_core`](examples/trafilatura_core) | `trafilatura` article extraction with bundled 3.14 `lxml`/`regex` wheels, typed `ReadClient` |
 | [`apps/pockettube`](apps/pockettube) | Flutter app consuming `ytdlp_core` |
 | [`apps/picpocket`](apps/picpocket) | Expo/React Native app consuming `icrawler_core` |
+| [`apps/readlater`](apps/readlater) | Kotlin Compose app consuming `trafilatura_core` typed bindings |
 | [`tests/dual-core-consumer`](tests/dual-core-consumer) | One runtime + two feature AARs |
 
 Native wheels come from local `.whl` files, a `wheelhouse`, a configured PEP
@@ -178,14 +182,18 @@ Recipe details and the package compat list are in
 Current M7 state (2026-12-30); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
-- Offline test suite: 146 passed, 5 skipped. Live preflight: 16 passed.
+- Offline test suite: 158 passed, 5 skipped. Live preflight: 16 passed.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,
   extras, HTTP), `fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`,
+  `trafilatura_core` (typed `ReadClient`, offline HTML and a real URL fetch),
   and shared-runtime `dual-core-consumer` all pass.
 - x86_64 emulator (API 29 and 36): `hello_core` consumer smoke,
   `dual-core-consumer` (shared runtime + `fastapi_v2`), and the
   `icrawler_core` consumer pass; PocketTube and PicPocket release APKs boot and
-  complete a local MP4 download / Bing `cat` search on both API levels.
+  complete a local MP4 download / Bing `cat` search on both API levels. On
+  API 36, the ReadLater release APK also passes offline sample extraction
+  through the typed `ReadClient` (first extraction ~93 s under software
+  emulation).
 - Self-hosted index path verified by binding `fastapi_v2` with only a local
   PEP 503 `index_url`.
 - M6.5 release APKs (non-debuggable, 0.2.0 AARs) on the arm64 device:
@@ -201,6 +209,15 @@ Current M7 state (2026-12-30); full logs and historical results are in
     clears the notification/service on completion, cancels partial results
     (`22 of 24`), saves to the Collection, opens the system share chooser,
     removes with confirmation, and persists the Collection across force-stop.
+  - ReadLater 26.6 MB arm64 (Kotlin Compose, `trafilatura_core` 20.2 MB
+    arm64 / 20.9 MB x86_64 + `regex` recipe wheel): initializes CPython,
+    extracts the bundled offline sample HTML (`1959` chars) through
+    `extractHtmlAsync`, and fetches/extracts `https://www.people.com.cn/`
+    through `extractAsync` (`1840` chars); the Compose UI shows metadata,
+    tags and body text.
+
+Development plan for post-0.2.0 work:
+[docs/development-plan.md](docs/development-plan.md).
 
 Not yet verified:
 
@@ -226,7 +243,11 @@ Not yet verified:
   API in [docs/platform.md](docs/platform.md).
 - CPython 3.13 needs an external prefix; 3.14 downloads automatically.
 - Runtime constraints: no subprocesses, limited `multiprocessing`, no console,
-  GIL, private app storage as `HOME`, bundled certifi CA set.
+  GIL, private app storage as `HOME`, bundled certifi CA set. Pure-Python
+  wheels are imported from zip archives on `sys.path`; package data must be
+  read through `importlib.resources` (see
+  `examples/trafilatura_core` for a library that reads its `settings.cfg`
+  through a configparser path).
 - GPL/AGPL dependencies are rejected. License inventory: [`NOTICE`](NOTICE).
 - PyPI release 0.1.0 predates M5/M6.5; `main` is version 0.2.0 (unreleased)
   until tagged. See [`CHANGELOG.md`](CHANGELOG.md) and
@@ -238,8 +259,8 @@ Not yet verified:
 ```
 pymobile/       # CLI, config, bindings, payload, runtime, wheel pipeline
   runtime/      # CPython loader, JNI bridge, platform Java/C sources
-examples/       # hello_core, fastapi_core, fastapi_v2, ytdlp_core, icrawler_core
-apps/           # PocketTube (Flutter), PicPocket (Expo)
+examples/       # hello_core, fastapi_core, fastapi_v2, ytdlp_core, icrawler_core, trafilatura_core
+apps/           # PocketTube (Flutter), PicPocket (Expo), ReadLater (Kotlin Compose)
 recipes/        # native wheel recipes + C libraries
 docs/           # bindings, background-work, platform, shared-runtime,
                 # wheel-recipes, migration, release, troubleshooting, benchmarks

@@ -1,0 +1,42 @@
+# trafilatura article extraction core: loopback HTTP service plus typed
+# bindings over the trafilatura + lxml stack (CPython 3.14).
+#
+# Native wheels in wheels/: lxml 6.2.1 (with libxml2/libxslt) and regex
+# 2026.12.32 (used by trafilatura -> htmldate -> dateparser).
+
+[package]
+name = "trafilatura_core"
+version = "0.1.0"
+module = "trafilatura_core"
+description = "trafilatura powered article extraction core for Android"
+
+[service]
+start = "start"
+stop = "stop"
+version = "version"
+
+[bind]
+exports = [
+  "trafilatura_core.api.extract",
+  "trafilatura_core.api.extract_html",
+]
+client_class = "ReadClient"
+
+[android]
+runtime = "pymobile"
+namespace = "io.github.intersetwq.pymobile.trafilaturacore"
+java_class = "TrafilaturaCore"
+abis = ["arm64-v8a", "x86_64"]
+min_sdk = 24
+compile_sdk = 36
+python_version = "3.14"
+
+[python]
+wheelhouse = "wheels"
+requirements = [
+  "trafilatura==2.4.0",
+  "certifi==2026.11.20",
+]
+
+[android.extras]
+files = true

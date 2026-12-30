@@ -625,6 +625,22 @@ M7 progress (2026-12-30):
     (`PYMOBILE_DUAL_RESULT: PASS hello=200 greet=true echo=true
     fastapi_v2=200`). FastAPI examples now use `fastapi_core`/`fastapi_v2`
     package names, namespaces and `FastapiCore`/`FastapiV2Core` bridges.
+  - Added `examples/trafilatura_core` (trafilatura 2.4.0 + lxml 6.2.1 +
+    regex 2026.12.32) and the Kotlin Jetpack Compose app `apps/readlater`
+    calling generated typed bindings (`ReadClient`) directly. New recipe
+    `recipes/regex` built/verified cp314 x86_64 + arm64 wheels (patch:
+    `timespec_get` -> `clock_gettime` for API 24). Host unit tests: 158
+    passed, 5 skipped. AARs: 20,232,540 B arm64 / 20,867,995 B x86_64;
+    release APK 26,641,554 B arm64. Verified on the arm64 device: Python
+    starts, offline sample extracts (`PASS title=The Quiet Craft of Reading
+    on Paper chars=1959`), real URL `https://www.people.com.cn/` extracts
+    (`1840` chars) and the Compose UI shows the article; fixed zipped-wheel
+    config loading by reading trafilatura `settings.cfg` through
+    `importlib.resources`. x86_64 release APK on `notes_test` (API 36)
+    passed the offline sample extraction (`READLATER_SAMPLE_RESULT: PASS
+    title=The Quiet Craft of Reading on Paper chars=1959`) and displayed the
+    metadata/body; first extraction took ~93 s under software emulation, so
+    the app timeout is 300 s.
   - x86_64 emulator matrix expanded to API 29 and 36 (2026-12-30): `hello_core`
     consumer smoke (`PYMOBILE_TEST_RESULT: PASS`), `dual-core-consumer`
     (`PYMOBILE_DUAL_RESULT: PASS hello=200 greet=true echo=true fastapi_v2=200`), and the
@@ -637,6 +653,13 @@ M7 progress (2026-12-30):
 
 Exit: release tag builds automatically; nightly device matrix is green for
 one week before tagging.
+
+## Post-0.2.0 development plan
+
+The follow-up work beyond the current M7 state (wheel package-data
+compatibility, more recipes and a published index, Kotlin-first bindings,
+platform extras, release engineering and the v1.0 gate) is tracked in
+[docs/development-plan.md](docs/development-plan.md).
 
 ## After 1.0 (not scheduled)
 

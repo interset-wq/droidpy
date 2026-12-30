@@ -23,6 +23,7 @@ Measurement targets:
 | `fastapi_v2` (FastAPI + pydantic v2 + orjson) | 3.14 | 15,653,352 B (14.93 MiB) | not measured |
 | `ytdlp_core` (yt-dlp + certifi) | 3.14 | 12,677,037 B (12.09 MiB) | not measured |
 | `icrawler_core` (+ lxml/pillow/pyyaml wheels) | 3.14 | 21,202,298 B (20.22 MiB) | 21,725,573 B (20.72 MiB) |
+| `trafilatura_core` (+ lxml/regex wheels, typed `ReadClient`) | 3.14 | 20,232,540 B (19.29 MiB) | 20,867,995 B (19.90 MiB) |
 
 `fastapi_v2` measured 15,653,350 B with the same inputs resolved only through
 the local PEP 503 index. The size floor is dominated by CPython plus OpenSSL
@@ -77,6 +78,8 @@ Notes:
 | PocketTube (`ytdlp_core`, Flutter) | M6.5 self-hosted, Python 3.14 | `x86_64` release | 21.1 MB |
 | PicPocket (`icrawler_core`, Expo) | M6.5 self-hosted, Python 3.14 | `arm64-v8a` release | 35.0 MB |
 | PicPocket (`icrawler_core`, Expo) | M6.5 self-hosted, Python 3.14 | `x86_64` release | 36.5 MB |
+| ReadLater (`trafilatura_core`, Kotlin Compose) | M7 self-hosted, Python 3.14 | `arm64-v8a` release | 26.6 MB |
+| ReadLater (`trafilatura_core`, Kotlin Compose) | M7 self-hosted, Python 3.14 | `x86_64` release | 27.3 MB |
 | PocketTube (`ytdlp_core`, Flutter) | earlier runtime | `arm64-v8a` release | 26.5 MB |
 | PicPocket (`icrawler_core`, Expo) | earlier runtime, Python 3.13 | `arm64-v8a` release | 30 MB |
 
@@ -87,7 +90,7 @@ small-machine Gradle settings used for the 8 GB build host.
 
 ## Test and CI timings
 
-- Offline host suite at M6.5: 140 passed, 5 skipped (~18 s locally).
+- Offline host suite at M7 (trafilatura example added): 158 passed, 5 skipped (~25 s locally); at M6.5: 140 passed, 5 skipped (~18 s locally).
 - Live preflight suite: 16 passed.
 - Local x86_64 emulator boot in earlier M1 checks: about 80 s.
 

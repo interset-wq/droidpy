@@ -18,7 +18,8 @@ versions of the examples and apps are independent of the tool version.
 - Shared runtime feature AARs plus Maven publishing (`pymobile runtime build`,
   `pymobile bind --shared-runtime`, `pymobile publish`).
 - `pymobile wheel build|verify|index` recipe pipeline and self-hosted PEP 503
-  index support for `pydantic-core`, `orjson`, `lxml`, `Pillow` and `PyYAML`.
+  index support for `pydantic-core`, `orjson`, `lxml`, `Pillow`, `PyYAML` and
+  `regex`.
 - Dependency preflight and packaging for local `.whl` files, `wheelhouse`,
   configured indexes and PyPI, with SHA-256 verification, GPL/AGPL rejection
   and per-artifact license metadata.
@@ -50,6 +51,9 @@ versions of the examples and apps are independent of the tool version.
 - CI `build-aar` and `emulator-smoke` jobs install NDK 28.2.13676358 and
   CMake 3.22.1 explicitly; `emulator-smoke` runs the x86_64 consumer smoke as
   an API 29 + 36 matrix.
+- Added `examples/trafilatura_core` (`trafilatura` + `lxml` + `regex`) and the
+  Kotlin Jetpack Compose app `apps/readlater`, which calls the generated
+  `ReadClient` typed bindings to extract article text on-device.
 - Replaced the previous stdlib track example with the minimal `hello_core` example
   (loopback health/greetings HTTP service plus typed `greet`, `echoBytes` and
   `failDemo`). FastAPI examples now use their own package names, namespaces

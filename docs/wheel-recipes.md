@@ -137,6 +137,7 @@ transient `github.com` connection reset while fetching `xz-5.4.6-1` for
 | `lxml` | 6.2.1 | python / setuptools | 3.13, 3.14 | zlib, libxml2, libxslt | drops `-lrt` for Bionic; libxml2 built without iconv |
 | `pillow` | 13.0.0 | python / setuptools | 3.13, 3.14 | zlib, libjpeg-turbo | platform guessing and optional codecs disabled; JPEG + zlib enabled |
 | `pyyaml` | 6.0.5 | python / setuptools | 3.13, 3.14 | libyaml | builds the `_yaml` C extension |
+| `regex` | 2026.12.32 | python / setuptools | 3.14 | - | patches `timespec_get` to `clock_gettime` for API 24 |
 | `zlib` | 1.3.1 | library / cmake | - | - | |
 | `libxml2` | 2.13.5 | library / cmake | - | - | no iconv/ICU/zlib/lzma |
 | `libxslt` | 1.1.43 | library / cmake | - | libxml2 | profiler enabled (needed by lxml) |
@@ -159,6 +160,7 @@ source build for 3.13) and accepted by `pymobile wheel verify`:
 | `lxml 6.2.1` | 3.13 | `x86_64`, `arm64-v8a` | `lxml-6.2.1-cp313-cp313-android_24_<abi>.whl` | 5.9 MB / 5.7 MB |
 | `pillow 13.0.0` | 3.13 | `x86_64`, `arm64-v8a` | `pillow-13.0.0-cp313-cp313-android_24_<abi>.whl` | 1.4 MB / 1.5 MB |
 | `pyyaml 6.0.5` | 3.13 | `x86_64`, `arm64-v8a` | `pyyaml-6.0.5-cp313-cp313-android_24_<abi>.whl` | 264 KB / 260 KB |
+| `regex 2026.12.32` | 3.14 | `x86_64`, `arm64-v8a` | `regex-2026.12.32-cp314-cp314-android_24_<abi>.whl` | 311 KB / 305 KB |
 
 All wheels report 16 KB-aligned `PT_LOAD` segments, an exported `PyInit_*`
 symbol, and only allowed `DT_NEEDED` entries (`libpython3.14.so`/`libpython3.13.so`,
@@ -182,6 +184,8 @@ Limitations found during the first builds:
   `.pc` files and a linker line that includes `-lm`, `-ldl` and `-lpython3.x`.
 - `pyyaml`'s C extension build requires Cython in `build-requires`.
 - `libyaml` 0.2.5 needs `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` with CMake 4.x.
+- `regex` 2026.12.32 calls `timespec_get`, which is missing before Android
+  API 29; the recipe patches it to `clock_gettime(CLOCK_REALTIME, ...)`.
 
 ## Custom wheel index
 
@@ -225,10 +229,11 @@ bundled_index = true                               # also consult pymobile's sha
 
 ## Verification (2026-12-30)
 
-A local index generated from the 16 recipe wheels (orjson/pydantic-core for
-CPython 3.14; lxml/Pillow/PyYAML for CPython 3.13 and 3.14; both ABIs) was
-used by copies of `fastapi_v2` and `icrawler_core` configured with only
-`index_url` (no wheelhouse):
+A local index generated from the initial 16 recipe wheels
+(orjson/pydantic-core for CPython 3.14; lxml/Pillow/PyYAML for CPython 3.13
+and 3.14; both ABIs) was used by copies of `fastapi_v2` and `icrawler_core`
+configured with only `index_url` (no wheelhouse). A `regex` wheel pair for
+CPython 3.14 was added later for `trafilatura_core`.
 
 - `fastapi_v2`: preflight reported `pydantic-core` and `orjson` as
   `native index <path>`; the dual-ABI AAR ran on the `arm64-v8a` Huawei
