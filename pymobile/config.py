@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 CONFIG_FILENAME = "pymobile.toml"
@@ -33,6 +33,12 @@ class ServiceConfig:
 
 
 @dataclass(frozen=True)
+class BindConfig:
+    exports: tuple[str, ...] = ()
+    client_class: str | None = None
+
+
+@dataclass(frozen=True)
 class AndroidConfig:
     namespace: str
     java_class: str
@@ -58,10 +64,15 @@ class ProjectConfig:
     index_url: str | None = None
     extra_index_urls: tuple[str, ...] = ()
     bundled_index: bool = False
+    bind: BindConfig = field(default_factory=BindConfig)
 
     @property
     def python_root(self) -> Path:
         return self.root / "src"
+
+    @property
+    def bind_client_class(self) -> str:
+        return self.bind.client_class or (self.android.java_class + "Client")
 
     @property
     def module_dir(self) -> Path:
@@ -250,6 +261,28 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
     if not isinstance(bundled_index, bool):
         raise ConfigError("[python] bundled_index must be a boolean")
 
+    bind_table = _require_table(data, "bind", optional=True)
+    raw_exports = bind_table.get("exports", [])
+    if not isinstance(raw_exports, list) or not all(
+        isinstance(item, str) and item.strip() for item in raw_exports
+    ):
+        raise ConfigError("[bind] exports must be a list of non-empty strings")
+    exports: list[str] = []
+    for raw in raw_exports:
+        export = raw.strip()
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$", export):
+            raise ConfigError(
+                f"[bind] export {export!r} must be a dotted <module>.<function-or-class> name"
+            )
+        if export in exports:
+            raise ConfigError(f"[bind] duplicate export {export!r}")
+        exports.append(export)
+    bind_client_class = bind_table.get("client_class")
+    if bind_client_class is not None and (
+        not isinstance(bind_client_class, str) or not _CLASS_RE.match(bind_client_class)
+    ):
+        raise ConfigError("[bind] client_class must be an UpperCamelCase Java class name")
+
     service_table = _require_table(data, "service", optional=True)
     service = ServiceConfig(
         start=_optional_identifier(service_table, "start", "service") or "start",
@@ -313,6 +346,7 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
         index_url=index_url,
         extra_index_urls=extra_index_urls,
         bundled_index=bundled_index,
+        bind=BindConfig(exports=tuple(exports), client_class=bind_client_class),
         android=AndroidConfig(
             namespace=namespace,
             java_class=java_class,

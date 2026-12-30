@@ -25,6 +25,7 @@ from .android import (
     find_android_sdk,
     inspect_aar,
 )
+from .bindings import BindingError, generate_bindings
 from .config import ConfigError, load_config, parse_abis
 from .preflight import format_report, run_preflight
 from .wheel import build_index, build_recipe, verify_wheel
@@ -53,6 +54,14 @@ def _usage_snippet(config, aar: Path) -> str:
     stop_line = f"{java_class}.stop();" if service.stop else ""
     version_line = f"{java_class}.version();" if service.version else ""
     extra = "\n".join(line for line in (stop_line, version_line) if line)
+    typed = ""
+    if config.bind.exports:
+        client = config.bind_client_class
+        typed = (
+            f"\nTyped bindings are available through {package}.{client}:\n\n"
+            f"    {client}.initialize(context)\n"
+            "    // call generated static methods / wrapper classes directly\n"
+        )
     return f"""\
 Add the AAR to your Android app module:
 
@@ -67,7 +76,7 @@ Then call the generated {package}.{java_class} bridge (Kotlin shown):
     val port = {java_class}.start({call_args})
     // Talk to http://127.0.0.1:$port with "Authorization: Bearer $token"
 
-{extra}
+{extra}{typed}
 """
 
 
@@ -84,6 +93,12 @@ def _cmd_bind(args: argparse.Namespace) -> int:
                 "--namespace must be a lower-case Java package with at least two segments"
             )
         config = replace(config, android=replace(config.android, namespace=args.namespace))
+    if config.bind.exports:
+        try:
+            generate_bindings(config)
+        except BindingError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     if not args.skip_preflight and (config.requirements or config.requirements_file):
         try:
             report = run_preflight(config)
@@ -112,6 +127,9 @@ def _cmd_bind(args: argparse.Namespace) -> int:
     except BuildError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except BindingError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     metadata = result.metadata
     print()
     print(f"Built {config.name} {config.version} for Android")
@@ -121,6 +139,8 @@ def _cmd_bind(args: argparse.Namespace) -> int:
     print(f"  ABIs      : {', '.join(metadata['abis']) or '(none detected)'}")
     print(f"  Python    : {metadata['python_version']} (build: {metadata['build_python']})")
     print(f"  Bridge    : {config.android.namespace}.{config.android.java_class}")
+    if config.bind.exports:
+        print(f"  Typed API : {config.android.namespace}.{config.bind_client_class} ({len(config.bind.exports)} exports)")
     if not metadata["bridge_class_found"]:
         print("  warning   : generated bridge class was not found in classes.jar", file=sys.stderr)
     print()
@@ -158,6 +178,9 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     except BuildError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except BindingError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
 
@@ -413,3 +436,6 @@ def main(argv: list[str] | None = None) -> int:
     except BuildError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except BindingError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2

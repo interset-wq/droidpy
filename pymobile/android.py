@@ -185,11 +185,18 @@ def _prepare_workspace(config: ProjectConfig, build_python: str, android_sdk: Pa
     (java_package_dir / f"{config.android.java_class}.java").write_text(
         render_bridge_java(config), encoding="utf-8"
     )
+    if config.bind.exports:
+        from .bindings import PYTHON_RUNTIME_SOURCE, generate_bindings
+
+        for filename, source in generate_bindings(config).items():
+            (java_package_dir / filename).write_text(source, encoding="utf-8")
     shutil.copytree(
         config.python_root,
         python_dir,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ".DS_Store"),
     )
+    if config.bind.exports:
+        (python_dir / "_pymobile_runtime.py").write_text(PYTHON_RUNTIME_SOURCE, encoding="utf-8")
     return workspace
 
 
@@ -326,6 +333,14 @@ def build_android(
         "java_class": config.android.java_class,
         "bridge_class": config.class_file,
         "bridge_class_found": inspection["bridge_class_found"],
+        "bindings": (
+            {
+                "client_class": config.bind_client_class,
+                "exports": list(config.bind.exports),
+            }
+            if config.bind.exports
+            else None
+        ),
         "service": {
             "module": config.module,
             "start": config.service.start,

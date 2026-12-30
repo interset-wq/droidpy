@@ -11,6 +11,22 @@ start = "start"
 stop = "stop"
 version = "version"
 
+[bind]
+exports = [
+  "qilv_core.api.create_track",
+  "qilv_core.api.list_tracks",
+  "qilv_core.api.find_track",
+  "qilv_core.api.delete_track",
+  "qilv_core.api.count_by_status",
+  "qilv_core.api.summarize_tracks",
+  "qilv_core.api.run_with_progress",
+  "qilv_core.api.make_formatter",
+  "qilv_core.api.echo_bytes",
+  "qilv_core.api.fail_demo",
+  "qilv_core.api.TrackStore",
+]
+client_class = "QilvClient"
+
 [android]
 namespace = "io.github.intersetwq.pymobile.qilvcore"
 java_class = "QilvCore"

@@ -29,6 +29,9 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.android.namespace, "io.github.intersetwq.pymobile.qilvcore")
         self.assertEqual(config.android.python_version, "3.14")
         self.assertEqual(config.class_file, "io/github/intersetwq/pymobile/qilvcore/QilvCore.class")
+        self.assertEqual(config.bind_client_class, "QilvClient")
+        self.assertIn("qilv_core.api.create_track", config.bind.exports)
+        self.assertIn("qilv_core.api.TrackStore", config.bind.exports)
 
     def test_defaults_and_class_derivation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -149,6 +152,54 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ConfigError) as ctx:
                 load_config(root)
             self.assertIn("wheelhouse directory not found", str(ctx.exception))
+
+
+    def test_bind_config_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src" / "pkg").mkdir(parents=True)
+            (root / "src" / "pkg" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1'\n",
+                encoding="utf-8",
+            )
+            base = '[package]\nname = "pkg"\nversion = "1"\nmodule = "pkg"\n'
+
+            (root / "pymobile.toml").write_text(
+                base + '[bind]\nexports = ["pkg.api.ping"]\n', encoding="utf-8"
+            )
+            config = load_config(root)
+            self.assertEqual(config.bind.exports, ("pkg.api.ping",))
+            self.assertEqual(config.bind_client_class, "PkgClient")
+
+            (root / "pymobile.toml").write_text(
+                base + '[bind]\nexports = ["not-dotted"]\n', encoding="utf-8"
+            )
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(root)
+            self.assertIn("must be a dotted", str(ctx.exception))
+
+            (root / "pymobile.toml").write_text(
+                base + '[bind]\nexports = ["pkg.api.ping", "pkg.api.ping"]\n', encoding="utf-8"
+            )
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(root)
+            self.assertIn("duplicate export", str(ctx.exception))
+
+            (root / "pymobile.toml").write_text(
+                base + '[bind]\nexports = "pkg.api.ping"\n', encoding="utf-8"
+            )
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(root)
+            self.assertIn("must be a list", str(ctx.exception))
+
+            (root / "pymobile.toml").write_text(
+                base + '[bind]\nexports = []\nclient_class = "bad_name"\n', encoding="utf-8"
+            )
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(root)
+            self.assertIn("client_class", str(ctx.exception))
 
     def test_parse_abis(self) -> None:
         self.assertEqual(parse_abis("arm64-v8a, x86_64"), ("arm64-v8a", "x86_64"))

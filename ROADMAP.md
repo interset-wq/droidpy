@@ -66,8 +66,8 @@ indicative and are re-baselined at every gate.
 | --- | --- | --- | --- | --- |
 | M0 Foundations | Roadmap, ADRs, baseline documented | 1 ew | 2026-12-30 - 2027-01-08 | Done |
 | M1 CI spine | Host tests + x86_64 emulator smoke on every push | 2 ew | 2027-01-11 - 2027-02-05 | In progress |
-| M2 Native wheels + own index | Build common C/Rust wheels; resolve from our index | 5 ew | 2027-02-08 - 2027-04-09 | Planned |
-| M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Planned |
+| M2 Native wheels + own index | Build common C/Rust wheels; resolve from our index | 5 ew | 2027-02-08 - 2027-04-09 | In progress (G1 partial) |
+| M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Done (device + emulator) |
 | M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Planned |
 | M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Planned |
 | M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | Planned |
@@ -240,30 +240,58 @@ Goal: `pymobile bind` generates a typed Java API (function-level, handles,
 data objects, exceptions, callbacks) alongside the existing loopback
 service mode.
 
-- [ ] Config and validation: `[bind] exports = ["mod.func", "mod.Class"]`;
+- [x] Config and validation: `[bind] exports = ["mod.func", "mod.Class"]`;
       statically parse annotations from the AST (no importing project code);
       reject unsupported syntax at bind time with file/line errors.
-- [ ] Supported type subset and conversions:
+- [x] Supported type subset and conversions:
       `bool`, `int`, `float`, `str`, `bytes`, `list[T]`, `dict[str, T]`,
       `Optional[T]`, `@dataclass` -> POJO, `Enum`, exceptions.
-- [ ] Class handles: generated wrapper classes implementing `AutoCloseable`,
+- [x] Class handles: generated wrapper classes implementing `AutoCloseable`,
       handle registry, constructors, methods, properties; deterministic
       release and leak diagnostics in debug builds.
-- [ ] Exception mapping: Python exception type/message/trimmed traceback
+- [x] Exception mapping: Python exception type/message/trimmed traceback
       surfaced as a generated Java runtime exception.
-- [ ] Callbacks: generated Java interfaces; Java implementation passed to
+- [x] Callbacks: generated Java interfaces; Java implementation passed to
       Python; Python callable exposed to Java through a proxy.
-- [ ] Threading rules documented: calls hold the GIL; main-thread rule;
+- [x] Threading rules documented: calls hold the GIL; main-thread rule;
       optional `CompletableFuture` wrappers for long-running functions.
-- [ ] Codegen tests (golden Java output, validation failures) and a device
+- [x] Codegen tests (golden Java output, validation failures) and a device
       check: add a typed `QilvClient` API to `examples/qilv_core` and drive
       list/create from a sample activity without HTTP/JSON.
-- [ ] Docs: binding guide, supported subset, limits, service-mode vs direct
+- [x] Docs: binding guide, supported subset, limits, service-mode vs direct
       call guidance.
 
 Exit: `qilv_core` is usable from Java/Kotlin through generated typed methods
 and callbacks, verified on the device and emulator; existing HTTP service
 examples and tests remain green.
+
+Status (2026-12-30): implemented in `pymobile/bindings.py` and wired into
+config (`[bind]`), CLI validation, AAR generation (`pymobile/android.py`) and
+the `qilv_core` example (`QilvClient`, `Track`, `TrackStatus`, `TrackStore`,
+`OnProgressCallback`, `MakeFormatterCallback`, `PymobileException`).
+Generated Java is compiled by the consumer app and verified on both targets:
+
+- `x86_64` `notes_test` emulator (Android 16, API 36) and `arm64-v8a`
+  Huawei DIO-AN00 (Android 12) both ran `tests/android-consumer`: HTTP
+  `/health` 200 / 401 / 201 / 200 plus typed create/list/find/delete,
+  dataclass/enum/list/dict/bytes/Optional conversions, Java->Python and
+  Python->Java callbacks, `CompletableFuture` wrappers, `PymobileException`
+  (`ValueError` type/message/traceback), and a `TrackStore` handle
+  (constructor, methods, properties, leak report, idempotent close,
+  use-after-close rejection). Both logged `PYMOBILE_TYPED_RESULT: PASS` and
+  `PYMOBILE_TEST_RESULT: PASS`.
+- `pymobile bind --abis x86_64` and `--abis arm64-v8a` built 12.5 MB AARs
+  (debug consumer APK 23.6 MB on x86_64); metadata records the typed client
+  and exports.
+- Tests: offline suite 115 passed, 5 skipped; `tests/test_bindings.py` has a
+  golden Java snapshot for a fixture project plus validation/error cases and
+  a CLI rejection test; `tests/test_config.py` covers `[bind]` parsing.
+- Notes and limits: [`docs/bindings.md`](docs/bindings.md) documents the
+  subset, callbacks, handles, exceptions, async wrappers and thread-affinity
+  caveats (fixed in the example via `check_same_thread=False` + lock). The
+  Kotlin snippet in the README was not compiled; verification used the Java
+  consumer. Default argument values are not reflected in generated Java
+  signatures, and callbacks/containers follow the documented subset only.
 
 ## M4 - Lifecycle and native helper templates (3 ew)
 

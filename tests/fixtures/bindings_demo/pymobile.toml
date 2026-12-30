@@ -1,0 +1,22 @@
+[package]
+name = "demo"
+version = "0.1.0"
+module = "demo"
+description = "Bindings codegen fixture"
+
+[bind]
+exports = [
+  "demo.api.make_item",
+  "demo.api.list_items",
+  "demo.api.find_item",
+  "demo.api.tick",
+  "demo.api.make_formatter",
+  "demo.api.Store",
+]
+client_class = "DemoClient"
+
+[android]
+namespace = "io.pymobile.demo"
+java_class = "DemoCore"
+abis = ["x86_64"]
+python_version = "3.14"

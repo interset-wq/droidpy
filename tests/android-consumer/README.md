@@ -3,8 +3,12 @@
 Minimal Java-only Android app that consumes a pymobile AAR as a plain file
 dependency (`implementation files('libs/qilv_core-0.1.0-android.aar')`).
 It starts the embedded Python service, calls `/health`, checks auth, creates a
-track, lists tracks and logs `PYMOBILE_TEST_RESULT: PASS` or `FAIL` under the
-`PymobileDemo` logcat tag.
+track and lists tracks over HTTP, then exercises the generated typed
+`QilvClient` API directly: dataclass/enum/list/dict/bytes conversions,
+callbacks in both directions, exception mapping, async futures and an
+`AutoCloseable` `TrackStore` handle. It logs `PYMOBILE_TYPED_RESULT` for the
+typed pass and `PYMOBILE_TEST_RESULT: PASS` or `FAIL` under the `PymobileDemo`
+logcat tag once both HTTP and typed checks pass.
 
 ## One-command smoke test
 
@@ -43,9 +47,12 @@ sleep 10
 adb logcat -d -s PymobileDemo:V python.stdout:V python.stderr:V
 ```
 
-The same app was also used to verify `examples/fastapi_core` and
-`examples/fastapi_v2`: replacing the AAR with the FastAPI builds produced the
-same `PYMOBILE_TEST_RESULT: PASS` output with FastAPI/uvicorn access logs in
-logcat. The `fastapi_v2` AAR (both ABIs, local `pydantic-core` wheels) passed on
-the arm64-v8a physical device (Android 12) and on the x86_64 `notes_test`
-emulator (Android 16) using `-Pabi=x86_64`.
+Before the typed checks were added, the same app was used to verify
+`examples/fastapi_core` and `examples/fastapi_v2`: replacing the AAR with the
+FastAPI builds produced the same `PYMOBILE_TEST_RESULT: PASS` output with
+FastAPI/uvicorn access logs in logcat. The `fastapi_v2` AAR (both ABIs, local
+`pydantic-core` wheels) passed on the arm64-v8a physical device (Android 12)
+and on the x86_64 `notes_test` emulator (Android 16) using `-Pabi=x86_64`.
+The current `MainActivity` imports the typed `qilv_core` classes, so it
+compiles against a `qilv_core` AAR with `[bind]` exports; an HTTP-only AAR
+needs the earlier activity source.

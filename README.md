@@ -80,7 +80,23 @@ QilvCore.stop()
 
 `QilvCore.start` can be called from a background thread; repeated calls return the port returned by the Python `start()` function. Python exceptions surface in Java as `PyException`.
 
-A complete runnable consumer is in [`tests/android-consumer`](tests/android-consumer) (plain Java activity + `HttpURLConnection`, no Flutter or Kotlin dependency). Build `arm64-v8a` by default, or pass `-Pabi=x86_64`.
+When `[bind]` exports are configured, the same AAR also contains a typed direct-call client in the same namespace (no HTTP or JSON):
+
+```kotlin
+import io.github.intersetwq.pymobile.qilvcore.QilvClient
+import io.github.intersetwq.pymobile.qilvcore.TrackStatus
+import io.github.intersetwq.pymobile.qilvcore.TrackStore
+
+QilvClient.initialize(applicationContext)
+val track = QilvClient.createTrack(dataDir, "Hello", TrackStatus.DONE)
+val tracks = QilvClient.listTracks(dataDir)
+QilvClient.runWithProgress(3) { percent, message -> Log.i(TAG, "$percent $message") }
+TrackStore(dataDir).use { store -> store.createTrack("Typed", TrackStatus.PENDING) }
+```
+
+Both modes share one Python runtime and can be used together. See [`docs/bindings.md`](docs/bindings.md) for the supported type subset, callbacks, handle lifecycle, exception mapping and threading rules.
+
+A complete runnable consumer is in [`tests/android-consumer`](tests/android-consumer) (plain Java activity + `HttpURLConnection` + typed client checks, no Flutter or Kotlin dependency). Build `arm64-v8a` by default, or pass `-Pabi=x86_64`.
 
 ## Continuous integration
 
@@ -124,6 +140,14 @@ start = "start"             # start(data_dir: str, token: str) -> int (required)
 stop = "stop"               # stop() -> None (optional; remove the key to omit)
 version = "version"         # version() -> str (optional)
 
+[bind]
+exports = [                                  # optional: typed Java API entry points
+  "qilv_core.api.create_track",
+  "qilv_core.api.list_tracks",
+  "qilv_core.api.TrackStore",
+]
+# client_class = "QilvClient"                 # optional; defaults to <java_class>Client
+
 [android]
 namespace = "io.github.intersetwq.pymobile.qilvcore"  # package of the generated Java class
 java_class = "QilvCore"     # optional; defaults to UpperCamelCase(name)
@@ -142,7 +166,7 @@ requirements = ["requests==2.32.3"]      # pure-Python / native requirements for
 # bundled_index = true                   # optional: also consult pymobile's shared index
 ```
 
-Configuration is validated statically before `bind`: package directory, `__init__.py`, service functions declared in `[service]`, local wheel existence, wheelhouse existence, and ABI names.
+Configuration is validated statically before `bind`: package directory, `__init__.py`, service functions declared in `[service]`, `[bind]` export syntax and annotated binding code, local wheel existence, wheelhouse existence, and ABI names.
 
 ### Python service interface
 
@@ -157,7 +181,7 @@ def version() -> str:
     """Return the core version."""
 ```
 
-v0.1 supports this bootstrap/service pattern only. It covers qilv's architecture: a tiny bridge surface, while business logic talks over localhost HTTP + token, so Flutter/Kotlin/Swift needs no Python knowledge. Arbitrary function-level FFI code generation is out of scope.
+The service bridge covers qilv's architecture: a tiny bridge surface, while business logic talks over localhost HTTP + token, so Flutter/Kotlin/Swift needs no Python knowledge. Projects can additionally declare typed `[bind]` exports; `pymobile bind` then generates Java functions, data classes, enum types, class handles, exceptions and callbacks from statically parsed annotations without importing project code. See [`docs/bindings.md`](docs/bindings.md) for the supported subset and limits.
 
 ### Generated Java bridge
 
@@ -211,7 +235,13 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
   - App fix found during M1 baseline checks: `MainActivity` kept `corePort`/`coreToken` as instance fields while the Python service keeps its token in process state, so activity recreation/retry could get 401s; both apps now keep the executor, port and token in a process-wide companion object and wait up to 60 s for `/health` on slow cold starts. Verified by the PicPocket `x86_64` emulator run above.
   - Tests: offline suite 90 passed, 5 skipped; live preflight suite 16 tests pass; `flutter analyze` clean and Flutter tests pass for both apps after the fix. Details and recipe reference: [`docs/wheel-recipes.md`](docs/wheel-recipes.md). CI: `.github/workflows/wheel-farm.yml` was exercised with manual dispatch for `orjson` on CPython 3.14 (both ABIs): both build jobs and the index job succeeded and uploaded `wheels-x86_64`, `wheels-arm64-v8a` and `wheel-index` artifacts; the Pages deploy job stays skipped until `PYMOBILE_DEPLOY_PAGES=true`.
 
-Not yet verified: a device/emulator run of a `fastapi_v2` AAR built from a `pymobile wheel` index (`pydantic-core`/`orjson` wheels from the recipe pipeline were verified structurally and via preflight, not imported on device); `arm64-v8a` device run of the new index wheels (only the `x86_64` emulator run above); launch/health only for PocketTube on `x86_64` (its full flow was not re-run on the emulator); Android versions/OEM ROMs beyond the two targets above; pinch-to-zoom gestures by an automated test (implemented with `InteractiveViewer`); third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp`, `certifi` and `icrawler` (`lxml`, `Pillow`, `PyYAML` are exercised through icrawler on device; pure-Python `idna` was only checked at build time).
+- Typed bindings and callbacks (2026-12-30, verified on emulator and physical device):
+  - `[bind]` exports in `examples/qilv_core/pymobile.toml` generate `QilvClient`, POJO `Track`, enum `TrackStatus`, `AutoCloseable` handle `TrackStore`, callback interfaces `OnProgressCallback` / `MakeFormatterCallback`, and `PymobileException` alongside the existing `QilvCore` HTTP bridge. Parsing is AST-only (project code is never imported) and unsupported syntax fails before Gradle with `path:line` errors.
+  - `pymobile bind --abis x86_64` and `--abis arm64-v8a` each built a 12.5 MB `qilv_core` AAR (typed metadata recorded); the consumer debug APK is 23.6 MB on `x86_64`.
+  - `tests/android-consumer` ran on the `x86_64` `notes_test` emulator (Android 16) and the `arm64-v8a` Huawei DIO-AN00 (Android 12): HTTP checks (`/health` 200, no-token 401, create 201, list 200) plus typed create/list/find/delete, dataclass/enum/list/dict/bytes/Optional conversions, callbacks in both directions, `CompletableFuture` wrappers, `ValueError`/`TypeError` mapping via `PymobileException` (type, message, traceback), and a `TrackStore` handle (constructor, methods, properties, debug leak report, idempotent close, use-after-close rejection) all passed. Both targets logged `PYMOBILE_TYPED_RESULT: PASS` and `PYMOBILE_TEST_RESULT: PASS`.
+  - Tests: offline suite 115 passed, 5 skipped, including golden Java output and validation-error tests in `tests/test_bindings.py`; `tests/test_config.py` covers `[bind]` parsing. Guide: [`docs/bindings.md`](docs/bindings.md).
+
+Not yet verified: a device/emulator run of a `fastapi_v2` AAR built from a `pymobile wheel` index (`pydantic-core`/`orjson` wheels from the recipe pipeline were verified structurally and via preflight, not imported on device); `arm64-v8a` device run of the new index wheels (only the `x86_64` emulator run above); launch/health only for PocketTube on `x86_64` (its full flow was not re-run on the emulator); Android versions/OEM ROMs beyond the two targets above; pinch-to-zoom gestures by an automated test (implemented with `InteractiveViewer`); third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp`, `certifi` and `icrawler` (`lxml`, `Pillow`, `PyYAML` are exercised through icrawler on device; pure-Python `idna` was only checked at build time); Kotlin usage of the generated typed bindings (the verification consumer is Java; the Kotlin snippet is illustrative); typed bindings outside the documented subset in [`docs/bindings.md`](docs/bindings.md).
 
 ## Dependency preflight
 
@@ -380,6 +410,7 @@ pymobile/
 ├── pymobile/
 │   ├── cli.py            # bind / preflight / inspect / doctor
 │   ├── config.py         # pymobile.toml parsing and static validation
+│   ├── bindings.py       # AST annotation parser and typed Java code generator
 │   ├── templates.py      # Gradle project + Java bridge generation
 │   ├── android.py        # build pipeline, Gradle invocation, AAR inspection
 │   ├── preflight.py      # preflight orchestration and report rendering
@@ -397,6 +428,7 @@ pymobile/
 ├── apps/picpocket/       # Flutter Android app consuming the icrawler_core AAR
 ├── recipes/              # wheel recipes: orjson, pydantic-core, lxml, pillow, pyyaml + C libraries
 ├── docs/wheel-recipes.md # recipe format, backends, CPython prefix setup, index rules
+├── docs/bindings.md     # typed bindings config, type mapping, callbacks, limits
 ├── scripts/ci-emulator-smoke.sh  # local/CI single-command x86_64 emulator smoke test
 ├── .github/workflows/    # tests, preflight-live, build-aar, emulator-smoke, wheel-farm
 ├── tests/
