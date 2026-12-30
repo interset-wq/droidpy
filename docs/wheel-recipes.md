@@ -212,10 +212,12 @@ bundled_index = true                               # also consult pymobile's sha
   `PYMOBILE_BUNDLED_INDEX_URL`).
 - Resolution order in preflight: local `.whl` files / wheelhouse, then the
   configured indexes in order (`index_url`, `extra_index_urls`, bundled), then
-  PyPI, then the Chaquopy index. A wheel resolved from an index is reported as
-  `source = "index"` with its `index_url` (shown as `index <url>` in the report).
-- `pymobile bind` passes `--find-links <dir>` to Chaquopy pip for local
-  indexes and `--extra-index-url <url>` for HTTP indexes.
+  PyPI. A wheel resolved from an index is reported as `source = "index"` with
+  its `index_url` (shown as `index <url>` in the report).
+- `pymobile bind` downloads the selected wheel files directly into the runtime
+  payload (verifying available SHA-256 digests); no Gradle pip plugin is
+  involved. Native Android wheels must be provided by a configured index,
+  wheelhouse or local `.whl` file because PyPI publishes desktop wheels only.
 - Index pages do not carry `Requires-Dist` metadata; preflight still reads
   dependency metadata from PyPI for the selected version. A package that exists
   only in a private index and not on PyPI cannot have its dependencies

@@ -6,7 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from .android import detect_build_python
+from .android import BuildError, detect_build_python
 from .config import ProjectConfig
 
 WORKER_PATH = Path(__file__).resolve().with_name("_preflight_worker.py")
@@ -148,3 +148,21 @@ def format_report(report: dict) -> str:
         lines.append("")
         lines.append("Preflight result: problems found; the Gradle build would fail.")
     return "\n".join(lines)
+
+
+def resolve_for_build(config: ProjectConfig) -> dict:
+    """Resolve requirements for packaging; raise BuildError when incomplete."""
+    report = run_preflight(config)
+    if report.get("skipped"):
+        raise BuildError(f"dependency resolution failed: {report.get('reason', 'unknown reason')}")
+    if not report.get("ok", True):
+        lines = ["dependency resolution found problems:"]
+        for problem in report.get("problems") or []:
+            origin = " -> ".join(problem.get("required_by") or []) or "direct requirement"
+            detail = problem.get("detail", "")
+            hint = problem.get("suggestion")
+            lines.append(f"  - {problem.get('name')} (required by: {origin}): {detail}")
+            if hint:
+                lines.append(f"      hint: {hint}")
+        raise BuildError("\n".join(lines))
+    return report

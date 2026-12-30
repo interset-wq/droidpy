@@ -1,25 +1,28 @@
 import json
+import sys
 import tempfile
 import unittest
 import zipfile
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
-from pymobile.bindings import generate_bindings
-from pymobile.config import load_config
-from pymobile.runtime_artifact import (
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from pymobile.bindings import generate_bindings  # noqa: E402
+from pymobile.config import load_config  # noqa: E402
+from pymobile.runtime_artifact import (  # noqa: E402
     RuntimeArtifactError,
     core_asset_path,
     core_id_for,
+    feature_metadata,
     load_runtime_metadata,
     render_runtime_host_java,
     runtime_aar_name,
     runtime_classifier,
-    split_feature_aar,
+    stamp_feature_aar,
 )
-from pymobile.templates import render_bridge_java, render_module_build_gradle
-
-ROOT = Path(__file__).resolve().parents[1]
+from pymobile.templates import render_bridge_java, render_module_build_gradle  # noqa: E402
 
 
 def _zip_bytes(entries: dict[str, bytes]) -> bytes:
@@ -42,6 +45,9 @@ class RuntimeArtifactTests(unittest.TestCase):
         host = render_runtime_host_java("3.14")
         self.assertIn("public static void ensureCore(Context context, String coreId, String assetPath)", host)
         self.assertIn('PYTHON_VERSION = "3.14"', host)
+        self.assertIn("PymobileBridge.initialize(application)", host)
+        self.assertIn("PymobileBridge.addSysPath", host)
+        self.assertNotIn("com.chaquo", host)
 
     def test_load_runtime_metadata_from_sidecar_and_embedded(self):
         with tempfile.TemporaryDirectory() as name:
@@ -50,6 +56,7 @@ class RuntimeArtifactTests(unittest.TestCase):
             payload = {
                 "kind": "runtime",
                 "runtime_version": "0.1.0",
+                "runtime_engine": "pymobile",
                 "python_version": "3.14",
                 "abi": "arm64-v8a",
             }
@@ -64,61 +71,45 @@ class RuntimeArtifactTests(unittest.TestCase):
             with self.assertRaises(RuntimeArtifactError):
                 load_runtime_metadata(bogus)
 
-    def test_split_feature_aar_strips_runtime_and_combines_imy(self):
+    def test_stamp_feature_aar_preserves_payload_and_embeds_descriptor(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             full = root / "full.aar"
             with zipfile.ZipFile(full, "w") as archive:
                 archive.writestr("AndroidManifest.xml", "<manifest/>")
                 archive.writestr("classes.jar", b"classes")
-                archive.writestr("jni/arm64-v8a/libpython3.14.so", b"runtime-lib")
-                archive.writestr("libs/chaquopy_java-17.2.0.jar", b"chaquopy-java")
-                archive.writestr("proguard.txt", "-keep class com.chaquo.python.** { *; }")
-                archive.writestr("assets/chaquopy/app.imy", _zip_bytes({"qilv_core/__init__.pyc": b"a"}))
-                archive.writestr(
-                    "assets/chaquopy/requirements-common.imy",
-                    _zip_bytes({"fastapi/__init__.pyc": b"b"}),
-                )
-                archive.writestr(
-                    "assets/chaquopy/requirements-arm64-v8a.imy",
-                    _zip_bytes({"fastapi/_speedups.so": b"c"}),
-                )
-                archive.writestr("assets/chaquopy/stdlib-common.imy", _zip_bytes({"os.pyc": b"d"}))
+                archive.writestr("jni/arm64-v8a/orjson.orjson.cpython-314-aarch64-linux-android.so", b"lib")
+                archive.writestr("assets/pymobile/cores/qilv_core.imy", _zip_bytes({"qilv_core/__init__.py": b"a"}))
                 archive.writestr("assets/other/data.txt", b"keep")
             destination = root / "feature.aar"
-            split_feature_aar(
+            embedded = stamp_feature_aar(
                 full,
                 destination,
                 core_id="qilv_core",
                 abi="arm64-v8a",
                 python_version="3.14",
                 runtime_version="0.1.0",
+                embedded_metadata={"native_modules": ["orjson.orjson"]},
             )
+            self.assertEqual(embedded, feature_metadata(
+                core_id="qilv_core",
+                asset="pymobile/cores/qilv_core.imy",
+                abi="arm64-v8a",
+                python_version="3.14",
+                runtime_version="0.1.0",
+            ) | {"native_modules": ["orjson.orjson"]})
             with zipfile.ZipFile(destination) as archive:
                 names = set(archive.namelist())
                 self.assertIn("classes.jar", names)
                 self.assertIn("assets/other/data.txt", names)
                 self.assertIn("assets/pymobile/cores/qilv_core.imy", names)
+                self.assertIn("jni/arm64-v8a/orjson.orjson.cpython-314-aarch64-linux-android.so", names)
                 self.assertIn("META-INF/pymobile/feature.json", names)
-                self.assertFalse(any(n.startswith("jni/") for n in names))
-                self.assertFalse(any(n.startswith("assets/chaquopy/") for n in names))
-                self.assertFalse(any(n.startswith("libs/") for n in names))
-                self.assertNotIn("proguard.txt", names)
-                embedded = json.loads(archive.read("META-INF/pymobile/feature.json"))
-                self.assertEqual(embedded["runtime_version"], "0.1.0")
-                import io
+                descriptor = json.loads(archive.read("META-INF/pymobile/feature.json"))
+                self.assertEqual(descriptor["runtime_version"], "0.1.0")
+                self.assertEqual(descriptor["kind"], "feature")
 
-                core_entries = zipfile.ZipFile(io.BytesIO(archive.read("assets/pymobile/cores/qilv_core.imy")))
-                self.assertEqual(
-                    set(core_entries.namelist()),
-                    {
-                        "qilv_core/__init__.pyc",
-                        "fastapi/__init__.pyc",
-                        "fastapi/_speedups.so",
-                    },
-                )
-
-    def test_split_codegen_uses_runtime_host(self):
+    def test_shared_codegen_uses_runtime_host(self):
         config = load_config(ROOT / "examples" / "qilv_core")
         info = {
             "core_id": "qilv_core",
@@ -129,28 +120,28 @@ class RuntimeArtifactTests(unittest.TestCase):
         }
         bridge = render_bridge_java(config, shared_runtime=info)
         self.assertIn("PymobileRuntimeHost.ensureCore", bridge)
-        self.assertNotIn("Python.start(new AndroidPlatform", bridge)
+        self.assertNotIn("PymobileBridge.initialize", bridge)
         bindings = generate_bindings(config, shared_runtime=info)
         runtime = bindings["PymobileRuntime.java"]
         self.assertIn("PymobileRuntimeHost.ensureCore", runtime)
-        self.assertNotIn("Python.start(new AndroidPlatform", runtime)
+        self.assertNotIn("PymobileBridge.initialize", runtime)
         self.assertIn(
-            "Python.start(new AndroidPlatform",
+            "PymobileBridge.initialize",
             generate_bindings(config)["PymobileRuntime.java"],
         )
-        self.assertIn("Python.start(new AndroidPlatform", render_bridge_java(config))
+        self.assertIn("PymobileBridge.initialize", render_bridge_java(config))
         gradle = render_module_build_gradle(
             config,
-            "/usr/bin/python3.14",
             None,
+            include_runtime=False,
             shared_runtime=info,
         )
         self.assertIn("compileOnly files('/tmp/runtime.aar')", gradle)
-
+        self.assertNotIn("CMakeLists.txt", gradle)
 
 
 class BuildMetadataTests(unittest.TestCase):
-    def test_non_split_build_metadata_has_classifier_and_no_runtime(self):
+    def test_non_split_build_metadata_records_pymobile_runtime(self):
         from pymobile.android import build_android
 
         with tempfile.TemporaryDirectory() as name:
@@ -166,20 +157,26 @@ class BuildMetadataTests(unittest.TestCase):
             with zipfile.ZipFile(built, "w") as archive:
                 archive.writestr("classes.jar", classes.read_bytes())
                 archive.writestr("jni/arm64-v8a/libpython3.14.so", b"x")
+            info = {
+                "payloads": [{"abi": "arm64-v8a", "payload_id": "cp314-arm64-v8a-test"}],
+                "licenses": [],
+                "native_modules": ["_ssl"],
+                "feature_asset": "",
+            }
             with mock.patch("pymobile.android.find_android_sdk", return_value=root), \
                     mock.patch("pymobile.android.detect_build_python", return_value="/py"), \
-                    mock.patch("pymobile.android._prepare_workspace", return_value=workspace), \
+                    mock.patch("pymobile.android._ensure_prefixes", return_value=({"arm64-v8a": "/prefix"}, root, {})), \
+                    mock.patch("pymobile.preflight.resolve_for_build", return_value={"ok": True, "packages": []}), \
+                    mock.patch("pymobile.android._prepare_workspace", return_value=(workspace, info)), \
                     mock.patch("pymobile.android._run_gradle"):
                 result = build_android(config, output_dir=root / "dist")
             self.assertEqual(result.metadata["classifier"], "cp314-arm64-v8a")
             self.assertEqual(result.metadata["abis"], ["arm64-v8a"])
             self.assertEqual(result.metadata["abi"], "arm64-v8a")
             self.assertIsNone(result.metadata["runtime"])
-            self.assertIsNone(result.metadata["runtime_version"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+            self.assertEqual(result.metadata["runtime_engine"], "pymobile")
+            self.assertIsNotNone(result.metadata["runtime_version"])
+            self.assertEqual(result.metadata["payloads"][0]["payload_id"], "cp314-arm64-v8a-test")
 
 
 if __name__ == "__main__":

@@ -90,11 +90,13 @@ class GoldenBindingsTests(unittest.TestCase):
         self.assertIn("public final class Track", generated["Track.java"])
         self.assertIn("public final class PymobileException extends RuntimeException", generated["PymobileException.java"])
 
-    def test_jni_runtime_generation(self) -> None:
+    def test_pymobile_runtime_generation(self) -> None:
         config = load_config(QILV)
-        generated = generate_bindings(config, runtime="jni")
+        generated = generate_bindings(config)
+        self.assertEqual(generated, generate_bindings(config, runtime="pymobile"))
         self.assertEqual(generated, generate_bindings(config, runtime="jni"))
-        self.assertNotIn("com.chaquo.python", "\n".join(generated.values()))
+        self.assertNotIn("com.chaquo", "\n".join(generated.values()))
+        self.assertNotIn("com.chaquo", "\n".join(generate_bindings(config).values()))
         client = generated["QilvClient.java"]
         self.assertIn("import io.github.intersetwq.pymobile.runtime.PymobileObject;", client)
         self.assertIn("import io.github.intersetwq.pymobile.runtime.PymobileScope;", client)

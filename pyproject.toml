@@ -24,3 +24,8 @@ include = ["pymobile*"]
 
 [tool.setuptools.package-data]
 pymobile = ["templates/gradle-wrapper/*", "templates/gradle-wrapper/gradle/wrapper/*"]
+"pymobile.runtime" = [
+    "*.py",
+    "android/c/*",
+    "android/java/io/github/intersetwq/pymobile/runtime/*",
+]

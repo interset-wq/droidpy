@@ -85,9 +85,9 @@ public void onRequestPermissionsResult(int requestCode, String[] permissions, in
 - Already-granted permissions invoke the callback synchronously.
 - `permanentlyDenied` is true when a denied request should no longer show the
   system prompt.
-- `requestPython(activity, permission, requestCode, pyObject)` delivers the
-  result to a Python callable through a `PyObject` (for example one obtained
-  from a typed binding callback or Python helper).
+- `requestPython(activity, permission, requestCode, pymobileObject)` delivers
+  the result to a Python callable through a runtime `PymobileObject` (for
+  example one obtained from a typed binding callback or Python helper).
 - Only one permission per request code; requesting an already-pending code
   throws.
 

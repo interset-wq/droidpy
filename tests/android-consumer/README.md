@@ -7,8 +7,11 @@ track and lists tracks over HTTP, then exercises the generated typed
 `QilvClient` API directly: dataclass/enum/list/dict/bytes conversions,
 callbacks in both directions, exception mapping, async futures and an
 `AutoCloseable` `TrackStore` handle. It logs `PYMOBILE_TYPED_RESULT` for the
-typed pass and `PYMOBILE_TEST_RESULT: PASS` or `FAIL` under the `PymobileDemo`
-logcat tag once both HTTP and typed checks pass.
+typed pass, `PYMOBILE_EXTRAS_RESULT` for the generated extras helpers and
+`PYMOBILE_TEST_RESULT: PASS` or `FAIL` under the `PymobileDemo` logcat tag
+once all checks pass. The app enables `packaging.jniLibs.useLegacyPackaging =
+true` so the self-hosted runtime can load Python extension modules from
+`nativeLibraryDir`.
 
 ## One-command smoke test
 
@@ -30,7 +33,7 @@ written to `build/ci-smoke/` at the repository root.
 ```bash
 # 1. Build an AAR with pymobile, e.g. the stdlib example:
 cd ../../examples/qilv_core
-PYTHONPATH=../.. python3 -m pymobile bind -p .
+PYTHONPATH=../.. python3 -m pymobile bind -p . --abis arm64-v8a
 
 # 2. Copy it into this app (defaults to arm64-v8a; pass -Pabi=x86_64 for x86_64):
 cp dist/qilv_core-0.1.0-android.aar ../../tests/android-consumer/app/libs/
@@ -47,12 +50,7 @@ sleep 10
 adb logcat -d -s PymobileDemo:V python.stdout:V python.stderr:V
 ```
 
-Before the typed checks were added, the same app was used to verify
-`examples/fastapi_core` and `examples/fastapi_v2`: replacing the AAR with the
-FastAPI builds produced the same `PYMOBILE_TEST_RESULT: PASS` output with
-FastAPI/uvicorn access logs in logcat. The `fastapi_v2` AAR (both ABIs, local
-`pydantic-core` wheels) passed on the arm64-v8a physical device (Android 12)
-and on the x86_64 `notes_test` emulator (Android 16) using `-Pabi=x86_64`.
 The current `MainActivity` imports the typed `qilv_core` classes, so it
-compiles against a `qilv_core` AAR with `[bind]` exports; an HTTP-only AAR
-needs the earlier activity source.
+compiles against a `qilv_core` AAR with `[bind]` exports; HTTP-only examples
+(`fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`) use a small
+health-check activity with their respective bridge class.

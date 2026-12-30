@@ -14,9 +14,12 @@ library stored in `library.json`.
 
 - `icrawler==0.6.10` (pulls in `requests`, `beautifulsoup4`, `lxml`, `Pillow`
   and `PyYAML`).
-- Target Python 3.13: Chaquopy's wheel index publishes Android wheels for
-  `lxml`, `Pillow` and `PyYAML` for CPython 3.13 (there are no CPython 3.14
-  wheels for those packages in that index).
+- Target Python 3.14: the project wheelhouse (`wheels/`) contains locally
+  built Android wheels for `lxml 6.2.1`, `Pillow 13.0.0` and `PyYAML 6.0.5`
+  for both ABIs. Each wheel is built by the repository's `pymobile wheel`
+  recipes against the official PEP 738 CPython 3.14 prefix; `pymobile bind`
+  resolves the pure dependencies from PyPI and these native wheels from the
+  wheelhouse.
 
 ## Build
 
@@ -39,7 +42,7 @@ The generated Java bridge class is
 `foreground_service`, so the AAR also contains `PymobileFiles`,
 `PymobileFileProvider`, `PymobileMedia`, `PymobilePermissions` and
 `PymobileForegroundService` plus their merged manifest entries
-(`arm64-v8a` AAR: 16.7 MB with extras).
+(M6.5 `arm64-v8a` AAR: 21,202,298 B / 20.2 MiB with extras and the self-hosted runtime payload).
 
 ## Service contract
 

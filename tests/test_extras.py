@@ -54,9 +54,12 @@ class ExtrasConfigTests(unittest.TestCase):
             self.assertEqual(render_extras(config), {})
             top, app = render_extras_manifest_parts(config)
             self.assertEqual((top, app), ("", ""))
-            manifest = render_manifest(config)
+            manifest = render_manifest(config, include_runtime=False)
             self.assertNotIn("<application>", manifest)
             self.assertIn("INTERNET", manifest)
+            runtime_manifest = render_manifest(config)
+            self.assertIn("PymobilePlatformService", runtime_manifest)
+            self.assertIn("PymobileFileProvider", runtime_manifest)
 
     def test_all_extras_enabled(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -115,7 +118,7 @@ class ExtrasConfigTests(unittest.TestCase):
                 sorted(render_extras(config)),
                 ["PymobileFileProvider.java", "PymobileFiles.java"],
             )
-            manifest = render_manifest(config)
+            manifest = render_manifest(config, include_runtime=False)
             self.assertNotIn("FOREGROUND_SERVICE", manifest)
             self.assertIn("PymobileFileProvider", manifest)
 

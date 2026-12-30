@@ -28,6 +28,7 @@ exports = [
 client_class = "QilvClient"
 
 [android]
+runtime = "pymobile"
 namespace = "io.github.intersetwq.pymobile.qilvcore"
 java_class = "QilvCore"
 abis = ["arm64-v8a", "x86_64"]

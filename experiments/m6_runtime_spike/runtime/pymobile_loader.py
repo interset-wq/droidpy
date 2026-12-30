@@ -1,6 +1,4 @@
-"""Runtime bootstrap for the M6.2 payload spike.
-
-Loaded from the stdlib zip by ``PymobileRuntime.start``. Adds pure-Python
+"""Runtime bootstrap loaded from the stdlib zip. Adds pure-Python
 wheel archives from the payload to ``sys.path`` and installs a meta-path
 finder that loads native extension modules from Android's nativeLibraryDir
 (Android 10+ blocks dlopen from writable app data).
@@ -33,6 +31,24 @@ class PymobileNativeFinder:
 
 def install(payload_dir: str, native_library_dir: str) -> str:
     import sysconfig
+
+    # Android has no writable /tmp. Point tempfile at a private directory under
+    # the app files dir (payload_dir is <filesDir>/pymobile/payloads/<id>).
+    temp_dir = os.path.abspath(os.path.join(payload_dir, "..", "..", "..", "tmp"))
+    try:
+        os.makedirs(temp_dir, exist_ok=True)
+        probe = os.path.join(temp_dir, ".probe")
+        with open(probe, "wb"):
+            pass
+        os.unlink(probe)
+    except OSError:
+        temp_dir = os.path.join(payload_dir, "tmp")
+        os.makedirs(temp_dir, exist_ok=True)
+    for key in ("TMPDIR", "TEMP", "TMP"):
+        os.environ[key] = temp_dir
+    import tempfile
+
+    tempfile.tempdir = temp_dir
 
     suffix = sysconfig.get_config_var("EXT_SUFFIX")
     if not suffix:

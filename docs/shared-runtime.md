@@ -1,13 +1,16 @@
 # Shared runtime, multiple cores and Maven
 
 By default `pymobile bind` produces a self-contained AAR with its own CPython
-runtime. Starting with M5 it can also emit:
+runtime and payload. Starting with M5 it can also emit:
 
 - a single **runtime AAR** (`pymobile-runtime`) that carries CPython, the
-  standard library, Chaquopy bootstrap/native libraries and
-  `io.github.intersetwq.pymobile.runtime.PymobileRuntimeHost`;
+  standard-library payload, native runtime libraries, `libpymobile_bridge.so`,
+  the `io.github.intersetwq.pymobile.runtime.*` Java classes and
+  `PymobileRuntimeHost`;
 - **feature AARs** that contain only the generated Java bridge/typed/extras
-  classes, the core's Python sources and its resolved wheels.
+  classes, the core's pure-Python files plus pure dependency files in
+  `assets/pymobile/cores/<core-id>.imy`, and any native wheel `.so` modules in
+  `jni/<abi>/`.
 
 Feature AARs rely on the runtime AAR; an app embeds the runtime once and any
 number of feature cores.
@@ -32,39 +35,49 @@ pymobile bind -p path/to/fastapi_v2_copy --abis arm64-v8a --shared-runtime \
 ```
 
 If `--runtime-aar` is omitted, `pymobile` looks for
-`dist/pymobile-runtime-<version>-cp<python>-<abi>.aar` in the project (or `-o`)
-directory. It refuses mismatched Python versions or ABIs.
+`pymobile-runtime-<version>-cp<python>-<abi>.aar` in the project (or `-o`)
+directory. It refuses mismatched Python versions or ABIs and requires a
+pymobile runtime artifact.
 
-The feature build still uses Chaquopy under the hood to compile the Python
-sources and resolve/install wheels, then strips the runtime pieces and repacks
-the Python files into one asset:
+The feature build resolves its requirements and packs every pure file from
+the app and selected dependency wheels into one importable zip:
 
 ```
-assets/pymobile/cores/<core-id>.imy   # app.imy + requirements-common.imy + requirements-<abi>.imy
+assets/pymobile/cores/<core-id>.imy   # pure .py/data files from app + wheels
+jni/<abi>/<module>.<ext_suffix>.so    # native wheel modules only
 META-INF/pymobile/feature.json        # core id, asset, abi, python/runtime version
 ```
 
-The runtime AAR records its own `META-INF/pymobile/runtime.json`; the sidecar
-`.json` metadata includes `classifier` (`cp314-arm64-v8a`), `abi`,
-`runtime_version` and, for features, the `runtime` block.
+Native wheel modules remain Android JNI libraries in the app's APK instead of
+being extracted from writable storage, so they can be loaded through the
+runtime's `nativeLibraryDir` finder on Android 10+. The app must still set
+`packaging.jniLibs.useLegacyPackaging = true` (or `expo.useLegacyPackaging=true`
+for Expo) so the files are extracted and visible through `nativeLibraryDir`.
+
+The runtime AAR records `META-INF/pymobile/runtime.json`; its sidecar `.json`
+metadata includes `classifier` (`cp314-arm64-v8a`), `abi`, `runtime_version`,
+`runtime_engine: "pymobile"`, payload ids and license rows. Feature metadata
+adds a `runtime` block and `feature_asset`.
 
 ## How loading works
 
-When any generated bridge (`QilvCore.start`, `FastapiV2Core.start`,
-`QilvClient.initialize`, ...) runs in split mode, it calls
-`PymobileRuntimeHost.ensureCore(application, coreId, assetPath)` instead of
-starting Python itself. The host:
+The runtime `PymobileBridge.initialize(context)` installs the stdlib payload
+once, starts CPython using `libpymobile_bridge.so`, initializes
+`PymobilePlatform`, and installs the native-extension finder over
+`nativeLibraryDir`. On the first shared core call,
+`PymobileRuntimeHost.ensureCore(application, coreId, assetPath)`:
 
-1. starts `Python` with Chaquopy's `AndroidPlatform` once per process;
-2. reads `assets/pymobile/cores/<core>.imy` and hashes it with SHA-256;
+1. calls `PymobileBridge.initialize(application)` if needed;
+2. hashes `assets/pymobile/cores/<core>.imy` with SHA-256;
 3. extracts it to `filesDir/pymobile/cores/<core>/<sha256>/` if that version
    is not already complete, removing stale extracted versions for that core;
-4. inserts the extracted directory at the front of `sys.path` and remembers
-   the registration for the process.
+4. calls `PymobileBridge.addSysPath(extractedDirectory)` and remembers the
+   core registration for the process.
 
-The extracted directory contains `.pyc` sources and wheel files (`.so` for
-recipe wheels), so normal Python imports load them from the
-shared interpreter. Every later core only adds its own directory.
+Every later core only adds its own extracted directory. Native wheel modules
+from all feature AARs are merged into the app's `jniLibs` and loaded by the
+runtime finder, so two features can use different native packages in the same
+interpreter.
 
 ## Gradle consumption
 
@@ -73,6 +86,7 @@ shared interpreter. Every later core only adds its own directory.
 ```kotlin
 android {
     defaultConfig { ndk { abiFilters += "arm64-v8a" } }
+    packaging { jniLibs { useLegacyPackaging = true } }
 }
 
 dependencies {
@@ -135,41 +149,55 @@ detached ASCII-armored `.asc` signatures for the AAR and POM via `gpg`.
   cores ship different versions of the same top-level package, the later
   registered core wins for imports made after that point. Align shared
   dependency versions across cores (or rename the package) to avoid surprises.
+- **Native modules are merged by filename.** Two features shipping the same
+  extension module filename for the same ABI will collide in `jniLibs`; align
+  versions or keep those features in separate apps.
 - **Extras are per core.** Provider authorities and notification channel ids
   already include the core namespace, so two cores can enable extras together;
   their generated Java classes must not share a package.
 - **Upgrading the runtime.** A runtime AAR can be replaced independently as
-  long as its Python version and ABI match the feature AARs. Extracted core
+  long as its Python version and ABI match the feature AARs. Extracted feature
   directories are keyed by the asset SHA-256, so an app upgrade extracts new
-  features and cleans stale directories per core. Feature AARs record the
-  runtime version they were built against in metadata and POM properties.
+  features and cleans stale directories per core.
 - **Feature upgrades.** Rebuild or publish one feature AAR at a time; each
   feature asset has its own hash and directory.
 
-## Verified
+## Verification
 
 `tests/dual-core-consumer` embeds one `pymobile-runtime` and two feature AARs
 (`qilv_core` with typed bindings/extras and a uniquely named `fastapi_v2_core`
-with `pydantic-core`/`orjson` recipe wheels). It ran on the `arm64-v8a` Huawei
-DIO-AN00 (Android 12) and `x86_64` `notes_test` emulator (Android 16), logging
-`PYMOBILE_DUAL_RESULT: PASS` and `PYMOBILE_TEST_RESULT: PASS`; the APK contains
-one `libpython3.14.so` and one `assets/chaquopy/bootstrap.imy`. A local Maven
-repository generated by `pymobile publish` was also resolved by Gradle for the
-consumer on both targets (feature POMs bringing the runtime transitively).
-Details are in the root `README.md`.
+with `pydantic-core`/`orjson` recipe wheels and their native modules in
+`jniLibs`). M6.5 arm64 build results:
+
+- runtime AAR `pymobile-runtime-0.1.0-cp314-arm64-v8a.aar`: 9,408,530 B;
+- `qilv_core` feature AAR: 47,182 B; `fastapi_v2_core` feature AAR:
+  3,774,851 B;
+- dual-core debug APK logged `PYMOBILE_DUAL: qilv 200 {"status": "ok",
+  "version": "0.1.0", "python": "3.14.8"}`,
+  `PYMOBILE_DUAL: fastapi_v2 200 {"status":"ok","version":"0.1.0",
+  "python":"3.14.8","orjson":"3.13.0"}`,
+  `PYMOBILE_DUAL_RESULT: PASS qilv=200 echo=true fastapi_v2=200` and
+  `PYMOBILE_TEST_RESULT: PASS` on the arm64-v8a Huawei DIO-AN00 (Android 12);
+- the shared interpreter log reports one `libpython3.14.so`; feature native
+  modules are merged into the APK's `jni/arm64-v8a/` and loaded through
+  `nativeLibraryDir`.
+
+x86_64 build results (same code): runtime AAR 9,664,331 B; `qilv_core`
+feature 47,180 B; `fastapi_v2_core` feature 3,992,679 B. On the
+`notes_test` x86_64 emulator (API 36), the dual-core debug APK logged
+`PYMOBILE_DUAL: qilv 200 {"status": "ok", "version": "0.1.0", "python":
+"3.14.8"}`, `PYMOBILE_DUAL: fastapi_v2 200 {"status":"ok","version":"0.1.0",
+"python":"3.14.8","orjson":"3.13.0"}`, `PYMOBILE_DUAL_RESULT: PASS
+qilv=200 echo=true fastapi_v2=200` and `PYMOBILE_TEST_RESULT: PASS`.
 
 ## Limits
 
-- The runtime is still Chaquopy 17.2.0 (with our split packaging and host
-  injection) until M6 replaces it; `pymobile-runtime` is versioned separately
-  from feature AARs but currently shares the toolchain version.
 - Split mode is single-ABI per artifact and per build. `x86_64` and
-  `arm64-v8a` need separate runtime and feature artifacts (classified in Maven).
-- Native wheels verified in split mode are the recipe wheels
-  (`pydantic-core`, `orjson`, etc.) whose extensions depend only on
-  `libpython`/`libc`/`libm`/`libdl`. Wheels that bundle extra shared libraries
-  under `chaquopy/lib` (some Chaquopy-index packages) are not verified in split
-  mode yet.
+  `arm64-v8a` need separate runtime and feature artifacts (classified in
+  Maven).
+- Feature assets are pure-Python trees; native extension modules must be
+  Android wheels with `libpython`/system-library dependencies only. Wheels
+  that bundle extra shared libraries in `.libs` directories are rejected.
 - GitHub Packages upload and GPG signing are implemented in `pymobile publish`
   but were only tested locally (layout/POM/checksums); no remote token or GPG
   key was used in verification.

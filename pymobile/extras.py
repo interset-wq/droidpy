@@ -1,7 +1,8 @@
 """Generated Android helper classes for ``[android.extras]``.
 
-The helpers only use Android framework APIs plus Chaquopy for the optional
-Python permission callback, so generated AARs stay self-contained.
+The helpers only use Android framework APIs plus the bundled pymobile runtime
+for the optional Python permission callback, so generated AARs stay
+self-contained.
 """
 
 from __future__ import annotations
@@ -460,7 +461,7 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.util.Log;
 
-import com.chaquo.python.PyObject;
+import io.github.intersetwq.pymobile.runtime.PymobileObject;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -518,15 +519,20 @@ public final class PymobilePermissions {
 
     /** Request a permission and deliver the result to a Python callable. */
     public static void requestPython(
-            final Activity activity, String permission, int requestCode, final PyObject callback) {
+            final Activity activity, String permission, int requestCode, final PymobileObject callback) {
         if (callback == null) {
             throw new IllegalArgumentException("callback is required");
         }
         request(activity, permission, requestCode, (resultPermission, granted, permanentlyDenied) -> {
+            PymobileObject result = null;
             try {
-                callback.call(resultPermission, granted, permanentlyDenied);
+                result = callback.call(resultPermission, granted, permanentlyDenied);
             } catch (Throwable error) {
                 Log.w(TAG, "Python permission callback failed", error);
+            } finally {
+                if (result != null) {
+                    result.close();
+                }
             }
         });
     }

@@ -20,6 +20,13 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // pymobile loads Python extension modules from nativeLibraryDir.
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false

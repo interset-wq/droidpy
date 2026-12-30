@@ -4,8 +4,8 @@ Throwaway proof-of-concept for the clean-room CPython runtime. M6.1 proved the
 runtime starts and passes the size/speed gate G3. M6.2 adds versioned payload
 packaging, atomic installation, native extension loading and first-start
 measurements. M6.3 adds the JNI typed bridge; M6.4 adds the curated
-Python-to-Java platform layer. This is not wired into `pymobile` production
-yet (M6.5).
+Python-to-Java platform layer. M6.5 later wired this design into `pymobile`
+production; this directory remains the historical spike and baseline.
 
 The runtime uses the cached official CPython 3.14.8 Android prefix (PEP 738;
 `~/.cache/pymobile/wheel-build/pythons/python-3.14.8-<triple>/prefix`) and a
@@ -242,14 +242,16 @@ Results:
   package: arm64 PASS (`payload id=cp314-arm64-v8a-ed0237b23775`,
   `copy_ms=52 total_ms=57`, stale cleanup `stale_removed=1`).
 - `tests/test_bindings.py` adds `test_jni_runtime_generation` and keeps the
-  default Chaquopy golden output unchanged.
+  default golden output unchanged at the time (M6.5 later moved the default
+  to the pymobile backend).
 
 Not verified in M6.3: PhantomReference GC fallback is not triggered by the
 stress test because deterministic `PymobileScope` closing releases all
 temporary handles (and Huawei's `System.gc()` did not visibly collect during
 the test); the fallback exists for handles created outside generated scopes.
-Production `pymobile bind` integration and payload AAR packaging remain for
-M6.5; the default generator backend is still Chaquopy.
+Production `pymobile bind` integration and payload AAR packaging were
+completed in M6.5; at the time of this M6.3 spike the default generator
+backend was still the previous one.
 
 ## M6.4 results (Python-to-Java platform layer)
 
@@ -304,8 +306,9 @@ asserted (it shares URI resolution, provider readback and validation with
 `share_file`, whose chooser launch passed on both targets); the MediaStore
 API 24-28 legacy branch is not device verified (both targets are API 31/36);
 and arbitrary Java interop is intentionally not provided (no `pyjnius`).
-Production `pymobile` integration and payload AAR packaging remain for
-M6.5; the default generator backend is still Chaquopy.
+Production `pymobile` integration and payload AAR packaging were completed
+in M6.5; at the time of this spike the default generator backend was still
+the previous one.
 
 ## Gate G3 status
 
@@ -323,7 +326,8 @@ M6.3 and M6.4 are complete, proceed to M6.5.
 - `open_file` chooser/viewer launch and the MediaStore API 24-28 legacy
   branch (M6.4); arbitrary Java interop is intentionally not provided.
 - Production `pymobile` integration, multi-core sharing, and removing
-  Chaquopy from generated projects (M6.5).
+  Chaquopy from generated projects were completed in M6.5 outside this
+  historical spike (see root README/ROADMAP).
 - A full signed APK-to-APK upgrade with a changed `payload_id` (fresh
   install, stale-cleanup, repair and an upgrade path with a planted old
   payload directory were exercised directly; the same payload id is reused

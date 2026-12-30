@@ -51,7 +51,10 @@ def to_bytes(value):
 '''
 
 _PYTHON_RUNTIME_FILENAME = "_pymobile_runtime.py"
-_ACTIVE_RUNTIME = "chaquopy"
+
+
+def java_str_for_codegen(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 _JAVA_KEYWORDS = {
     "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char",
@@ -1196,7 +1199,7 @@ def _emit_py_to_java(
     boxed: bool = False,
     context: str,
 ) -> str:
-    """Emit code converting PyObject ``expr`` into Java variable ``name``."""
+    """Emit code converting PymobileObject ``expr`` into Java variable ``name``."""
     kind = type_ref.kind
     java_type = _java_type(type_ref, boxed=boxed)
     if kind == "none":
@@ -1230,7 +1233,7 @@ def _emit_py_to_java(
         item_name = writer.fresh("item")
         inner_java = _java_type(inner, boxed=True)
         writer.line(f"{java_type} {name} = new ArrayList<>();")
-        writer.begin(f"for (PyObject {item_name} : {expr}.asList()) {{")
+        writer.begin(f"for (PymobileObject {item_name} : {expr}.asList()) {{")
         converted = writer.fresh("element")
         _emit_py_to_java(writer, item_name, inner, converted, boxed=True, context=context)
         writer.line(f"{name}.add({converted});")
@@ -1239,7 +1242,7 @@ def _emit_py_to_java(
         inner = type_ref.args[0]
         entry_name = writer.fresh("entry")
         writer.line(f"{java_type} {name} = new HashMap<>();")
-        writer.begin(f"for (Map.Entry<PyObject, PyObject> {entry_name} : {expr}.asMap().entrySet()) {{")
+        writer.begin(f"for (Map.Entry<PymobileObject, PymobileObject> {entry_name} : {expr}.asMap().entrySet()) {{")
         converted = writer.fresh("value")
         _emit_py_to_java(writer, f"{entry_name}.getValue()", inner, converted, boxed=True, context=context)
         writer.line(f"{name}.put({entry_name}.getKey().toString(), {converted});")
@@ -1252,14 +1255,14 @@ def _emit_py_to_java(
         writer.line(f"{java_type} {name} = {java_type}.fromPython({expr});")
     elif kind == "callable":
         fn_name = writer.fresh("callback")
-        writer.line(f"final PyObject {fn_name} = {expr};")
+        writer.line(f"final PymobileObject {fn_name} = {expr};")
         assert type_ref.name is not None and type_ref.returns is not None
         writer.begin(f"{java_type} {name} = new {type_ref.name}() {{")
         arg_decls = []
         for index, param_type in enumerate(type_ref.args):
             arg_decls.append(f"{_java_type(param_type)} arg{index}")
         writer.begin(f"@Override public {_java_type(type_ref.returns)} call({', '.join(arg_decls)}) {{")
-        if _ACTIVE_RUNTIME == "jni":
+        if True:
             writer.begin("try (PymobileScope scope = PymobileScope.open()) {")
         writer.begin("try {")
         py_args: list[str] = []
@@ -1273,7 +1276,7 @@ def _emit_py_to_java(
             writer.line("return;")
         else:
             out_name = writer.fresh("out")
-            writer.line(f"PyObject {out_name} = {call_expr};")
+            writer.line(f"PymobileObject {out_name} = {call_expr};")
             ret_var = writer.fresh("result")
             _emit_py_to_java(writer, out_name, type_ref.returns, ret_var, boxed=False, context=context)
             writer.line(f"return {ret_var};")
@@ -1282,7 +1285,7 @@ def _emit_py_to_java(
         writer.line(f'throw PymobileException.from(e, "{context}$callback");')
         writer.level -= 1
         writer.end("}")
-        if _ACTIVE_RUNTIME == "jni":
+        if True:
             writer.end("}")
         writer.end("}")
         writer.end("};")
@@ -1323,7 +1326,7 @@ def _emit_java_to_py(
         inner_java = _java_type(inner, boxed=True)
         list_name = writer.fresh("list")
         item_name = writer.fresh("item")
-        writer.line(f"PyObject {list_name} = PymobileRuntime.newList();")
+        writer.line(f"PymobileObject {list_name} = PymobileRuntime.newList();")
         writer.begin(f"for ({inner_java} {item_name} : {expr}) {{")
         py_item = writer.fresh("pyItem")
         _emit_java_to_py(writer, item_name, inner, py_item, context=context)
@@ -1335,7 +1338,7 @@ def _emit_java_to_py(
         inner_java = _java_type(inner, boxed=True)
         dict_name = writer.fresh("dict")
         entry_name = writer.fresh("entry")
-        writer.line(f"PyObject {dict_name} = PymobileRuntime.newDict();")
+        writer.line(f"PymobileObject {dict_name} = PymobileRuntime.newDict();")
         writer.begin(f"for (Map.Entry<String, {inner_java}> {entry_name} : {expr}.entrySet()) {{")
         py_value = writer.fresh("pyValue")
         _emit_java_to_py(writer, f"{entry_name}.getValue()", inner, py_value, context=context)
@@ -1357,186 +1360,10 @@ def _emit_java_to_py(
     return name
 
 
-def _render_runtime(
-    namespace: str, client_class: str, shared_runtime: dict | None = None
-) -> str:
-    runtime_import = ""
-    if shared_runtime is not None:
-        runtime_import = "import io.github.intersetwq.pymobile.runtime.PymobileRuntimeHost;\n"
-    if shared_runtime is not None:
-        init_runtime = (
-            "        PymobileRuntimeHost.ensureCore(\n"
-            "                application,\n"
-            f'                "{shared_runtime["core_id"]}",\n'
-            f'                "{shared_runtime["asset_path"]}");'
-        )
-        platform_import = ""
-    else:
-        init_runtime = (
-            "        if (!Python.isStarted()) {\n"
-            "            Python.start(new AndroidPlatform(application));\n"
-            "        }"
-        )
-        platform_import = "import com.chaquo.python.android.AndroidPlatform;\n"
-    return f'''package {namespace};
-
-import android.content.Context;
-import android.content.pm.ApplicationInfo;
-
-import com.chaquo.python.PyObject;
-import com.chaquo.python.Python;
-{platform_import}{runtime_import}
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.function.Supplier;
-
-/** Generated by pymobile. Do not edit. */
-final class PymobileRuntime {{
-    private static final Map<String, PyObject> MODULES = new ConcurrentHashMap<>();
-    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(runnable -> {{
-        Thread thread = new Thread(runnable, "pymobile-call");
-        thread.setDaemon(true);
-        return thread;
-    }});
-    private static volatile PyObject helper;
-    private static volatile PyObject noneValue;
-
-    private PymobileRuntime() {{}}
-
-    static synchronized void initialize(Context context) {{
-        if (context == null) {{
-            throw new IllegalArgumentException("context is required");
-        }}
-        Context application = context.getApplicationContext();
-{init_runtime}
-        boolean debuggable =
-                (application.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        PymobileHandles.setDebug(debuggable);
-    }}
-
-    static boolean isStarted() {{
-        return Python.isStarted();
-    }}
-
-    static void ensureStarted() {{
-        if (!Python.isStarted()) {{
-            throw new IllegalStateException(
-                    "Python runtime is not started; call {client_class}.initialize(context) "
-                            + "or the service bridge start method first");
-        }}
-    }}
-
-    private static PyObject helper() {{
-        ensureStarted();
-        PyObject value = helper;
-        if (value == null) {{
-            synchronized (PymobileRuntime.class) {{
-                value = helper;
-                if (value == null) {{
-                    value = Python.getInstance().getModule("_pymobile_runtime");
-                    helper = value;
-                }}
-            }}
-        }}
-        return value;
-    }}
-
-    static PyObject module(String name) {{
-        ensureStarted();
-        PyObject existing = MODULES.get(name);
-        if (existing != null) {{
-            return existing;
-        }}
-        PyObject loaded = Python.getInstance().getModule(name);
-        PyObject raced = MODULES.putIfAbsent(name, loaded);
-        return raced != null ? raced : loaded;
-    }}
-
-    static PyObject getAttr(PyObject target, String name) {{
-        return helper().callAttr("get_attr", target, name);
-    }}
-
-    static void setAttr(PyObject target, String name, Object value) {{
-        helper().callAttr("set_attr", target, name, value);
-    }}
-
-    static boolean hasAttr(PyObject target, String name) {{
-        return helper().callAttr("has_attr", target, name).toBoolean();
-    }}
-
-    static boolean isNone(PyObject value) {{
-        return helper().callAttr("is_none", value).toBoolean();
-    }}
-
-    static PyObject none() {{
-        PyObject value = noneValue;
-        if (value == null) {{
-            synchronized (PymobileRuntime.class) {{
-                value = noneValue;
-                if (value == null) {{
-                    value = helper().callAttr("none");
-                    noneValue = value;
-                }}
-            }}
-        }}
-        return value;
-    }}
-
-    static PyObject newList() {{
-        ensureStarted();
-        return Python.getInstance().getBuiltins().callAttr("list");
-    }}
-
-    static PyObject newDict() {{
-        ensureStarted();
-        return Python.getInstance().getBuiltins().callAttr("dict");
-    }}
-
-    static PyObject getClass(String moduleName, String className) {{
-        return getAttr(module(moduleName), className);
-    }}
-
-    static PyObject enumMember(String moduleName, String enumName, String member) {{
-        return getAttr(getClass(moduleName, enumName), member);
-    }}
-
-    static PyObject wrapCallback(Object callback, String method) {{
-        if (callback == null) {{
-            return none();
-        }}
-        return helper().callAttr("wrap_callback", PyObject.fromJava(callback), method);
-    }}
-
-    static PyObject toPythonBytes(byte[] value) {{
-        return helper().callAttr("to_bytes", value);
-    }}
-
-    static byte[] fromPythonBytes(PyObject value) {{
-        return helper().callAttr("to_bytes", value).toJava(byte[].class);
-    }}
-
-    static <T> CompletableFuture<T> async(Supplier<T> supplier) {{
-        CompletableFuture<T> future = new CompletableFuture<>();
-        EXECUTOR.execute(() -> {{
-            try {{
-                future.complete(supplier.get());
-            }} catch (Throwable error) {{
-                future.completeExceptionally(error);
-            }}
-        }});
-        return future;
-    }}
-}}
-'''
-
-
 def _render_handles(namespace: str) -> str:
     return f'''package {namespace};
 
-import com.chaquo.python.PyObject;
+import io.github.intersetwq.pymobile.runtime.PymobileObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1548,11 +1375,11 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Generated by pymobile. Do not edit. */
 final class PymobileHandles {{
     private static final class Entry {{
-        final PyObject object;
+        final PymobileObject object;
         final String typeName;
         final String allocation;
 
-        Entry(PyObject object, String typeName, String allocation) {{
+        Entry(PymobileObject object, String typeName, String allocation) {{
             this.object = object;
             this.typeName = typeName;
             this.allocation = allocation;
@@ -1573,14 +1400,15 @@ final class PymobileHandles {{
         return debugEnabled;
     }}
 
-    static long register(PyObject object, String typeName) {{
+    static long register(PymobileObject object, String typeName) {{
+        object.persist();
         long id = NEXT_ID.incrementAndGet();
         String allocation = debugEnabled ? captureAllocation() : null;
         LIVE.put(id, new Entry(object, typeName, allocation));
         return id;
     }}
 
-    static PyObject acquire(long id) {{
+    static PymobileObject acquire(long id) {{
         Entry entry = LIVE.get(id);
         if (entry == null) {{
             throw new IllegalStateException("pymobile handle " + id + " has already been closed");
@@ -1642,7 +1470,7 @@ final class PymobileHandles {{
 def _render_exception(namespace: str) -> str:
     return f'''package {namespace};
 
-import com.chaquo.python.PyException;
+import io.github.intersetwq.pymobile.runtime.PyException;
 
 /** Generated by pymobile. Do not edit. */
 public final class PymobileException extends RuntimeException {{
@@ -1729,7 +1557,8 @@ def _render_pojo(pojo: PojoModel, namespace: str) -> str:
     writer = _Writer()
     writer.line(f"package {namespace};")
     writer.line()
-    writer.line("import com.chaquo.python.PyObject;")
+    writer.line("import io.github.intersetwq.pymobile.runtime.PymobileObject;")
+    writer.line("import io.github.intersetwq.pymobile.runtime.PymobileScope;")
     writer.line()
     writer.line("import java.util.ArrayList;")
     writer.line("import java.util.Arrays;")
@@ -1806,7 +1635,7 @@ def _render_pojo(pojo: PojoModel, namespace: str) -> str:
     writer.line("return " + " + ".join(pieces) + ";")
     writer.end("}")
     writer.line()
-    writer.begin(f"static {pojo.name} fromPython(PyObject value) {{")
+    writer.begin(f"static {pojo.name} fromPython(PymobileObject value) {{")
     args = []
     for field in pojo.fields:
         var = writer.fresh("field")
@@ -1821,8 +1650,8 @@ def _render_pojo(pojo: PojoModel, namespace: str) -> str:
     writer.line(f"return new {pojo.name}({', '.join(args)});")
     writer.end("}")
     writer.line()
-    writer.begin("PyObject toPython() {")
-    writer.line(f'PyObject cls = PymobileRuntime.getClass("{pojo.module}", "{pojo.name}");')
+    writer.begin("PymobileObject toPython() {")
+    writer.line(f'PymobileObject cls = PymobileRuntime.getClass("{pojo.module}", "{pojo.name}");')
     args = []
     for field in pojo.fields:
         var = writer.fresh("field")
@@ -1844,7 +1673,7 @@ def _render_enum(enum: EnumModel, namespace: str) -> str:
     writer = _Writer()
     writer.line(f"package {namespace};")
     writer.line()
-    writer.line("import com.chaquo.python.PyObject;")
+    writer.line("import io.github.intersetwq.pymobile.runtime.PymobileObject;")
     writer.line()
     writer.line(f"/** Generated by pymobile from enum {enum.module}.{enum.name}. Do not edit. */")
     writer.begin(f"public enum {enum.name} {{")
@@ -1852,7 +1681,7 @@ def _render_enum(enum: EnumModel, namespace: str) -> str:
         suffix = ";" if index == len(enum.members) - 1 else ","
         writer.line(member + suffix)
     writer.line()
-    writer.begin(f"static {enum.name} fromPython(PyObject value) {{")
+    writer.begin(f"static {enum.name} fromPython(PymobileObject value) {{")
     writer.line('String member = PymobileRuntime.getAttr(value, "name").toString();')
     writer.begin(f"for ({enum.name} candidate : values()) {{")
     writer.line("if (candidate.name().equals(member)) {")
@@ -1862,7 +1691,7 @@ def _render_enum(enum: EnumModel, namespace: str) -> str:
     writer.line(f'throw new IllegalArgumentException("unknown {enum.name} member: " + member);')
     writer.end("}")
     writer.line()
-    writer.begin("PyObject toPython() {")
+    writer.begin("PymobileObject toPython() {")
     writer.line(f'return PymobileRuntime.enumMember("{enum.module}", "{enum.name}", name());')
     writer.end("}")
     writer.end("}")
@@ -1897,14 +1726,14 @@ def _render_call(
         writer.line("return;")
         return
     result = writer.fresh("result")
-    writer.line(f"PyObject {result} = {call_expr};")
+    writer.line(f"PymobileObject {result} = {call_expr};")
     converted = writer.fresh("value")
     _emit_py_to_java(writer, result, returns, converted, boxed=False, context=context)
     writer.line(f"return {converted};")
 
 
 def _render_client_method(
-    writer: _Writer, function: FunctionModel, namespace: str, runtime: str = "chaquopy"
+    writer: _Writer, function: FunctionModel, namespace: str, runtime: str = "pymobile"
 ) -> None:
     params = ", ".join(f"{_java_type(param.type)} {param.java_name}" for param in function.params)
     writer.begin(f"public static {_java_type(function.returns)} {function.java_name}({params}) {{")
@@ -1913,7 +1742,7 @@ def _render_client_method(
     writer.line("PymobileRuntime.ensureStarted();")
     writer.begin("try {")
     writer.line(
-        f'PyObject function = PymobileRuntime.getAttr(PymobileRuntime.module("{function.module}"), '
+        f'PymobileObject function = PymobileRuntime.getAttr(PymobileRuntime.module("{function.module}"), '
         f'"{function.python_name}");'
     )
     py_args: list[str] = []
@@ -1959,14 +1788,15 @@ def _render_client_method(
     writer.line()
 
 
-def _render_client(model: BindingModel, namespace: str, runtime: str = "chaquopy") -> str:
+def _render_client(model: BindingModel, namespace: str, runtime: str = "pymobile") -> str:
     writer = _Writer()
     writer.line(f"package {namespace};")
     writer.line()
     writer.line("import android.content.Context;")
     writer.line()
-    writer.line("import com.chaquo.python.PyException;")
-    writer.line("import com.chaquo.python.PyObject;")
+    writer.line("import io.github.intersetwq.pymobile.runtime.PyException;")
+    writer.line("import io.github.intersetwq.pymobile.runtime.PymobileObject;")
+    writer.line("import io.github.intersetwq.pymobile.runtime.PymobileScope;")
     writer.line()
     writer.line("import java.util.ArrayList;")
     writer.line("import java.util.HashMap;")
@@ -2004,12 +1834,13 @@ def _render_client(model: BindingModel, namespace: str, runtime: str = "chaquopy
     return writer.render()
 
 
-def _render_handle(handle: HandleModel, namespace: str, runtime: str = "chaquopy") -> str:
+def _render_handle(handle: HandleModel, namespace: str, runtime: str = "pymobile") -> str:
     writer = _Writer()
     writer.line(f"package {namespace};")
     writer.line()
-    writer.line("import com.chaquo.python.PyException;")
-    writer.line("import com.chaquo.python.PyObject;")
+    writer.line("import io.github.intersetwq.pymobile.runtime.PyException;")
+    writer.line("import io.github.intersetwq.pymobile.runtime.PymobileObject;")
+    writer.line("import io.github.intersetwq.pymobile.runtime.PymobileScope;")
     writer.line()
     writer.line("import java.util.ArrayList;")
     writer.line("import java.util.HashMap;")
@@ -2028,7 +1859,7 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "chaquopy
         writer.begin("try (PymobileScope scope = PymobileScope.open()) {")
     writer.line("PymobileRuntime.ensureStarted();")
     writer.begin("try {")
-    writer.line(f'PyObject cls = PymobileRuntime.getClass("{handle.module}", "{handle.name}");')
+    writer.line(f'PymobileObject cls = PymobileRuntime.getClass("{handle.module}", "{handle.name}");')
     py_args: list[str] = []
     for param in handle.init_params:
         var = writer.fresh("pyArg")
@@ -2040,7 +1871,7 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "chaquopy
             context=f"{handle.module}.{handle.name}.__init__",
         )
         py_args.append(var)
-    writer.line(f"PyObject instance = cls.call({', '.join(py_args)});")
+    writer.line(f"PymobileObject instance = cls.call({', '.join(py_args)});")
     writer.line(f'this.handle = PymobileHandles.register(instance, "{handle.module}.{handle.name}");')
     writer.end("} catch (PyException e) {")
     writer.level += 1
@@ -2055,13 +1886,13 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "chaquopy
     writer.line("this.handle = handle;")
     writer.end("}")
     writer.line()
-    writer.begin(f"static {handle.name} fromPython(PyObject value) {{")
+    writer.begin(f"static {handle.name} fromPython(PymobileObject value) {{")
     writer.line(
         f'return new {handle.name}(PymobileHandles.register(value, "{handle.module}.{handle.name}"));'
     )
     writer.end("}")
     writer.line()
-    writer.begin("PyObject pythonObject() {")
+    writer.begin("PymobileObject pythonObject() {")
     writer.begin("if (closed) {")
     writer.line(f'throw new IllegalStateException("{handle.name} is closed");')
     writer.end("}")
@@ -2073,7 +1904,7 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "chaquopy
         writer.begin(f"public {_java_type(method.returns)} {method.java_name}({params}) {{")
         if runtime == "jni":
             writer.begin("try (PymobileScope scope = PymobileScope.open()) {")
-        writer.line("PyObject target = pythonObject();")
+        writer.line("PymobileObject target = pythonObject();")
         writer.begin("try {")
         py_args: list[str] = []
         for param in method.params:
@@ -2121,9 +1952,9 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "chaquopy
         writer.begin(f"public {_java_type(prop.type)} {prop.getter}() {{")
         if runtime == "jni":
             writer.begin("try (PymobileScope scope = PymobileScope.open()) {")
-        writer.line("PyObject target = pythonObject();")
+        writer.line("PymobileObject target = pythonObject();")
         writer.begin("try {")
-        writer.line(f'PyObject value = PymobileRuntime.getAttr(target, "{prop.python_name}");')
+        writer.line(f'PymobileObject value = PymobileRuntime.getAttr(target, "{prop.python_name}");')
         converted = writer.fresh("value")
         _emit_py_to_java(
             writer,
@@ -2148,7 +1979,7 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "chaquopy
             writer.begin(f"public void {prop.setter}({_java_type(prop.type)} value) {{")
             if runtime == "jni":
                 writer.begin("try (PymobileScope scope = PymobileScope.open()) {")
-            writer.line("PyObject target = pythonObject();")
+            writer.line("PymobileObject target = pythonObject();")
             writer.begin("try {")
             py_value = writer.fresh("pyValue")
             _emit_java_to_py(
@@ -2179,7 +2010,7 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "chaquopy
     writer.line("closed = true;")
     writer.begin("try {")
     if handle.has_close:
-        writer.line("PyObject target = PymobileHandles.acquire(handle);")
+        writer.line("PymobileObject target = PymobileHandles.acquire(handle);")
         writer.begin('if (PymobileRuntime.hasAttr(target, "close")) {')
         writer.line('target.callAttr("close");')
         writer.end("}")
@@ -2201,7 +2032,23 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "chaquopy
     return writer.render()
 
 
-def _render_runtime_jni(namespace: str, client_class: str) -> str:
+def _render_runtime_jni(
+    namespace: str, client_class: str, shared_runtime: dict | None = None
+) -> str:
+    host_import = (
+        "import io.github.intersetwq.pymobile.runtime.PymobileRuntimeHost;\n"
+        if shared_runtime is not None
+        else ""
+    )
+    if shared_runtime is not None:
+        init_runtime = (
+            "        PymobileRuntimeHost.ensureCore(\n"
+            "                application,\n"
+            f"                {java_str_for_codegen(shared_runtime['core_id'])},\n"
+            f"                {java_str_for_codegen(shared_runtime['asset_path'])});"
+        )
+    else:
+        init_runtime = "        PymobileBridge.initialize(application);"
     return f"""package {namespace};
 
 import android.content.Context;
@@ -2209,7 +2056,7 @@ import android.content.pm.ApplicationInfo;
 
 import io.github.intersetwq.pymobile.runtime.PymobileBridge;
 import io.github.intersetwq.pymobile.runtime.PymobileObject;
-
+{host_import}
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -2235,7 +2082,7 @@ final class PymobileRuntime {{
             throw new IllegalArgumentException("context is required");
         }}
         Context application = context.getApplicationContext();
-        PymobileBridge.initialize(application);
+{init_runtime}
         boolean debuggable =
                 (application.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         PymobileHandles.setDebug(debuggable);
@@ -2355,73 +2202,38 @@ final class PymobileRuntime {{
 def generate_bindings(
     config: ProjectConfig,
     shared_runtime: dict | None = None,
-    runtime: str = "chaquopy",
+    runtime: str = "pymobile",
 ) -> dict[str, str]:
     """Parse ``[bind]`` exports and return generated Java files keyed by filename."""
-    if runtime not in ("chaquopy", "jni"):
+    if runtime not in ("pymobile", "jni"):
         raise ValueError(f"unsupported bindings runtime: {runtime}")
     if not config.bind.exports:
         return {}
     parser = _Parser(config)
     model = parser.parse_exports(config.bind.exports)
     namespace = config.android.namespace
-    global _ACTIVE_RUNTIME
-    previous_runtime = _ACTIVE_RUNTIME
-    _ACTIVE_RUNTIME = runtime
-    try:
-        if runtime == "jni":
-            runtime_source = _render_runtime_jni(namespace, model.client_class)
-        else:
-            runtime_source = _render_runtime(namespace, model.client_class, shared_runtime)
-        files: dict[str, str] = {
-            "PymobileRuntime.java": runtime_source,
-            "PymobileHandles.java": _render_handles(namespace),
-            "PymobileException.java": _render_exception(namespace),
-            f"{model.client_class}.java": _render_client(model, namespace, runtime),
-        }
-        for pojo in model.pojos:
-            files[f"{pojo.name}.java"] = _render_pojo(pojo, namespace)
-        for enum in model.enums:
-            files[f"{enum.name}.java"] = _render_enum(enum, namespace)
-        for callback in model.callbacks:
-            files[f"{callback.name}.java"] = _render_callback(callback, namespace)
-        for handle in model.handles:
-            files[f"{handle.name}.java"] = _render_handle(handle, namespace, runtime)
-    finally:
-        _ACTIVE_RUNTIME = previous_runtime
-    if runtime == "jni":
-        converted: dict[str, str] = {}
-        for name, source in files.items():
-            if name == "PymobileRuntime.java":
-                converted[name] = source
-                continue
-            source = source.replace(
-                "import com.chaquo.python.PyObject;",
-                "import io.github.intersetwq.pymobile.runtime.PymobileObject;",
-            )
-            source = source.replace(
-                "import com.chaquo.python.PyException;",
-                "import io.github.intersetwq.pymobile.runtime.PyException;",
-            )
-            source = source.replace("PyObject", "PymobileObject")
-            if "import io.github.intersetwq.pymobile.runtime.PymobileObject;" in source:
-                source = source.replace(
-                    "import io.github.intersetwq.pymobile.runtime.PymobileObject;",
-                    "import io.github.intersetwq.pymobile.runtime.PymobileObject;\n"
-                    "import io.github.intersetwq.pymobile.runtime.PymobileScope;",
-                )
-            source = re.sub(
-                r"final PymobileObject (\w+) = (\w+);",
-                r"final PymobileObject \1 = PymobileRuntime.persist(\2);",
-                source,
-            )
-            source = source.replace(
-                "static long register(PymobileObject object, String typeName) {\n"
-                "        long id = NEXT_ID.incrementAndGet();",
-                "static long register(PymobileObject object, String typeName) {\n"
-                "        object.persist();\n"
-                "        long id = NEXT_ID.incrementAndGet();",
-            )
-            converted[name] = source
-        files = converted
-    return files
+    files: dict[str, str] = {
+        "PymobileRuntime.java": _render_runtime_jni(
+            namespace, model.client_class, shared_runtime
+        ),
+        "PymobileHandles.java": _render_handles(namespace),
+        "PymobileException.java": _render_exception(namespace),
+        f"{model.client_class}.java": _render_client(model, namespace),
+    }
+    for pojo in model.pojos:
+        files[f"{pojo.name}.java"] = _render_pojo(pojo, namespace)
+    for enum in model.enums:
+        files[f"{enum.name}.java"] = _render_enum(enum, namespace)
+    for callback in model.callbacks:
+        files[f"{callback.name}.java"] = _render_callback(callback, namespace)
+    for handle in model.handles:
+        files[f"{handle.name}.java"] = _render_handle(handle, namespace)
+    converted: dict[str, str] = {}
+    for name, source in files.items():
+        source = re.sub(
+            r"final PymobileObject (\w+) = (\w+);",
+            r"final PymobileObject \1 = PymobileRuntime.persist(\2);",
+            source,
+        )
+        converted[name] = source
+    return converted

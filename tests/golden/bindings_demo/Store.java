@@ -1,7 +1,8 @@
 package io.pymobile.demo;
 
-import com.chaquo.python.PyException;
-import com.chaquo.python.PyObject;
+import io.github.intersetwq.pymobile.runtime.PyException;
+import io.github.intersetwq.pymobile.runtime.PymobileObject;
+import io.github.intersetwq.pymobile.runtime.PymobileScope;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,10 +18,10 @@ public final class Store implements AutoCloseable {
     public Store(String root, long limit) {
         PymobileRuntime.ensureStarted();
         try {
-            PyObject cls = PymobileRuntime.getClass("demo.api", "Store");
+            PymobileObject cls = PymobileRuntime.getClass("demo.api", "Store");
             Object pyArg1 = root;
             Object pyArg2 = limit;
-            PyObject instance = cls.call(pyArg1, pyArg2);
+            PymobileObject instance = cls.call(pyArg1, pyArg2);
             this.handle = PymobileHandles.register(instance, "demo.api.Store");
         } catch (PyException e) {
             throw PymobileException.from(e, "demo.api.Store.__init__");
@@ -31,11 +32,11 @@ private Store(long handle) {
     this.handle = handle;
 }
 
-static Store fromPython(PyObject value) {
+static Store fromPython(PymobileObject value) {
     return new Store(PymobileHandles.register(value, "demo.api.Store"));
 }
 
-PyObject pythonObject() {
+PymobileObject pythonObject() {
     if (closed) {
         throw new IllegalStateException("Store is closed");
     }
@@ -43,7 +44,7 @@ PyObject pythonObject() {
 }
 
 public void add(Item item) {
-    PyObject target = pythonObject();
+    PymobileObject target = pythonObject();
     try {
         Object pyArg3 = item.toPython();
         target.callAttr("add", pyArg3);
@@ -58,10 +59,10 @@ return PymobileRuntime.<Void>async(() -> { add(item); return null; });
 }
 
 public Item get(long itemId) {
-PyObject target = pythonObject();
+PymobileObject target = pythonObject();
 try {
     Object pyArg4 = itemId;
-    PyObject result5 = target.callAttr("get", pyArg4);
+    PymobileObject result5 = target.callAttr("get", pyArg4);
     Item value6;
     if (PymobileRuntime.isNone(result5)) {
         value6 = null;
@@ -80,9 +81,9 @@ return PymobileRuntime.<Item>async(() -> get(itemId));
 }
 
 public long getSize() {
-PyObject target = pythonObject();
+PymobileObject target = pythonObject();
 try {
-PyObject value = PymobileRuntime.getAttr(target, "size");
+PymobileObject value = PymobileRuntime.getAttr(target, "size");
 long value8 = value.toLong();
 return value8;
 } catch (PyException e) {
@@ -91,9 +92,9 @@ throw PymobileException.from(e, "demo.api.Store.size");
 }
 
 public String getLabel() {
-PyObject target = pythonObject();
+PymobileObject target = pythonObject();
 try {
-PyObject value = PymobileRuntime.getAttr(target, "label");
+PymobileObject value = PymobileRuntime.getAttr(target, "label");
 String value9 = value.toString();
 return value9;
 } catch (PyException e) {
@@ -102,7 +103,7 @@ throw PymobileException.from(e, "demo.api.Store.label");
 }
 
 public void setLabel(String value) {
-PyObject target = pythonObject();
+PymobileObject target = pythonObject();
 try {
 Object pyValue10 = value;
 PymobileRuntime.setAttr(target, "label", pyValue10);
@@ -117,7 +118,7 @@ return;
 }
 closed = true;
 try {
-PyObject target = PymobileHandles.acquire(handle);
+PymobileObject target = PymobileHandles.acquire(handle);
 if (PymobileRuntime.hasAttr(target, "close")) {
 target.callAttr("close");
 }

@@ -41,7 +41,7 @@ android {
 
     packaging {
         jniLibs {
-            // Chaquopy loads the Python runtime from extracted native libraries.
+            // The pymobile loader imports Python extension modules from nativeLibraryDir.
             useLegacyPackaging = true
             excludes += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
                 .filter { it != androidAbi }

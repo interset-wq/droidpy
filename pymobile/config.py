@@ -11,7 +11,7 @@ CONFIG_FILENAME = "pymobile.toml"
 #: Default PEP 503 index consulted when ``[python] bundled_index = true``.
 DEFAULT_BUNDLED_INDEX_URL = "https://interset-wq.github.io/pymobile-toolchain/simple/"
 SUPPORTED_PYTHON_VERSIONS = ("3.10", "3.11", "3.12", "3.13", "3.14", "3.15")
-#: Chaquopy 17 only ships 64-bit runtimes for Python 3.12 and newer.
+#: pymobile ships 64-bit CPython runtimes only.
 SUPPORTED_ABIS = ("arm64-v8a", "x86_64")
 MIN_SDK_FLOOR = 24
 
@@ -67,6 +67,7 @@ class AndroidConfig:
     min_sdk: int = MIN_SDK_FLOOR
     compile_sdk: int = 36
     python_version: str = "3.14"
+    runtime: str = "pymobile"
     build_python: str | None = None
     extras: ExtrasConfig = field(default_factory=ExtrasConfig)
 
@@ -135,7 +136,7 @@ class ProjectConfig:
 
     @property
     def index_urls(self) -> tuple[str, ...]:
-        """PEP 503 indexes consulted before PyPI/Chaquopy (URLs or local paths)."""
+        """PEP 503 indexes consulted before PyPI (URLs or local paths)."""
         urls: list[str] = []
         if self.index_url:
             urls.append(self.index_url)
@@ -351,6 +352,9 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
         raise ConfigError(
             f"[android] python_version must be one of: {', '.join(SUPPORTED_PYTHON_VERSIONS)}"
         )
+    runtime = android_table.get("runtime", "pymobile")
+    if runtime != "pymobile":
+        raise ConfigError(f'[android] runtime must be "pymobile" (got {runtime!r})')
     build_python = android_table.get("build_python")
     if build_python is not None and (not isinstance(build_python, str) or not build_python.strip()):
         raise ConfigError("[android] build_python must be a non-empty path")
@@ -395,6 +399,7 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
             min_sdk=min_sdk,
             compile_sdk=compile_sdk,
             python_version=python_version,
+            runtime=runtime,
             build_python=build_python.strip() if build_python else None,
             extras=extras_config,
         ),

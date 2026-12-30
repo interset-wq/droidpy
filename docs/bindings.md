@@ -103,34 +103,34 @@ QilvClient.runWithProgress(3, (percent, message) -> {
 });
 ```
 
-Java implementations are passed to Python through `PyObject.fromJava` and
-wrapped as a Python callable by the bundled `_pymobile_runtime` helper. A
+Java implementations are wrapped as a Python callable by
+`PymobileBridge.wrapCallback` through the `PymobileObject` bridge. A
 `Callable` return type generates the same kind of interface, and the returned
 Java value is a proxy that invokes the Python callable and converts arguments
 and results.
 
-> **M6.3 experimental backend:** `generate_bindings(config, runtime="jni")`
-> emits the same typed Java API against `PymobileObject` and
-> `io.github.intersetwq.pymobile.runtime.*` for the clean-room runtime spike
-> in `experiments/m6_runtime_spike/typed-app`. The default `pymobile bind`
-> backend remains Chaquopy until M6.5; the consumer-facing API is identical.
+`generate_bindings` uses the pymobile JNI runtime by default (the M6.3 name
+`runtime="jni"` is still accepted as an alias). Generated code imports only
+`io.github.intersetwq.pymobile.runtime.PymobileBridge`,
+`PymobileObject`, `PymobileScope` and `PyException`; no third-party Java
+bridge is required.
 
 ## Exceptions
 
-Generated calls catch Chaquopy's `PyException` and throw the generated
-`PymobileException` (a `RuntimeException`). It exposes:
+Generated calls catch the runtime `io.github.intersetwq.pymobile.runtime.PyException`
+and throw the generated `PymobileException` (a `RuntimeException`). It exposes:
 
 - `getPythonType()` - exception class name, for example `ValueError`;
 - `getPythonMessage()` - exception message text;
 - `getPythonTraceback()` - Python traceback trimmed to 40 lines / 6000
   characters;
-- the original `PyException` as the cause.
+- the original runtime `PyException` as the cause.
 
 ## Threading rules
 
 - Every generated call enters Python synchronously on the calling thread and
-  holds the GIL for the duration of the Python call, just like a normal
-  Chaquopy call.
+  holds the GIL for the duration of the Python call. Temporary handles are
+  released deterministically through a thread-local `PymobileScope`.
 - Do not run blocking or long-running Python calls on the Android main
   thread. Every exported function and bound method also gets a
   `<name>Async(...)` wrapper returning `CompletableFuture<BoxedResult>` (or
@@ -188,21 +188,24 @@ decorators that wrap functions, generators, and dynamic FFI.
 ## Verification
 
 Verified on 2026-12-30 with the `qilv_core` example and
-`tests/android-consumer`:
+`tests/android-consumer` on the M6.5 self-hosted runtime:
 
-- `pymobile bind --abis x86_64` and `--abis arm64-v8a` each built a 12.5 MB
-  AAR containing `QilvCore`, `QilvClient`, `Track`, `TrackStatus`,
-  `TrackStore`, both callback interfaces and `PymobileException`.
+- `pymobile bind --abis arm64-v8a` built a 9,449,346 B AAR and
+  `--abis x86_64` built a 9,705,137 B AAR, each containing `QilvCore`,
+  `QilvClient`, `Track`, `TrackStatus`, `TrackStore`, both callback
+  interfaces, `PymobileException`, the generated extras and the embedded
+  CPython runtime/platform layer.
 - The `x86_64` `notes_test` emulator (Android 16, API 36) and the physical
   `arm64-v8a` Huawei DIO-AN00 (Android 12) both passed the HTTP service
-  checks and the typed checks: create/list/find/delete, dataclass, enum,
-  list/map/bytes/Optional conversions, callbacks in both directions,
-  `CompletableFuture` wrappers, `ValueError`/`TypeError` mapping, handle
-  properties, leak report, idempotent close and use-after-close rejection.
-  Both logged `PYMOBILE_TYPED_RESULT: PASS` and `PYMOBILE_TEST_RESULT: PASS`.
-- Host tests: 115 passed, 5 skipped (offline), including golden Java output,
-  validation failures with `path:line`, CLI rejection before Gradle, and
-  `[bind]` config parsing.
+  checks, typed checks and extras checks: create/list/find/delete,
+  dataclass/enum/list/map/bytes/Optional conversions, callbacks in both
+  directions, `CompletableFuture` wrappers, `ValueError`/`TypeError` mapping,
+  handle properties, leak report, idempotent close and use-after-close
+  rejection. Both logged `PYMOBILE_TYPED_RESULT: PASS`,
+  `PYMOBILE_EXTRAS_RESULT: PASS` and `PYMOBILE_TEST_RESULT: PASS`.
+- Host tests: 140 passed, 5 skipped (offline), including golden Java output
+  for the pymobile backend, validation failures with `path:line`, CLI
+  rejection before Gradle, runtime payload tests and `[bind]` config parsing.
 - Not compiled/verified in this pass: Kotlin-specific snippets (the consumer
   is Java); binding constructs outside the supported subset above; concurrent
   use of the same Python object without its own synchronization.

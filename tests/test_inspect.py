@@ -17,12 +17,12 @@ def make_aar(path: Path, *, with_bridge: bool = True) -> None:
     classes = io.BytesIO()
     with zipfile.ZipFile(classes, "w") as jar:
         jar.writestr("com/example/demo/Core.class", b"fake")
-        jar.writestr("com/chaquo/python/Python.class", b"fake")
+        jar.writestr("io/github/intersetwq/pymobile/runtime/PymobileBridge.class", b"fake")
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("jni/arm64-v8a/libpython3.14.so", b"so")
         archive.writestr("jni/arm64-v8a/libsqlite3_python.so", b"so")
         archive.writestr("jni/x86_64/libpython3.14.so", b"so")
-        archive.writestr("assets/chaquopy/stdlib-common.imy", b"imy")
+        archive.writestr("assets/pymobile/manifest.json", b"{}")
         if with_bridge:
             archive.writestr("classes.jar", classes.getvalue())
         archive.writestr("AndroidManifest.xml", b"<manifest/>")

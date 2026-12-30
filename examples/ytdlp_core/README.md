@@ -4,7 +4,7 @@
 
 - Requirements: `yt-dlp==2026.12.12` (pure Python wheel) and `certifi==2026.11.20` for the CA bundle used by yt-dlp's HTTPS requests.
 - Extras: `[android.extras]` enables `files`, `permissions`, `foreground_service` and `recovery`; `recovery` ships `pymobile_recovery.py` in the AAR and journals jobs in `<data_dir>/jobs.json`.
-- Runtime: CPython 3.14 from Chaquopy, `arm64-v8a` and `x86_64` in `pymobile.toml`; build one ABI at a time with `pymobile bind --abis <abi>`.
+- Runtime: self-hosted CPython 3.14 payload from pymobile, `arm64-v8a` and `x86_64` in `pymobile.toml`; build one ABI at a time with `pymobile bind --abis <abi>`.
 - The server is the standard library `ThreadingHTTPServer` bound to `127.0.0.1` on an ephemeral port.
 
 ## HTTP API
@@ -38,7 +38,7 @@ yt-dlp formats are grouped by whether they can be saved in-process without ffmpe
 - `state`: `queued` → `extracting` (validation extraction) → `queued` (format validated) → `downloading` → `processing` → `finished`, or `error` / `cancelled`. Jobs left in an active state when the process stops are marked `interrupted` at the next `start()` and surfaced through `/api/v1/jobs` (they are not auto-resumed).
 - `progress` is `downloaded / total` when the byte total is known, otherwise `fragment_index / fragment_count` for HLS, otherwise `null` (indeterminate).
 - The download first extracts info to validate the chosen `format_id`, then extracts once more with that format fixed. Reusing the validation info is unsafe: a processed info dict already carries yt-dlp's default `requested_formats` selection, which would download the wrong stream.
-- yt-dlp is configured with `noplaylist`, `quit`, `no_warnings`, `noprogress` and `js_runtimes: {}`. External JS runtimes need subprocesses, which Android/Chaquopy cannot provide, so yt-dlp's YouTube challenge solver is disabled.
+- yt-dlp is configured with `noplaylist`, `quit`, `no_warnings`, `noprogress` and `js_runtimes: {}`. External JS runtimes need subprocesses, which the in-process Android runtime cannot provide, so yt-dlp's YouTube challenge solver is disabled.
 
 ## Build
 
@@ -50,7 +50,7 @@ PYTHONPATH=. python3 -m pymobile bind -p examples/ytdlp_core --abis arm64-v8a
 PYTHONPATH=. python3 -m pymobile inspect examples/ytdlp_core/dist/ytdlp_core-0.1.0-android.aar
 ```
 
-The AAR is about 18.4 MB for `arm64-v8a` with the M4 extras (24.6 MB for both ABIs before extras) and contains yt-dlp, certifi, the standard library, CPython 3.14, the generated helpers (`PymobileFiles`, `PymobileFileProvider`, `PymobilePermissions`, `PymobileForegroundService`), `pymobile_recovery.py` and the `YtdlpCore` bridge class.
+The single-ABI `arm64-v8a` AAR is 12.1 MB with the M6.5 self-hosted runtime payload and extras and contains yt-dlp, certifi, the standard library zip, CPython 3.14, the generated helpers (`PymobileFiles`, `PymobileFileProvider`, `PymobilePermissions`, `PymobileForegroundService`), `pymobile_recovery.py` and the `YtdlpCore` bridge class. Apps consuming an AAR must set `useLegacyPackaging = true` so Python extension modules are extracted to `nativeLibraryDir`.
 
 ## Tests
 

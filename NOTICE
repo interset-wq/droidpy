@@ -1,0 +1,100 @@
+pymobile-toolchain NOTICE
+========================
+
+This file summarizes the third-party components that may be distributed in
+artifacts built by pymobile. Each generated metadata JSON file
+(`<name>-<version>-android.json`) also contains a `licenses` list populated
+from the actual wheel METADATA of every packaged Python dependency. The
+packaging code rejects dependencies whose SPDX expression or classifiers
+identify GPL or AGPL terms.
+
+1. pymobile-toolchain
+----------------------
+License: MIT (see LICENSE).
+Includes no third-party source code in the `pymobile` Python package. The
+generated Java/C runtime sources in `pymobile/runtime/android/` are original
+to this project; the in-house JNI bridge deliberately avoids vendoring
+pyjnius or any other third-party Java bridge.
+
+2. CPython runtime
+-------------------
+CPython 3.14.8 (official PEP 738 Android embeddable prefix) and CPython
+3.13.16 (built from the CPython source tree for Android) are licensed under
+the Python Software Foundation License Version 2 (PSF-2.0). The complete
+CPython license text, including notices for bundled components, is in
+`LICENSE.txt` in the corresponding CPython source distribution.
+
+The Android runtime libraries copied into an AAR (`libpython3.X.so`,
+`libpython3.so`, `libssl_python.so`, `libcrypto_python.so`,
+`libsqlite3_python.so`) contain or link the following upstream components:
+
+  - OpenSSL 3.x: Apache License 2.0
+  - SQLite 3.x: public domain
+  - zlib: zlib License
+  - expat: MIT License
+  - bzip2: BSD-style license
+  - XZ Utils / liblzma: public domain / 0BSD
+  - Zstandard: BSD-3-Clause
+  - libffi (where linked): MIT License
+
+Android system libraries (`libc.so`, `libm.so`, `libdl.so`, `liblog.so`,
+`libz.so`) are provided by the device and are not redistributed in the AAR.
+
+3. Python packages observed in the example AARs
+-----------------------------------------------
+The following license identifiers were read from the wheel metadata of the
+packages used by the repository examples (qilv_core, fastapi_core,
+fastapi_v2, ytdlp_core, icrawler_core):
+
+  annotated-doc 0.0.7                 MIT
+  annotated-types 0.9.0               MIT
+  anyio 4.16.0                        MIT
+  beautifulsoup4 4.15.0               MIT
+  bs4 0.0.2                           MIT
+  certifi 2026.11.20                  MPL-2.0
+  charset-normalizer 3.5.3            MIT
+  click 8.5.1                         BSD-3-Clause
+  fastapi 0.120.0                     MIT
+  fastapi 0.170.2                     MIT
+  h11 0.16.0                          MIT
+  icrawler 0.6.10                     MIT
+  idna 3.22                           BSD-3-Clause
+  lxml 6.2.1                          BSD-3-Clause
+  opentelemetry-api 1.46.2            Apache-2.0
+  orjson 3.13.0                       MPL-2.0 AND (Apache-2.0 OR MIT)
+  pillow 13.0.0                       MIT-CMU
+  pydantic 1.10.24                    MIT
+  pydantic 2.14.4                     MIT
+  pydantic-core 2.50.5                MIT
+  pyyaml 6.0.5                        MIT
+  requests 2.34.2                     Apache-2.0
+  six 1.17.0                          MIT
+  soupsieve 4.1.6                     MIT
+  starlette 0.48.0 / 1.11.2           BSD-3-Clause
+  typing-extensions 4.16.0            PSF-2.0
+  typing-inspection 0.4.5             MIT
+  urllib3 2.8.1                       MIT
+  uvicorn 0.34.0 / 0.58.0             BSD-3-Clause
+  yt-dlp 2026.12.12                   Unlicense
+
+The locally built native wheels in the repository (`orjson`, `pydantic-core`,
+`lxml`, `pillow`, `pyyaml`) bundle the following static libraries:
+
+  - orjson: no bundled third-party shared libraries (Rust/PyO3)
+  - pydantic-core: no bundled third-party shared libraries (Rust/PyO3)
+  - lxml: libxml2 (MIT), libxslt (MIT), zlib (zlib License)
+  - pillow: libjpeg-turbo (BSD-3-Clause / IJG), zlib (zlib License)
+  - pyyaml: libyaml (MIT)
+
+The full license text for each Python package is included in its wheel under
+`*.dist-info/licenses/` or `*.dist-info/` (and in the PEP 503 index's wheel
+files). No package in the verified example artifacts uses GPL or AGPL or is
+closed source. MPL-2.0 components (`orjson`, `certifi`) are disclosed above;
+their source is available from their respective project repositories.
+
+4. Build-only tools
+-------------------
+Android Gradle Plugin, Gradle, the Android SDK/NDK, Rust/maturin and CMake are
+build-time tools and are not redistributed inside the generated AARs. The
+`libpymobile_bridge.so` library is compiled from this project's C sources and
+links only `libpython3.X.so`, `liblog.so`, `libc.so`, `libm.so` and `libdl.so`.

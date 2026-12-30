@@ -2,8 +2,9 @@
 # drives icrawler's Bing/Baidu image crawlers in-process. Used by
 # apps/picpocket.
 #
-# Python 3.13 is used because Chaquopy's wheel index publishes lxml, Pillow
-# and PyYAML (icrawler's native dependencies) for CPython 3.13 on Android.
+# Python 3.14 uses the official PEP 738 Android prefix and locally built
+# Android wheels for lxml, Pillow and PyYAML (icrawler's native dependencies),
+# stored in the wheelhouse below.
 
 [package]
 name = "icrawler_core"
@@ -17,14 +18,16 @@ stop = "stop"
 version = "version"
 
 [android]
+runtime = "pymobile"
 namespace = "io.github.intersetwq.pymobile.icrawlercore"
 java_class = "IcrawlerCore"
 abis = ["arm64-v8a", "x86_64"]
 min_sdk = 24
 compile_sdk = 36
-python_version = "3.13"
+python_version = "3.14"
 
 [python]
+wheelhouse = "wheels"
 requirements = [
     "icrawler==0.6.10",
 ]

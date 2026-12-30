@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from pymobile.config import load_config  # noqa: E402
+from pymobile.payload import (  # noqa: E402
+    PayloadError,
+    _reject_forbidden_license,
+    build_app_wheel_entries,
+    build_stdlib_zip,
+    download_wheel,
+    prepare_runtime_payload,
+    select_wheel_download,
+)
+
+
+def _pure_wheel(path: Path, name: str, version: str, files: dict[str, bytes]) -> Path:
+    entries = dict(files)
+    dist_info = f"{name.replace('-', '_')}-{version}.dist-info"
+    entries[f"{dist_info}/METADATA"] = (
+        f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\nLicense: MIT\n"
+    ).encode()
+    entries[f"{dist_info}/WHEEL"] = (
+        "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
+    ).encode()
+    records = []
+    for entry_name, data in sorted(entries.items()):
+        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+        records.append(f"{entry_name},sha256={digest},{len(data)}")
+    records.append(f"{dist_info}/RECORD,,")
+    entries[f"{dist_info}/RECORD"] = ("\n".join(records) + "\n").encode()
+    with zipfile.ZipFile(path, "w") as archive:
+        for entry_name, data in entries.items():
+            archive.writestr(entry_name, data)
+    return path
+
+
+class PayloadTests(unittest.TestCase):
+    def test_select_wheel_download_per_abi(self):
+        package = {
+            "name": "demo",
+            "version": "1.0",
+            "downloads": [
+                {
+                    "filename": "demo-1.0-cp314-cp314-android_24_arm64_v8a.whl",
+                    "url": "https://example.invalid/arm.whl",
+                    "sha256": "a" * 64,
+                },
+                {
+                    "filename": "demo-1.0-py3-none-any.whl",
+                    "url": "https://example.invalid/pure.whl",
+                    "sha256": "b" * 64,
+                },
+            ],
+        }
+        chosen = select_wheel_download(package, "3.14", "x86_64", 24)
+        self.assertEqual(chosen["filename"], "demo-1.0-py3-none-any.whl")
+        native_only = dict(package, downloads=[package["downloads"][0]])
+        self.assertEqual(
+            select_wheel_download(native_only, "3.14", "arm64-v8a", 24)["filename"],
+            "demo-1.0-cp314-cp314-android_24_arm64_v8a.whl",
+        )
+        with self.assertRaises(PayloadError):
+            select_wheel_download(native_only, "3.14", "x86_64", 24)
+
+    def test_download_wheel_local_wheelhouse_and_sha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src" / "demo").mkdir(parents=True)
+            (root / "src" / "demo" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1.0'\n",
+                encoding="utf-8",
+            )
+            (root / "wheels").mkdir()
+            wheel = _pure_wheel(
+                root / "wheels" / "idna-3.10-py3-none-any.whl",
+                "idna",
+                "3.10",
+                {"idna/__init__.py": b"VALUE = 1\n"},
+            )
+            (root / "pymobile.toml").write_text(
+                '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n'
+                '[python]\nwheelhouse = "wheels"\nrequirements = ["idna==3.10"]\n',
+                encoding="utf-8",
+            )
+            config = load_config(root)
+            item = {
+                "filename": wheel.name,
+                "path": str(wheel),
+                "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+            }
+            self.assertEqual(download_wheel(item, config=config, cache_dir=root / "cache"), wheel)
+            item["sha256"] = "0" * 64
+            # Local paths are verified later by resolve_wheels; download_wheel returns them.
+            self.assertEqual(download_wheel(item, config=config, cache_dir=root / "cache"), wheel)
+            # A local PEP 503 index link carries a file:// URL with a #sha256 fragment.
+            file_item = {
+                "filename": wheel.name,
+                "url": wheel.as_uri() + "#sha256=" + hashlib.sha256(wheel.read_bytes()).hexdigest(),
+                "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+            }
+            self.assertEqual(
+                download_wheel(file_item, config=config, cache_dir=root / "cache"), wheel
+            )
+
+    def test_app_wheel_contains_sources_and_recovery_helper(self):
+        root = ROOT / "examples" / "qilv_core"
+        config = load_config(root)
+        entries = build_app_wheel_entries(config)
+        self.assertIn("qilv_core/__init__.py", entries)
+        self.assertIn("qilv_core/service.py", entries)
+        self.assertIn("pymobile_recovery.py", entries)
+        self.assertIn("qilv_core-0.1.0.dist-info/METADATA", entries)
+        self.assertNotIn("__pycache__", " ".join(entries))
+
+    def test_stdlib_zip_and_native_payload_layout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prefix = root / "prefix"
+            (prefix / "include" / "python3.14").mkdir(parents=True)
+            (prefix / "include" / "python3.14" / "Python.h").write_text("", encoding="utf-8")
+            stdlib = prefix / "lib" / "python3.14"
+            stdlib.mkdir(parents=True)
+            (stdlib / "os.py").write_text("", encoding="utf-8")
+            (stdlib / "test").mkdir()
+            (stdlib / "test" / "test_bad.py").write_text("", encoding="utf-8")
+            dynload = stdlib / "lib-dynload"
+            dynload.mkdir()
+            suffix = ".cpython-314-aarch64-linux-android.so"
+            (dynload / f"_ssl{suffix}").write_bytes(b"ssl")
+            (dynload / f"_testcapi{suffix}").write_bytes(b"skip")
+            (prefix / "lib").mkdir(exist_ok=True)
+            for name in (
+                "libpython3.14.so",
+                "libpython3.so",
+                "libssl_python.so",
+                "libcrypto_python.so",
+                "libsqlite3_python.so",
+            ):
+                (prefix / "lib" / name).write_bytes(b"lib")
+
+            project = root / "project"
+            (project / "src" / "demo").mkdir(parents=True)
+            (project / "src" / "demo" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1.0'\n",
+                encoding="utf-8",
+            )
+            wheel = _pure_wheel(
+                root / "idna-3.10-py3-none-any.whl",
+                "idna",
+                "3.10",
+                {"idna/__init__.py": b"VALUE = 1\n"},
+            )
+            (project / "pymobile.toml").write_text(
+                '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n',
+                encoding="utf-8",
+            )
+            config = load_config(project)
+            report = {
+                "ok": True,
+                "packages": [
+                    {
+                        "name": "idna",
+                        "version": "3.10",
+                        "kind": "pure",
+                        "downloads": [
+                            {
+                                "filename": wheel.name,
+                                "path": str(wheel),
+                                "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+                            }
+                        ],
+                    }
+                ],
+            }
+            assets = root / "assets"
+            jni = root / "jni"
+            info = prepare_runtime_payload(
+                config,
+                abi="arm64-v8a",
+                python_version="3.14",
+                prefix=prefix,
+                report=report,
+                assets_dir=assets,
+                jni_dir=jni,
+                cache_dir=root / "cache",
+            )
+            self.assertTrue(info.payload_id.startswith("cp314-arm64-v8a-"))
+            manifest = json.loads((assets / "pymobile" / "manifest.json").read_text())
+            self.assertEqual(manifest["format"], 2)
+            self.assertEqual(manifest["payloads"][0]["abi"], "arm64-v8a")
+            self.assertEqual(len(manifest["payloads"][0]["wheels"]), 2)  # app + idna
+            self.assertTrue((assets / "pymobile" / info.payload_id / "stdlib.zip").is_file())
+            self.assertTrue((jni / "_ssl.cpython-314-aarch64-linux-android.so").is_file())
+            self.assertFalse((jni / "_testcapi.cpython-314-aarch64-linux-android.so").exists())
+            with zipfile.ZipFile(assets / "pymobile" / info.payload_id / "stdlib.zip") as archive:
+                names = set(archive.namelist())
+            self.assertIn("os.py", names)
+            self.assertIn("pymobile_loader.py", names)
+            self.assertIn("_pymobile_runtime.py", names)
+            self.assertNotIn("test/test_bad.py", names)
+
+    def test_forbidden_license_rejected(self):
+        with self.assertRaises(PayloadError):
+            _reject_forbidden_license(
+                "bad", "GPL-3.0-only", ()
+            )
+        with self.assertRaises(PayloadError):
+            _reject_forbidden_license(
+                "bad", "", ("License :: OSI Approved :: GNU Affero General Public License v3",)
+            )
+        _reject_forbidden_license("ok", "MIT", ("License :: OSI Approved :: MIT License",))
+        _reject_forbidden_license("ok", "LGPL-2.1-only", ())
+
+
+if __name__ == "__main__":
+    unittest.main()

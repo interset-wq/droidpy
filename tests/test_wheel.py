@@ -178,7 +178,7 @@ class IndexConfigTests(unittest.TestCase):
                 with self.assertRaises(Exception):
                     load_config(root)
 
-    def test_template_passes_indexes_to_pip(self) -> None:
+    def test_indexes_are_not_embedded_in_gradle(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             index_dir = root / "index"
@@ -190,10 +190,17 @@ class IndexConfigTests(unittest.TestCase):
                 'extra_index_urls = ["https://example.com/simple/"]\n',
             )
             config = load_config(root)
-            gradle = render_module_build_gradle(config, "/usr/bin/python3.14", None)
-            self.assertIn(f"options('--find-links', '{index_dir.resolve()}')", gradle)
-            self.assertIn("options('--extra-index-url', 'https://example.com/simple')", gradle)
-            self.assertIn("install('lxml==6.2.1')", gradle)
+            self.assertEqual(
+                config.index_urls,
+                (str(index_dir.resolve()), "https://example.com/simple"),
+            )
+            gradle = render_module_build_gradle(
+                config, {"x86_64": "/prefix/x86_64"}
+            )
+            self.assertNotIn("pip {", gradle)
+            self.assertNotIn("options(", gradle)
+            self.assertNotIn("chaquo", gradle)
+            self.assertIn("CMakeLists.txt", gradle)
 
 
 class SimpleIndexParsingTests(unittest.TestCase):

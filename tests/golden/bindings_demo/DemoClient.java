@@ -2,8 +2,9 @@ package io.pymobile.demo;
 
 import android.content.Context;
 
-import com.chaquo.python.PyException;
-import com.chaquo.python.PyObject;
+import io.github.intersetwq.pymobile.runtime.PyException;
+import io.github.intersetwq.pymobile.runtime.PymobileObject;
+import io.github.intersetwq.pymobile.runtime.PymobileScope;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -38,18 +39,18 @@ public final class DemoClient {
     public static Item makeItem(String name, long count, double ratio, boolean enabled, List<String> tags, Map<String, Long> meta, byte[] payload, Status status) {
         PymobileRuntime.ensureStarted();
         try {
-            PyObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "make_item");
+            PymobileObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "make_item");
             Object pyArg1 = name;
             Object pyArg2 = count;
             Object pyArg3 = ratio;
             Object pyArg4 = enabled;
-            PyObject list6 = PymobileRuntime.newList();
+            PymobileObject list6 = PymobileRuntime.newList();
             for (String item7 : tags) {
                 Object pyItem8 = item7;
                 list6.callAttr("append", pyItem8);
             }
             Object pyArg5 = list6;
-            PyObject dict10 = PymobileRuntime.newDict();
+            PymobileObject dict10 = PymobileRuntime.newDict();
             for (Map.Entry<String, Long> entry11 : meta.entrySet()) {
                 Object pyValue12 = entry11.getValue();
                 dict10.callAttr("__setitem__", entry11.getKey(), pyValue12);
@@ -57,7 +58,7 @@ public final class DemoClient {
             Object pyArg9 = dict10;
             Object pyArg13 = PymobileRuntime.toPythonBytes(payload);
             Object pyArg14 = status.toPython();
-            PyObject result15 = function.call(pyArg1, pyArg2, pyArg3, pyArg4, pyArg5, pyArg9, pyArg13, pyArg14);
+            PymobileObject result15 = function.call(pyArg1, pyArg2, pyArg3, pyArg4, pyArg5, pyArg9, pyArg13, pyArg14);
             Item value16 = Item.fromPython(result15);
             return value16;
         } catch (PyException e) {
@@ -72,11 +73,11 @@ public static CompletableFuture<Item> makeItemAsync(String name, long count, dou
 public static List<Item> listItems(boolean flag) {
     PymobileRuntime.ensureStarted();
     try {
-        PyObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "list_items");
+        PymobileObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "list_items");
         Object pyArg17 = flag;
-        PyObject result18 = function.call(pyArg17);
+        PymobileObject result18 = function.call(pyArg17);
         List<Item> value19 = new ArrayList<>();
-        for (PyObject item20 : result18.asList()) {
+        for (PymobileObject item20 : result18.asList()) {
             Item element21 = Item.fromPython(item20);
             value19.add(element21);
         }
@@ -93,9 +94,9 @@ return PymobileRuntime.<List<Item>>async(() -> listItems(flag));
 public static Item findItem(long itemId) {
 PymobileRuntime.ensureStarted();
 try {
-    PyObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "find_item");
+    PymobileObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "find_item");
     Object pyArg22 = itemId;
-    PyObject result23 = function.call(pyArg22);
+    PymobileObject result23 = function.call(pyArg22);
     Item value24;
     if (PymobileRuntime.isNone(result23)) {
         value24 = null;
@@ -116,7 +117,7 @@ return PymobileRuntime.<Item>async(() -> findItem(itemId));
 public static void tick(TickCallback callback) {
 PymobileRuntime.ensureStarted();
 try {
-PyObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "tick");
+PymobileObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "tick");
 Object pyArg26 = PymobileRuntime.wrapCallback(callback, "call");
 function.call(pyArg26);
 return;
@@ -132,19 +133,21 @@ return PymobileRuntime.<Void>async(() -> { tick(callback); return null; });
 public static MakeFormatterCallback makeFormatter(String prefix) {
 PymobileRuntime.ensureStarted();
 try {
-PyObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "make_formatter");
+PymobileObject function = PymobileRuntime.getAttr(PymobileRuntime.module("demo.api"), "make_formatter");
 Object pyArg27 = prefix;
-PyObject result28 = function.call(pyArg27);
-final PyObject callback30 = result28;
+PymobileObject result28 = function.call(pyArg27);
+final PymobileObject callback30 = PymobileRuntime.persist(result28);
 MakeFormatterCallback value29 = new MakeFormatterCallback() {
 @Override public String call(String arg0) {
-try {
-    Object pyArg31 = arg0;
-    PyObject out32 = callback30.call(pyArg31);
-    String result33 = out32.toString();
-    return result33;
-} catch (PyException e) {
-    throw PymobileException.from(e, "demo.api.make_formatter$callback");
+try (PymobileScope scope = PymobileScope.open()) {
+    try {
+        Object pyArg31 = arg0;
+        PymobileObject out32 = callback30.call(pyArg31);
+        String result33 = out32.toString();
+        return result33;
+    } catch (PyException e) {
+        throw PymobileException.from(e, "demo.api.make_formatter$callback");
+}
 }
 }
 };

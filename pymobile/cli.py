@@ -13,7 +13,6 @@ from pathlib import Path
 
 from . import (
     ANDROID_GRADLE_PLUGIN_VERSION,
-    CHAUQOPY_VERSION,
     GRADLE_VERSION,
     __version__,
 )
@@ -76,9 +75,13 @@ Add the AAR to your Android app module:
 
     {snippet}
 
-Also make sure the app module keeps the ABI you need, for example:
+Also make sure the app module keeps the ABI you need and extracts native
+libraries for the runtime loader, for example:
 
-    android {{ defaultConfig {{ ndk {{ abiFilters '{android.abis[0]}' }} }} }}
+    android {{
+        defaultConfig {{ ndk {{ abiFilters '{android.abis[0]}' }} }}
+        packaging {{ jniLibs {{ useLegacyPackaging = true }} }}
+    }}
 
 Then call the generated {package}.{java_class} bridge (Kotlin shown):
 
@@ -119,7 +122,7 @@ def _cmd_bind(args: argparse.Namespace) -> int:
         if not report.get("skipped") and not report.get("ok", True):
             print(
                 "error: dependency preflight found problems; fix the requirements or "
-                "re-run with --skip-preflight to let Gradle try anyway.",
+                "re-run with --skip-preflight to skip the check.",
                 file=sys.stderr,
             )
             return 1
@@ -233,7 +236,7 @@ def _check(label: str, detail: str, ok: bool) -> bool:
 def _cmd_doctor(_args: argparse.Namespace) -> int:
     ok = True
     print(f"pymobile {__version__}")
-    print(f"  Chaquopy {CHAUQOPY_VERSION}, AGP {ANDROID_GRADLE_PLUGIN_VERSION}, Gradle {GRADLE_VERSION}")
+    print(f"  Runtime: pymobile; AGP {ANDROID_GRADLE_PLUGIN_VERSION}, Gradle {GRADLE_VERSION}")
     print()
 
     python_ok = sys.version_info >= (3, 11)
@@ -456,7 +459,7 @@ def build_parser() -> argparse.ArgumentParser:
     bind.add_argument(
         "--skip-preflight",
         action="store_true",
-        help="skip the dependency preflight check and go straight to Gradle",
+        help="skip the pre-build dependency report (packaging still resolves wheels)",
     )
     bind.add_argument(
         "--shared-runtime",

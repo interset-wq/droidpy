@@ -55,6 +55,30 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(config.service.stop, "stop")
             self.assertEqual(config.requirements, ())
 
+    def test_runtime_is_pymobile_by_default_and_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src" / "demo_app").mkdir(parents=True)
+            (root / "src" / "demo_app" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1'\n",
+                encoding="utf-8",
+            )
+            base = '[package]\nname = "demo"\nversion = "1"\nmodule = "demo_app"\n'
+            (root / "pymobile.toml").write_text(base, encoding="utf-8")
+            self.assertEqual(load_config(root).android.runtime, "pymobile")
+            (root / "pymobile.toml").write_text(
+                base + '[android]\nruntime = "pymobile"\n', encoding="utf-8"
+            )
+            self.assertEqual(load_config(root).android.runtime, "pymobile")
+            (root / "pymobile.toml").write_text(
+                base + '[android]\nruntime = "legacy"\n', encoding="utf-8"
+            )
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(root)
+            self.assertIn("runtime", str(ctx.exception))
+
     def test_missing_module_directory_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

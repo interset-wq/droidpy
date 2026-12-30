@@ -1,6 +1,7 @@
 package io.pymobile.demo;
 
-import com.chaquo.python.PyObject;
+import io.github.intersetwq.pymobile.runtime.PymobileObject;
+import io.github.intersetwq.pymobile.runtime.PymobileScope;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -58,24 +59,24 @@ public final class Item {
         return "Item{" + "id=" + id + ", name=" + name + ", status=" + status + ", labels=" + labels + "}";
     }
 
-    static Item fromPython(PyObject value) {
+    static Item fromPython(PymobileObject value) {
         long field1 = PymobileRuntime.getAttr(value, "id").toLong();
         String field2 = PymobileRuntime.getAttr(value, "name").toString();
         Status field3 = Status.fromPython(PymobileRuntime.getAttr(value, "status"));
         List<String> field4 = new ArrayList<>();
-        for (PyObject item5 : PymobileRuntime.getAttr(value, "labels").asList()) {
+        for (PymobileObject item5 : PymobileRuntime.getAttr(value, "labels").asList()) {
             String element6 = item5.toString();
             field4.add(element6);
         }
         return new Item(field1, field2, field3, field4);
     }
 
-    PyObject toPython() {
-        PyObject cls = PymobileRuntime.getClass("demo.models", "Item");
+    PymobileObject toPython() {
+        PymobileObject cls = PymobileRuntime.getClass("demo.models", "Item");
         Object field7 = id;
         Object field8 = name;
         Object field9 = status.toPython();
-        PyObject list11 = PymobileRuntime.newList();
+        PymobileObject list11 = PymobileRuntime.newList();
         for (String item12 : labels) {
             Object pyItem13 = item12;
             list11.callAttr("append", pyItem13);

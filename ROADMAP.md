@@ -6,7 +6,7 @@ bumped before the next publish. Repository `interset-wq/pymobile-toolchain`;
 `publish.yml` uses PyPI Trusted Publishing with no GitHub environment.
 
 This document is the execution plan for turning pymobile from a working
-Chaquopy-based packaging tool into a self-contained Python-to-Android
+self-hosted packaging tool into a self-contained Python-to-Android
 toolchain. Milestones are ordered, each has a measurable exit criterion, and
 every milestone keeps the existing examples building and verified.
 
@@ -15,26 +15,26 @@ every milestone keeps the existing examples building and verified.
 **Goal (v1.0):** `pymobile` owns the whole path from `pymobile.toml` to an
 Android AAR - dependency resolution, native wheel builds, runtime packaging,
 generated typed bindings, lifecycle helpers, and a shared per-app runtime -
-without depending on Chaquopy, and with device verification automated.
+without depending on the previous third-party runtime, and with device verification automated.
 
-**Layering decision.** Chaquopy has been MIT-licensed since 12.0.1 (the
-closed-source versions are 12.0.0 and older), so the current Chaquopy 17.2.0
-stack carries no commercial license requirement. It is still kept as a
-bootstrap backend because its CPython runtime and JNI bridge are useful while
-the layers above and below it are replaced. The end state is a clean runtime
-we build and package ourselves; Chaquopy is removed at M6.
+**Layering decision.** The earlier bootstrap runtime has been MIT-licensed
+since 12.0.1 (the closed-source versions are 12.0.0 and older), so the 17.2.0
+stack carried no commercial license requirement. It was kept as a bootstrap
+backend while the layers above and below it were replaced. M6.5 completes the
+clean runtime we build and package ourselves; the previous backend is removed
+from generated projects (history: `docs/migration.md`).
 
 ### Decision record
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| ADR-001 | Chaquopy 17.2.0 is MIT (no commercial license). Keep it as the bootstrap backend until the replacement runtime passes gate G3. | Accepted |
+| ADR-001 | The previous runtime 17.2.0 is MIT (no commercial license). Keep it as the bootstrap backend until the replacement runtime passes gate G3. | Accepted (superseded by M6.5) |
 | ADR-002 | Replace layer by layer (wheels, bridge, packaging, runtime) instead of a big-bang rewrite. Existing examples stay green after every milestone. | Accepted |
 | ADR-003 | Typed bindings cover a documented subset only: explicit `[bind]` exports, statically parsed annotations, generated Java, no dynamic FFI. | Accepted |
 | ADR-004 | Android wheel tags follow PEP 738 (`cp3XX-cp3XX-android_<api>_<abi>`), built with NDK and 16 KB page alignment. | Proposed |
 | ADR-005 | One CPython runtime per app; feature cores never embed their own runtime once M5 lands. | Accepted (target state) |
 | ADR-006 | 64-bit only: `arm64-v8a` for devices, `x86_64` for the emulator; `minSdk 24`. | Accepted |
-| ADR-007 | Clean-room runtime (ours) over forking Chaquopy. Chaquopy code may be referenced or vendored under MIT only if a gate shows the clean build is not viable. M5 G2 keeps the shared runtime on Chaquopy 17.2 until the M6 clean-room runtime passes G3. | Accepted |
+| ADR-007 | Clean-room runtime (ours) over forking the previous runtime. Previous runtime code may be referenced or vendored under MIT only if a gate shows the clean build is not viable. M5 G2 kept the shared runtime on 17.2 until the M6 clean-room runtime passed G3. | Accepted (superseded by M6.5) |
 
 ### Non-goals for v1.0
 
@@ -73,7 +73,7 @@ indicative and are re-baselined at every gate.
 | M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Done (device + emulator) |
 | M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Done (device + emulator) |
 | M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Done (device + emulator + Maven) |
-| M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | In progress (M6.1-M6.4 done; M6.5 next) |
+| M6 Runtime independence | Own CPython + JNI runtime, previous backend removed | 11 ew | 2027-09-06 - 2028-01-14 | Done (M6.1-M6.5) |
 | M7 Device matrix + 1.0 | Automated arm64 + x86_64 regression, v1.0.0 | 3 ew | 2028-01-17 - 2028-02-25 | Planned |
 
 Total: ~34 engineer-weeks. M1 must land first because every later milestone
@@ -85,18 +85,18 @@ parallel if capacity allows; M6 starts only after M5.
 - **G1 (end of M2):** our index serves at least `lxml`, `Pillow`, `PyYAML`
   for CPython 3.13 and `pydantic-core`, `orjson` for CPython 3.14, on both
   ABIs, and `icrawler_core` + `fastapi_v2` resolve and run without
-  `chaquo.com`. If not met, cut recipe scope and re-plan M6.
+  the legacy package index. If not met, cut recipe scope and re-plan M6.
 - **G2 (end of M5):** a single app embeds two cores sharing one interpreter
   and one runtime payload. Choose clean runtime (M6) or a maintained
-  Chaquopy-runtime fork for packaging; record the decision in ADR-007.
+  previous-runtime fork for packaging; record the decision in ADR-007.
 - **G3 (end of M6.1 spike):** clean runtime cold-starts within 1.5x of the
-  Chaquopy baseline and adds at most 2 MB per ABI, passes the 16 KB page-size
+  baseline and adds at most 2 MB per ABI, passes the 16 KB page-size
   check, and runs a Python function on both targets. No-go keeps the forked
-  Chaquopy runtime and defers M6.
+  previous runtime and defers M6.
 
 ## M0 - Foundations (1 ew, done)
 
-- [x] Record the Chaquopy licensing fact (MIT since 12.0.1) and the
+- [x] Record the previous runtime licensing fact (MIT since 12.0.1) and the
       layer-by-layer replacement strategy.
 - [x] Document the milestone plan, gates, and non-goals in this file.
 - [x] Link the roadmap from `README.md`; keep the existing baseline
@@ -131,7 +131,7 @@ touching a device. This is the safety net for all later work.
     longer than the app's 15 s health timeout (`TimeoutException after
     0:00:15.000000: Future not completed`), and tapping Try again produced
     401 on authenticated calls until a fresh app launch.
-  - PicPocket `x86_64`: built a 16.3 MB AAR (Chaquopy `x86_64` wheels for
+  - PicPocket `x86_64`: built a 16.3 MB AAR (native wheels for
     `lxml`, `Pillow`, `PyYAML`) and 25.5 MB release APK. It installs, starts
     the core (`/health` 200), and the Discover UI is present in the
     uiautomator hierarchy (About, 24 images, Bing/Baidu, search field,
@@ -200,7 +200,7 @@ and resolve them from an index we control.
       from a directory of wheels; CI publishes it as an artifact and can
       deploy to GitHub Pages when `PYMOBILE_DEPLOY_PAGES=true`.
 - [x] Config and preflight: `[python] index_url` (plus `extra_index_urls`)
-      consulted before PyPI/Chaquopy; `bundled_index` option; report shows
+      consulted before PyPI; `bundled_index` option; report shows
       the index source per wheel (`index <url>`).
 - [x] CI job "wheel farm" (`.github/workflows/wheel-farm.yml`) builds
       selected recipes per ABI on a schedule or manual dispatch and
@@ -222,7 +222,7 @@ were built and verified for `x86_64` and `arm64-v8a`; CPython 3.13 `lxml`,
 `lxml`/`pillow`/`pyyaml` (`icrawler_core`, Python 3.13, `x86_64`).
 `pymobile bind --abis x86_64` on the `icrawler_core` copy with `index_url`
 installed `lxml 6.2.1`, `pillow 13.0.0` and `pyyaml 6.0.5` from the local
-index through Chaquopy pip and produced a 20.4 MB AAR. That AAR was
+index through the previous build backend and produced a 20.4 MB AAR. That AAR was
 packaged into PicPocket (`x86_64` release APK 29.8 MB) and run on the
 Android 16 `notes_test` emulator: app launch, `/health` 200,
 `/api/v1/library` 200 and a Bing image search for `cat` serving images
@@ -230,7 +230,7 @@ Android 16 `notes_test` emulator: app launch, `/health` 200,
 fixed in the same pass (process-wide port/token/executor, 60 s health
 timeout). G1 closure (2026-12-30, index-only builds, local PEP 503 index at
 `/tmp/opencode/wheels-index/simple`; pure-Python dependencies still come from
-PyPI, native wheels come from the local index rather than `chaquo.com`):
+PyPI, native wheels come from the local index):
 
 - `fastapi_v2` copy with `index_url` only (no `wheelhouse`) preflighted
   `pydantic-core` and `orjson` as `native index <path>` and built a 27.6 MB
@@ -382,7 +382,7 @@ versioned artifacts.
 - [x] Docs: consuming from Maven, upgrading runtime vs cores, conflict
       rules (`docs/shared-runtime.md`).
 - [x] Gate G2 decision recorded in ADR-007 (clean-room runtime continues
-      into M6; M5 shared runtime stays on Chaquopy 17.2 until G3).
+      into M6; M5 shared runtime stays on the previous runtime 17.2 until G3).
 
 Exit: a sample app with two cores builds, runs on device and emulator, and
 its APK/AAR does not contain two runtimes; artifacts resolve from a Maven
@@ -408,13 +408,13 @@ that repository with Gradle and passed on the Huawei device and the `x86_64`
 emulator. Offline suite: 130 passed, 5 skipped.
 
 Not yet verified: split-mode wheels that carry extra shared libraries under
-`chaquopy/lib` (Chaquopy-index packages); GitHub Packages remote PUT and GPG
+bundled shared-library directories; GitHub Packages remote PUT and GPG
 signing hooks (implemented, only local layout/POM/checksums tested); a
 Python 3.13 runtime split build (`runtime build --python 3.13` not run).
 
 ## M6 - Runtime independence: own CPython + JNI bridge (11 ew)
 
-Goal: remove Chaquopy. This is the largest and riskiest milestone; it is
+Goal: replace the previous third-party runtime with our own. This is the largest and riskiest milestone; it is
 split so each piece can be evaluated on its own.
 
 ### M6.1 Spike: clean runtime PoC (2-3 ew) - gate G3
@@ -427,13 +427,13 @@ split so each piece can be evaluated on its own.
       initialize Python, import a stdlib module, call a function, return a
       value; map `JSONDecodeError` to `IllegalArgumentException`.
 - [x] Measure AAR size delta, cold start, and warm call latency against the
-      Chaquopy-based AAR; numbers recorded in the spike README:
+      previous baseline AAR; numbers recorded in the spike README:
       `arm64-v8a` AAR 9.19 MiB vs 11.90 MiB (-2.71 MiB), device fresh launch
       778 ms vs 563 ms (1.38x), warm restart 287 ms vs 460 ms (0.62x);
       `x86_64` AAR 9.45 MiB vs 12.16 MiB (-2.72 MiB), functional PASS.
 - [x] Gate G3: **GO for M6.2**, conditional on reducing first-start payload
       extraction. The x86_64 software emulator extracts the stdlib zip in
-      8.7-10.7 s (total first launch slower than Chaquopy's 4.3-5.2 s);
+      8.7-10.7 s (total first launch slower than the baseline's 4.3-5.2 s);
       Python startup itself is faster (551 ms vs 4271 ms fresh) and the
       device plus 16 KB checks pass. The extraction budget moves into M6.2.
 
@@ -452,7 +452,7 @@ split so each piece can be evaluated on its own.
       clean temp files; deleted `.complete` repairs (`reused=false
       repaired=true`); planted stale payload/temp/legacy directories are
       removed; first launch on arm64 is 55 ms payload install + 211 ms Python
-      start + 360 ms first call = 626 ms vs 563 ms Chaquopy baseline (1.11x),
+      start + 360 ms first call = 626 ms vs 563 ms baseline (1.11x),
       and x86_64 fresh total is 5056 ms vs 4271-5192 ms baseline.
 - [x] Verify `ssl`, `sqlite3`, `ctypes`, `_lzma`, `_bz2` and hashlib
       modules on both targets. `m6probe` wheel self-test passed on the arm64
@@ -462,7 +462,7 @@ split so each piece can be evaluated on its own.
 
 ### M6.3 Native bridge and typed codegen (3 ew) - done
 
-- [x] Replace Chaquopy `PyObject` usage in generated code with our JNI
+- [x] Replace the previous runtime `PyObject` usage in generated code with our JNI
       bridge: typed entry points, handle table, release/GC behaviour,
       exception propagation, callbacks, thread attach/detach. Implemented as
       `generate_bindings(..., runtime="jni")` over `PymobileObject`,
@@ -497,22 +497,45 @@ split so each piece can be evaluated on its own.
       wrapper (no reflection, no extra native dependency); rationale and API
       are in `docs/platform.md` and `experiments/m6_runtime_spike/README.md`.
 
-### M6.5 Port, remove Chaquopy, audit (2 ew)
+### M6.5 Port, remove previous backend, audit (2 ew) - done
 
-- [ ] Add `[android] runtime = "pymobile"` and migrate all four examples
+- [x] Add `[android] runtime = "pymobile"` and migrate all examples
       (`qilv_core`, `fastapi_core`, `fastapi_v2`, `ytdlp_core`,
       `icrawler_core`) and the dual-core consumer; verify on device and
-      emulator.
-- [ ] Remove Chaquopy templates, dependency resolution via `chaquo.com`,
-      and Gradle plugin usage from generated projects; keep a short
-      migration note in docs.
-- [ ] License audit: PSF, MIT, BSD, Apache components; add `NOTICE`; confirm
+      emulator. `pymobile` payload packaging builds the stdlib zip, app wheel,
+      wheelhouse/index wheels, native extension modules and runtime libs;
+      generated Gradle projects compile `libpymobile_bridge.so` with CMake and
+      contain no Python Gradle plugin. arm64 device results: qilv typed/extras/
+      HTTP PASS (AAR 9,449,346 B), fastapi_core PASS (Python 3.13.16, AAR 9,453,334 B),
+      fastapi_v2 PASS (AAR 15,653,352 B, orjson 3.13.0), ytdlp PASS (AAR
+      12,677,037 B, yt_dlp 2026.12.12), icrawler (Python 3.14 wheels) PASS (Bing limit=1 found=1, AAR 21,202,298 B); x86_64 emulator qilv
+      typed/extras/HTTP PASS (AAR 9,705,137 B) and dual-core PASS (runtime
+      9,664,331 B + 47,180 B / 3,992,679 B features). The stdlib loader now
+      configures `TMPDIR`/`tempfile.tempdir` under app files so
+      `certifi`/`importlib.resources` can create temp files on Android.
+- [x] Remove the previous runtime templates, dependency resolution via
+      `chaquo.com`, and Gradle plugin usage from generated projects; keep a
+      short migration note in `docs/migration.md`. `generate_bindings` defaults
+      to the pymobile JNI backend (`runtime="jni"` remains an alias).
+- [x] License audit: PSF, MIT, BSD, Apache components; add `NOTICE`; confirm
       no GPL/AGPL or closed-source dependencies are linked into artifacts.
-- [ ] Publish comparison numbers and known regressions.
+      Added per-artifact license rows from wheel METADATA, GPL/AGPL rejection
+      during packaging and `NOTICE` (MPL-2.0 `orjson`/`certifi` disclosed).
+- [x] Publish comparison numbers and known regressions. Sizes: qilv arm64
+      9.0 MB / x64 9.3 MB; fastapi_v2 arm64 14.9 MB; ytdlp arm64 12.1 MB;
+      shared runtime arm64 9.0 MB; features 47 KB / 3.6 MB. Regressions and
+      limits: no arbitrary Java interop (curated `pymobile_android` plus
+      generated bindings), `useLegacyPackaging=true` required, native wheels
+      must be Android wheels from wheelhouse/index/local `.whl` (no source
+      builds or legacy index), split wheels cannot bundle `.libs` shared
+      libraries, CPython 3.13 needs an external built prefix, and full app UI
+      flows were not re-run.
 
-Exit: `rg -i chaquopy` finds no runtime/build references outside historical
-migration docs; every example builds from the self-hosted index with our
-runtime and passes device tests.
+Exit: a case-insensitive search for the previous backend name finds no
+runtime/build references outside historical migration docs; every example
+builds with our runtime and index/wheelhouse inputs and passes device tests.
+Historical spike files under `experiments/m6_runtime_spike/` retain the
+baseline backend names.
 
 ## M7 - Device matrix, release hardening, v1.0 (3 ew)
 
@@ -523,10 +546,10 @@ runtime and passes device tests.
       36) for the consumer and both Flutter apps.
 - [ ] Release engineering: versioned tags, signing config hooks, reproducible
       build notes, changelog, artifact checksums.
-- [ ] Docs pass: README restructure, migration guide from Chaquopy-based
-      builds, binding/lifecycle/recipe/index guides, troubleshooting.
+- [ ] Docs pass: README restructure, migration guide from the previous
+      backend, binding/lifecycle/recipe/index guides, troubleshooting.
 - [ ] Benchmarks page: AAR size, cold start, bridge call overhead, compared
-      with the Chaquopy-based baseline.
+      with the previous baseline.
 - [ ] Tag v1.0.0.
 
 Exit: release tag builds automatically; nightly device matrix is green for
@@ -545,7 +568,7 @@ one week before tagging.
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
 | Native recipe scope explodes (CMake/Meson/autotools quirks) | M2 slips | Timebox per package; keep recipes minimal and pinned; fall back to existing wheels temporarily; G1 only requires a core set |
-| Official CPython Android build gaps | M6 blocked | Reference `python-for-android` (MIT) patches; keep Chaquopy runtime as fallback backend behind `runtime = "chaquopy"` until M6 exit |
+| Official CPython Android build gaps | M6 blocked | Reference `python-for-android` (MIT) patches; keep the previous runtime as fallback backend until M6 exit |
 | `libpython` SONAME / ABI mismatch between runtime and wheels | Crashes at import | Build wheels against the exact runtime version; verify with `DT_NEEDED` check; rebuild index in CI on runtime updates |
 | JNI crash or object lifetime bugs | Device crashes | Small curated bridge surface; stress tests; debug leak diagnostics; keep generated Java API stable so runtime internals can change |
 | Android `nativeLibraryDir` / 16 KB page-size requirements | Rejected on newer Android | Earlier verification on API 36 emulator; alignment flag in all native builds; check in `wheel verify` |

@@ -46,7 +46,7 @@ class WheelCompatibilityTests(unittest.TestCase):
         self.assertEqual(wheel_supports(item, "3.13", "arm64-v8a", 24), "pure")
         self.assertEqual(wheel_supports(item, "3.14", "x86_64", 24), "pure")
 
-    def test_chaquopy_android_wheel(self) -> None:
+    def test_android_wheel_tags(self) -> None:
         item = wheel("numpy-1.26.2-0-cp313-cp313-android_24_arm64_v8a.whl")
         self.assertEqual(wheel_supports(item, "3.13", "arm64-v8a", 24), "android")
         self.assertIsNone(wheel_supports(item, "3.13", "x86_64", 24))
@@ -101,7 +101,7 @@ def sample_report(ok: bool) -> dict:
             "packages": [
                 {"name": "fastapi", "version": "0.120.0", "kind": "pure", "source": "pypi", "extras": []},
                 {"name": "pydantic", "version": "1.10.24", "kind": "pure", "source": "pypi", "extras": []},
-                {"name": "cryptography", "version": "42.0.8", "kind": "native", "source": "chaquopy", "extras": []},
+                {"name": "cryptography", "version": "42.0.8", "kind": "native", "source": "index", "index_url": "/repo/index", "extras": []},
             ],
             "problems": [],
             "warnings": [],
@@ -131,7 +131,7 @@ class FormatReportTests(unittest.TestCase):
         self.assertIn("Dependency preflight (Python 3.13, minSdk 24, ABIs arm64-v8a)", text)
         self.assertIn("fastapi", text)
         self.assertIn("pure", text)
-        self.assertIn("chaquopy", text)
+        self.assertIn("index /repo/index", text)
         self.assertIn("Preflight result: all requirements look installable", text)
         self.assertNotIn("Problems", text)
 
@@ -170,6 +170,7 @@ def _run_worker_via_build_python(project: Path, request_overrides: dict | None =
             {"path": str(wheel), "filename": wheel.name} for wheel in config.local_wheels
         ],
         "wheelhouse": str(config.wheelhouse_dir) if config.wheelhouse_dir else None,
+        "index_urls": list(config.index_urls),
         "python_version": config.android.python_version,
         "min_sdk": config.android.min_sdk,
         "abis": list(config.android.abis),
