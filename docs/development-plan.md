@@ -246,7 +246,8 @@ build notes, SBOM/checksums, and no known P0/P1 compatibility blockers.
 
 ## Post-1.0 backlog
 
-- iOS target, desktop target, 32-bit ABIs (only if justified).
+- Evaluate additional Android ABIs only if there is clear demand (64-bit
+  `arm64-v8a`/`x86_64` stay the supported set for 1.0).
 - Automatic CPython 3.13 Android prefix build (3.14 already uses the official
   PEP 738 prefix) and newer CPython versions as they ship Android support.
 - More wheel recipes driven by demand and an automated dependency-update bot.

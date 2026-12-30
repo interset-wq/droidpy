@@ -9,7 +9,7 @@ from pathlib import Path
 
 CONFIG_FILENAME = "pymobile.toml"
 #: Default PEP 503 index consulted when ``[python] bundled_index = true``.
-DEFAULT_BUNDLED_INDEX_URL = "https://interset-wq.github.io/pymobile-toolchain/simple/"
+DEFAULT_BUNDLED_INDEX_URL = "https://interset-wq.github.io/droidpy/simple/"
 SUPPORTED_PYTHON_VERSIONS = ("3.10", "3.11", "3.12", "3.13", "3.14", "3.15")
 #: pymobile ships 64-bit CPython runtimes only.
 SUPPORTED_ABIS = ("arm64-v8a", "x86_64")

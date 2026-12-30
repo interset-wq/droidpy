@@ -18,7 +18,7 @@ bridge, and a self-hosted runtime.
 
 ## Requirements
 
-- Linux build host (Android only; no iOS/desktop targets yet)
+- Linux build host (Android only; iOS and desktop are out of scope)
 - Host Python 3.11+ (stdlib only)
 - Android SDK (`platforms/android-36`), NDK 28.x, CMake 3.22.1, JDK 17+
 - A build-machine Python with `pip` matching `[android] python_version`

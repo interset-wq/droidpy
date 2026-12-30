@@ -2,7 +2,7 @@
 
 Status: active. Last updated: 2026-12-30. Distribution `pymobile-toolchain`
 0.1.0 (M0-M4) is published on PyPI; `main` is now version 0.2.0 (unreleased,
-includes M5-M6.5) and is ready for release tagging after the M7 checks. Repository `interset-wq/pymobile-toolchain`;
+includes M5-M6.5) and is ready for release tagging after the M7 checks. Repository `interset-wq/droidpy`;
 `publish.yml` uses PyPI Trusted Publishing with no GitHub environment.
 
 This document is the execution plan for turning pymobile from a working
@@ -38,7 +38,7 @@ from generated projects (history: `docs/migration.md`).
 
 ### Non-goals for v1.0
 
-- iOS, desktop, or web targets (tracked separately after v1.0).
+- iOS, desktop, web, or 32-bit targets; Android is the only supported platform.
 - 32-bit ABIs.
 - Arbitrary Python object graphs, decorators, generators, `*args`/`**kwargs`,
   or untyped dynamic FFI.
@@ -663,8 +663,6 @@ platform extras, release engineering and the v1.0 gate) is tracked in
 
 ## After 1.0 (not scheduled)
 
-- iOS target (`Python-Apple-support` runtime + Swift bridge + XCFramework).
-- Desktop target from the same `pymobile.toml`.
 - More recipes for the wheel index; dependency-update bot.
 - Streaming bridge helpers (progress channels, SSE/socket helpers).
 - Kotlin-first generated API and IDE docs.
