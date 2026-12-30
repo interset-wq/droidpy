@@ -43,7 +43,7 @@ Android system libraries (`libc.so`, `libm.so`, `libdl.so`, `liblog.so`,
 3. Python packages observed in the example AARs
 -----------------------------------------------
 The following license identifiers were read from the wheel metadata of the
-packages used by the repository examples (qilv_core, fastapi_core,
+packages used by the repository examples (hello_core, fastapi_core,
 fastapi_v2, ytdlp_core, icrawler_core):
 
   annotated-doc 0.0.7                 MIT

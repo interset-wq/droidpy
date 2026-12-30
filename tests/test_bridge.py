@@ -17,7 +17,7 @@ from pymobile.templates import (  # noqa: E402
     render_settings_gradle,
 )
 
-EXAMPLE = ROOT / "examples" / "qilv_core"
+EXAMPLE = ROOT / "examples" / "hello_core"
 
 
 class BridgeTemplateTests(unittest.TestCase):
@@ -26,10 +26,10 @@ class BridgeTemplateTests(unittest.TestCase):
 
     def test_bridge_java_contains_expected_api(self) -> None:
         source = render_bridge_java(self.config)
-        self.assertIn("package io.github.intersetwq.pymobile.qilvcore;", source)
-        self.assertIn("public final class QilvCore {", source)
+        self.assertIn("package io.github.intersetwq.pymobile.hellocore;", source)
+        self.assertIn("public final class HelloCore {", source)
         self.assertIn("public static synchronized int start(Context context, String dataDir, String token)", source)
-        self.assertIn('PymobileBridge.module("qilv_core")', source)
+        self.assertIn('PymobileBridge.module("hello_core")', source)
         self.assertIn('callAttr("start", dataDir, token).toLong()', source)
         self.assertIn("public static synchronized void stop()", source)
         self.assertIn('callAttr("stop")', source)
@@ -41,8 +41,8 @@ class BridgeTemplateTests(unittest.TestCase):
 
     def test_shared_bridge_uses_runtime_host(self) -> None:
         info = {
-            "core_id": "qilv_core",
-            "asset_path": "pymobile/cores/qilv_core.imy",
+            "core_id": "hello_core",
+            "asset_path": "pymobile/cores/hello_core.imy",
             "runtime_aar": "/tmp/runtime.aar",
             "runtime_version": "0.1.0",
             "classifier": "cp314-arm64-v8a",
@@ -67,7 +67,7 @@ class BridgeTemplateTests(unittest.TestCase):
         )
         self.assertIn("id 'com.android.library'", gradle)
         self.assertNotIn("com.chaquo", gradle)
-        self.assertIn("namespace 'io.github.intersetwq.pymobile.qilvcore'", gradle)
+        self.assertIn("namespace 'io.github.intersetwq.pymobile.hellocore'", gradle)
         self.assertIn("compileSdk 36", gradle)
         self.assertIn("minSdk 24", gradle)
         self.assertIn("abiFilters 'arm64-v8a', 'x86_64'", gradle)
@@ -78,8 +78,8 @@ class BridgeTemplateTests(unittest.TestCase):
 
     def test_feature_gradle_uses_compile_only_runtime(self) -> None:
         info = {
-            "core_id": "qilv_core",
-            "asset_path": "pymobile/cores/qilv_core.imy",
+            "core_id": "hello_core",
+            "asset_path": "pymobile/cores/hello_core.imy",
             "runtime_aar": "/tmp/runtime.aar",
             "runtime_version": "0.1.0",
             "classifier": "cp314-arm64-v8a",

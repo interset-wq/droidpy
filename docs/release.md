@@ -14,7 +14,7 @@ The tool version lives in exactly two places:
 
 `tests/test_release.py` fails if they disagree or if `CHANGELOG.md` has no
 section for the current version. Example and app artifact versions (for
-example `qilv_core` `0.1.0`) are independent and do not follow the tool
+example `hello_core` `0.1.0`) are independent and do not follow the tool
 version.
 
 ## Release checklist

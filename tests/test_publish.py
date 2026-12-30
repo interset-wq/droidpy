@@ -16,7 +16,7 @@ class PublishTests(unittest.TestCase):
 
     def test_render_pom_for_feature_depends_on_runtime(self):
         metadata = {
-            "name": "qilv_core",
+            "name": "hello_core",
             "description": "demo core",
             "version": "0.1.0",
             "python_version": "3.14",
@@ -27,20 +27,20 @@ class PublishTests(unittest.TestCase):
                 "shared": True,
                 "version": "0.1.0",
                 "classifier": "cp314-arm64-v8a",
-                "core_id": "qilv_core",
+                "core_id": "hello_core",
             },
         }
-        self.assertEqual(maven_artifact_id(metadata), "qilv_core-cp314-arm64-v8a")
+        self.assertEqual(maven_artifact_id(metadata), "hello_core-cp314-arm64-v8a")
         pom = render_pom(
             metadata,
             group_id="io.example",
-            artifact_id="qilv_core-cp314-arm64-v8a",
+            artifact_id="hello_core-cp314-arm64-v8a",
             version="0.1.0",
         )
         root = ElementTree.fromstring(pom)
         ns = {"m": "http://maven.apache.org/POM/4.0.0"}
         self.assertEqual(root.findtext("m:groupId", namespaces=ns), "io.example")
-        self.assertEqual(root.findtext("m:artifactId", namespaces=ns), "qilv_core-cp314-arm64-v8a")
+        self.assertEqual(root.findtext("m:artifactId", namespaces=ns), "hello_core-cp314-arm64-v8a")
         self.assertEqual(root.findtext("m:packaging", namespaces=ns), "aar")
         dependency = root.find("m:dependencies/m:dependency", ns)
         self.assertIsNotNone(dependency)

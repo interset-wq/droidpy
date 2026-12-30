@@ -10,9 +10,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "examples" / "qilv_core" / "src"))
+sys.path.insert(0, str(ROOT / "examples" / "hello_core" / "src"))
 
-import qilv_core  # noqa: E402
+import hello_core  # noqa: E402
 
 
 def request(method: str, url: str, *, token: str | None = None, body: dict | None = None):
@@ -34,63 +34,60 @@ class ServiceHostTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.token = "test-token"
-        self.port = qilv_core.start(self.tmp.name, self.token)
+        self.port = hello_core.start(self.tmp.name, self.token)
         self.base = f"http://127.0.0.1:{self.port}"
 
     def tearDown(self) -> None:
-        qilv_core.stop()
+        hello_core.stop()
 
     def test_health_and_version(self) -> None:
         status, payload = request("GET", f"{self.base}/health")
         self.assertEqual(status, 200)
         self.assertEqual(payload["status"], "ok")
-        self.assertEqual(payload["version"], qilv_core.version())
+        self.assertEqual(payload["version"], hello_core.version())
 
     def test_start_is_idempotent(self) -> None:
-        self.assertEqual(qilv_core.start(self.tmp.name, self.token), self.port)
+        self.assertEqual(hello_core.start(self.tmp.name, self.token), self.port)
 
-    def test_auth_and_tracks_roundtrip(self) -> None:
-        status, payload = request("GET", f"{self.base}/api/v1/tracks")
+    def test_auth_and_greetings_roundtrip(self) -> None:
+        status, payload = request("GET", f"{self.base}/api/v1/greetings")
         self.assertEqual(status, 401)
         self.assertEqual(payload["error"], "unauthorized")
 
-        status, payload = request("GET", f"{self.base}/api/v1/tracks", token="wrong")
+        status, payload = request("GET", f"{self.base}/api/v1/greetings", token="wrong")
         self.assertEqual(status, 401)
 
         status, payload = request(
-            "POST", f"{self.base}/api/v1/tracks", token=self.token, body={"title": "First track"}
+            "POST",
+            f"{self.base}/api/v1/greetings",
+            token=self.token,
+            body={"name": "Android"},
         )
         self.assertEqual(status, 201)
-        self.assertEqual(payload["title"], "First track")
-        self.assertEqual(payload["id"], 1)
+        self.assertEqual(payload, {"id": 1, "message": "Hello, Android!"})
 
-        status, payload = request("GET", f"{self.base}/api/v1/tracks", token=self.token)
+        status, payload = request("GET", f"{self.base}/api/v1/greetings", token=self.token)
         self.assertEqual(status, 200)
-        self.assertEqual([track["title"] for track in payload["tracks"]], ["First track"])
+        self.assertEqual(
+            payload["greetings"], [{"id": 1, "message": "Hello, Android!"}]
+        )
 
-        status, payload = request(
-            "POST", f"{self.base}/api/v1/tracks", token=self.token, body={"title": "  "}
+        status, _ = request(
+            "POST",
+            f"{self.base}/api/v1/greetings",
+            token=self.token,
+            body={"name": "  "},
         )
         self.assertEqual(status, 400)
 
-    def test_tracks_persist_across_restart(self) -> None:
-        request("POST", f"{self.base}/api/v1/tracks", token=self.token, body={"title": "Persisted"})
-        qilv_core.stop()
-
-        new_token = "second-token"
-        port = qilv_core.start(self.tmp.name, new_token)
-        status, payload = request(
-            "GET", f"http://127.0.0.1:{port}/api/v1/tracks", token=new_token
-        )
-        self.assertEqual(status, 200)
-        self.assertEqual([track["title"] for track in payload["tracks"]], ["Persisted"])
-
-        status, _ = request("GET", f"http://127.0.0.1:{port}/api/v1/tracks", token=self.token)
-        self.assertEqual(status, 401)
+    def test_unknown_route(self) -> None:
+        status, payload = request("GET", f"{self.base}/missing")
+        self.assertEqual(status, 404)
+        self.assertEqual(payload["error"], "not found")
 
     def test_stop_is_safe_when_already_stopped(self) -> None:
-        qilv_core.stop()
-        qilv_core.stop()
+        hello_core.stop()
+        hello_core.stop()
 
 
 if __name__ == "__main__":

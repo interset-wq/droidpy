@@ -116,13 +116,13 @@ class PayloadTests(unittest.TestCase):
             )
 
     def test_app_wheel_contains_sources_and_recovery_helper(self):
-        root = ROOT / "examples" / "qilv_core"
+        root = ROOT / "examples" / "hello_core"
         config = load_config(root)
         entries = build_app_wheel_entries(config)
-        self.assertIn("qilv_core/__init__.py", entries)
-        self.assertIn("qilv_core/service.py", entries)
+        self.assertIn("hello_core/__init__.py", entries)
+        self.assertIn("hello_core/service.py", entries)
         self.assertIn("pymobile_recovery.py", entries)
-        self.assertIn("qilv_core-0.1.0.dist-info/METADATA", entries)
+        self.assertIn("hello_core-0.1.0.dist-info/METADATA", entries)
         self.assertNotIn("__pycache__", " ".join(entries))
 
     def test_stdlib_zip_and_native_payload_layout(self):

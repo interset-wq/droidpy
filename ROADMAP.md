@@ -113,7 +113,7 @@ touching a device. This is the safety net for all later work.
     check; `dart format`/`flutter analyze`/`flutter test` for both apps.
   - `preflight-live`: `PYMOBILE_LIVE_TESTS=1` on a schedule or manual
     dispatch (network dependent).
-  - `build-aar`: build `qilv_core` for `x86_64` and `arm64-v8a` in separate
+  - `build-aar`: build `hello_core` for `x86_64` and `arm64-v8a` in separate
     single-ABI jobs with Gradle caches; upload AARs as artifacts.
   - `emulator-smoke`: boot an `x86_64` API 36 AVD, install
     `tests/android-consumer` with `-Pabi=x86_64`, run the smoke script, and
@@ -234,7 +234,7 @@ PyPI, native wheels come from the local index):
 
 - `fastapi_v2` copy with `index_url` only (no `wheelhouse`) preflighted
   `pydantic-core` and `orjson` as `native index <path>` and built a 27.6 MB
-  dual-ABI `qilv_core` AAR. A minimal consumer logged `HTTP 200
+  dual-ABI stdlib example AAR. A minimal consumer logged `HTTP 200
   {"status":"ok","version":"0.1.0","python":"3.14.8","orjson":"3.13.0"}` and
   `PYMOBILE_TEST_RESULT: PASS` on the `arm64-v8a` Huawei DIO-AN00 (Android 12)
   and the `x86_64` `notes_test` emulator (Android 16, API 36).
@@ -278,18 +278,18 @@ service mode.
 - [x] Threading rules documented: calls hold the GIL; main-thread rule;
       optional `CompletableFuture` wrappers for long-running functions.
 - [x] Codegen tests (golden Java output, validation failures) and a device
-      check: add a typed `QilvClient` API to `examples/qilv_core` and drive
+      check: add a typed client API to the stdlib example and drive
       list/create from a sample activity without HTTP/JSON.
 - [x] Docs: binding guide, supported subset, limits, service-mode vs direct
       call guidance.
 
-Exit: `qilv_core` is usable from Java/Kotlin through generated typed methods
+Exit: the stdlib example is usable from Java/Kotlin through generated typed methods
 and callbacks, verified on the device and emulator; existing HTTP service
 examples and tests remain green.
 
 Status (2026-12-30): implemented in `pymobile/bindings.py` and wired into
 config (`[bind]`), CLI validation, AAR generation (`pymobile/android.py`) and
-the `qilv_core` example (`QilvClient`, `Track`, `TrackStatus`, `TrackStore`,
+the early stdlib example (typed client, models and class handle,
 `OnProgressCallback`, `MakeFormatterCallback`, `PymobileException`).
 Generated Java is compiled by the consumer app and verified on both targets:
 
@@ -374,7 +374,7 @@ versioned artifacts.
       feature-only AARs once `pymobile-runtime` is present.
 - [x] App integration: Gradle snippet or plugin logic for consuming several
       cores plus one runtime; verify with a dual-core consumer (for example
-      `qilv_core` + `fastapi_core`) that only one interpreter and one
+      the stdlib example + `fastapi_core`) that only one interpreter and one
       stdlib payload are packaged.
 - [x] `pymobile publish`: publish AAR + POM to a Maven repository (local
       directory first, GitHub Packages second) with release signing hooks;
@@ -394,14 +394,14 @@ arm64-v8a` produced an 11.9 MB runtime AAR (`cp314-arm64-v8a`; 12.8 MB for
 stripped runtime assets/jni/libs from full builds, merged the core's
 `app.imy` + requirements into one `assets/pymobile/cores/<core>.imy` asset and
 emitted split-mode bridge/binding code that calls `PymobileRuntimeHost`.
-`tests/dual-core-consumer` embedded the runtime plus `qilv_core` (57 KB,
+`tests/dual-core-consumer` embedded the runtime plus the stdlib example (57 KB,
 typed bindings + extras) and a uniquely named `fastapi_v2_core` (4.9 MB,
 recipe `pydantic-core`/`orjson` wheels), built a 27 MB debug APK containing
 exactly one `libpython3.14.so` and one `bootstrap.imy`, and logged
 `PYMOBILE_DUAL_RESULT: PASS` / `PYMOBILE_TEST_RESULT: PASS` on the
 `arm64-v8a` Huawei DIO-AN00 and `x86_64` `notes_test` emulator (Python
 3.14.8 shared by both cores, `orjson 13.0` from the second core, typed
-`QilvClient.echoBytes` from the first). `pymobile publish` wrote local Maven
+a typed byte echo from the first). `pymobile publish` wrote local Maven
 layout with POM dependencies, checksums and ABI/runtime properties; the same
 dual-core consumer resolved the two feature POMs and transitive runtime from
 that repository with Gradle and passed on the Huawei device and the `x86_64`
@@ -469,7 +469,7 @@ split so each piece can be evaluated on its own.
       `PymobileBridge`, `PymobileScope`, `PymobileCallback` and `PyException`;
       deterministic scopes close temporary handles and `PymobileHandles`
       persists class handles with a PhantomReference fallback.
-- [x] Re-run the M3 typed API on `qilv_core` unchanged from the Java
+- [x] Re-run the M3 typed API on the stdlib example unchanged from the Java
       consumer's point of view. `typed-app` runs the same `verifyTyped`
       assertions (POJOs, enums, bytes, containers, Optional, callbacks,
       async futures, handles, properties, close/use-after-close, ValueError
@@ -500,15 +500,15 @@ split so each piece can be evaluated on its own.
 ### M6.5 Port, remove previous backend, audit (2 ew) - done
 
 - [x] Add `[android] runtime = "pymobile"` and migrate all examples
-      (`qilv_core`, `fastapi_core`, `fastapi_v2`, `ytdlp_core`,
+      (the stdlib example, `fastapi_core`, `fastapi_v2`, `ytdlp_core`,
       `icrawler_core`) and the dual-core consumer; verify on device and
       emulator. `pymobile` payload packaging builds the stdlib zip, app wheel,
       wheelhouse/index wheels, native extension modules and runtime libs;
       generated Gradle projects compile `libpymobile_bridge.so` with CMake and
-      contain no Python Gradle plugin. arm64 device results: qilv typed/extras/
+      contain no Python Gradle plugin. arm64 device results: stdlib example typed/extras/
       HTTP PASS (AAR 9,449,346 B), fastapi_core PASS (Python 3.13.16, AAR 9,453,334 B),
       fastapi_v2 PASS (AAR 15,653,352 B, orjson 3.13.0), ytdlp PASS (AAR
-      12,677,037 B, yt_dlp 2026.12.12), icrawler (Python 3.14 wheels) PASS (Bing limit=1 found=1, AAR 21,202,298 B); x86_64 emulator qilv
+      12,677,037 B, yt_dlp 2026.12.12), icrawler (Python 3.14 wheels) PASS (Bing limit=1 found=1, AAR 21,202,298 B); x86_64 emulator stdlib example
       typed/extras/HTTP PASS (AAR 9,705,137 B) and dual-core PASS (runtime
       9,664,331 B + 47,180 B / 3,992,679 B features). The stdlib loader now
       configures `TMPDIR`/`tempfile.tempdir` under app files so
@@ -521,7 +521,7 @@ split so each piece can be evaluated on its own.
       no GPL/AGPL or closed-source dependencies are linked into artifacts.
       Added per-artifact license rows from wheel METADATA, GPL/AGPL rejection
       during packaging and `NOTICE` (MPL-2.0 `orjson`/`certifi` disclosed).
-- [x] Publish comparison numbers and known regressions. Sizes: qilv arm64
+- [x] Publish comparison numbers and known regressions. Sizes: stdlib example arm64
       9.0 MB / x64 9.3 MB; fastapi_v2 arm64 14.9 MB; ytdlp arm64 12.1 MB;
       shared runtime arm64 9.0 MB; features 47 KB / 3.6 MB. Regressions and
       limits: no arbitrary Java interop (curated `pymobile_android` plus
@@ -544,7 +544,7 @@ baseline backend names.
       as a release gate.
 - [x] Expand x86_64 emulator matrix to two API levels (for example 29 and
       36) for the consumer and both apps. `emulator-smoke` now runs an API
-      29 + 36 matrix; locally verified on both levels: `qilv_core` consumer
+      29 + 36 matrix; locally verified on both levels: `hello_core` consumer
       smoke, shared-runtime `dual-core-consumer`, `icrawler_core` consumer,
       and the PocketTube/PicPocket release APKs (boot, health/About, local MP4
       download or Bing search).
@@ -574,7 +574,7 @@ M7 progress (2026-12-30):
   runner hook; it builds the arm64 consumer app and runs
   `scripts/ci-emulator-smoke.sh --serial ... --abi arm64-v8a`, skipping with
   a notice when no arm64 device is attached. The script now accepts physical
-  devices and resolves the qilv_core AAR by glob instead of a hardcoded
+  devices and resolves the hello_core AAR by glob instead of a hardcoded
   example version.
 - Remaining for the device matrix: register the self-hosted arm64 runner and
   set `PYMOBILE_DEVICE_RUNNER_JSON` (and a KVM runner for
@@ -588,7 +588,7 @@ M7 progress (2026-12-30):
     PocketTube (minified R8) and PicPocket APKs.
   - AARs now carry R8 consumer rules keeping the runtime JNI platform surface
     and generated API/callback names; verified in minified release PocketTube.
-  - Local arm64 verification: debug `qilv_core` consumer smoke PASS
+  - Local arm64 verification: debug `hello_core` consumer smoke PASS
     (`PYMOBILE_TEST_RESULT: PASS`), release PocketTube 20.6 MB boots with
     Python 3.14.8 and `/health`/`/api/v1/jobs`/`/api/v1/files` 200, release
     PicPocket 35.0 MB boots with Python 3.14.8, About shows `icrawler 0.6.10`
@@ -597,7 +597,7 @@ M7 progress (2026-12-30):
     AARs; offline suite is now 146 passed, 5 skipped.
   - Rebuilt the arm64 shared-runtime artifacts with 0.2.0 and verified
     `tests/dual-core-consumer` debug APK: `PYMOBILE_DUAL_RESULT: PASS
-    qilv=200 echo=true fastapi_v2=200`, `PYMOBILE_TEST_RESULT: PASS`, with
+    hello=200 greet=true echo=true fastapi_v2=200`, `PYMOBILE_TEST_RESULT: PASS`, with
     feature native modules loaded from `libpymobile_ext_*` files in
     `nativeLibraryDir`.
   - Full PocketTube/PicPocket release APK flows re-verified on the arm64
@@ -615,9 +615,19 @@ M7 progress (2026-12-30):
       22/24, Save to Collection (`POST /api/v1/library` 201, `1 saved image`),
       share chooser, force-stop persistence, Remove (`DELETE` 200, empty
       state).
-  - x86_64 emulator matrix expanded to API 29 and 36 (2026-12-30): `qilv_core`
+  - Replaced the previous track-store example with the minimal `hello_core`
+    example (loopback `/health` + `/api/v1/greetings`, typed `greet`,
+    `echoBytes`, `failDemo`, extras). Verified `tests/android-consumer` smoke
+    on the arm64 device and x86_64 API 36 emulator (`PYMOBILE_TYPED_RESULT:
+    PASS`, `PYMOBILE_EXTRAS_RESULT: PASS`, `PYMOBILE_TEST_RESULT: PASS`; AARs
+    9,438,951 B arm64 / 9,694,920 B x86_64), and the dual-core shared-runtime
+    consumer with `hello_core` + `fastapi_v2` on arm64 and x86_64
+    (`PYMOBILE_DUAL_RESULT: PASS hello=200 greet=true echo=true
+    fastapi_v2=200`). FastAPI examples now use `fastapi_core`/`fastapi_v2`
+    package names, namespaces and `FastapiCore`/`FastapiV2Core` bridges.
+  - x86_64 emulator matrix expanded to API 29 and 36 (2026-12-30): `hello_core`
     consumer smoke (`PYMOBILE_TEST_RESULT: PASS`), `dual-core-consumer`
-    (`PYMOBILE_DUAL_RESULT: PASS qilv=200 echo=true fastapi_v2=200`), and the
+    (`PYMOBILE_DUAL_RESULT: PASS hello=200 greet=true echo=true fastapi_v2=200`), and the
     `icrawler_core` consumer (Bing search `found: 1`, PASS) pass on both API
     levels; PocketTube release APK (21.1 MB x86_64) completes a local MP4
     download into Saved files and PicPocket release APK (36.5 MB x86_64) boots

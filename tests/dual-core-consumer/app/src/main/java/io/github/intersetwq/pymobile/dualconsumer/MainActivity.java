@@ -6,8 +6,8 @@ import android.util.Log;
 import android.widget.TextView;
 
 import io.github.intersetwq.pymobile.fastapiv2core.FastapiV2Core;
-import io.github.intersetwq.pymobile.qilvcore.QilvClient;
-import io.github.intersetwq.pymobile.qilvcore.QilvCore;
+import io.github.intersetwq.pymobile.hellocore.HelloClient;
+import io.github.intersetwq.pymobile.hellocore.HelloCore;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -52,13 +52,15 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 String root = getFilesDir().getAbsolutePath();
-                int qilvPort = QilvCore.start(getApplicationContext(), root + "/qilv", token());
-                String qilvHealth = httpGet("http://127.0.0.1:" + qilvPort + "/health");
-                Log.i(TAG, "PYMOBILE_DUAL: qilv " + qilvHealth);
+                int helloPort = HelloCore.start(getApplicationContext(), root + "/hello", token());
+                String helloHealth = httpGet("http://127.0.0.1:" + helloPort + "/health");
+                Log.i(TAG, "PYMOBILE_DUAL: hello " + helloHealth);
 
-                QilvClient.initialize(getApplicationContext());
-                byte[] echo = QilvClient.echoBytes("dual-core".getBytes(StandardCharsets.UTF_8));
-                // qilv_core.echo_bytes reverses the input bytes.
+                HelloClient.initialize(getApplicationContext());
+                String greeting = HelloClient.greet("dual-core");
+                boolean greetOk = "Hello, dual-core!".equals(greeting);
+                byte[] echo = HelloClient.echoBytes("dual-core".getBytes(StandardCharsets.UTF_8));
+                // hello_core.echo_bytes reverses the input bytes.
                 boolean echoOk = Arrays.equals(
                         "eroc-laud".getBytes(StandardCharsets.UTF_8), echo);
 
@@ -66,19 +68,21 @@ public class MainActivity extends Activity {
                 String fastapiHealth = httpGet("http://127.0.0.1:" + fastapiPort + "/health");
                 Log.i(TAG, "PYMOBILE_DUAL: fastapi_v2 " + fastapiHealth);
 
-                boolean ok = qilvHealth.startsWith("200 ")
-                        && qilvHealth.contains("3.14.8")
+                boolean ok = helloHealth.startsWith("200 ")
+                        && helloHealth.contains("3.14.8")
+                        && greetOk
                         && echoOk
                         && fastapiHealth.startsWith("200 ")
                         && fastapiHealth.contains("3.14.8")
                         && fastapiHealth.contains("orjson")
                         && fastapiHealth.contains("13.0");
                 Log.i(TAG, "PYMOBILE_DUAL_RESULT: " + (ok ? "PASS" : "FAIL")
-                        + " qilv=" + qilvHealth.split(" ")[0]
+                        + " hello=" + helloHealth.split(" ")[0]
+                        + " greet=" + greetOk
                         + " echo=" + echoOk
                         + " fastapi_v2=" + fastapiHealth.split(" ")[0]);
                 Log.i(TAG, "PYMOBILE_TEST_RESULT: " + (ok ? "PASS" : "FAIL"));
-                QilvCore.stop();
+                HelloCore.stop();
                 FastapiV2Core.stop();
             } catch (Throwable error) {
                 Log.e(TAG, "PYMOBILE_TEST_RESULT: FAIL", error);

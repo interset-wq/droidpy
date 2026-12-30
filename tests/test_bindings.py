@@ -23,7 +23,7 @@ from pymobile.config import load_config  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "bindings_demo"
 GOLDEN = ROOT / "tests" / "golden" / "bindings_demo"
-QILV = ROOT / "examples" / "qilv_core"
+HELLO = ROOT / "examples" / "hello_core"
 
 SERVICE_STUB = """
 def start(data_dir, token):
@@ -59,45 +59,38 @@ class GoldenBindingsTests(unittest.TestCase):
                 )
                 self.fail(f"{name} differs from golden output:\n{diff}")
 
-    def test_qilv_core_generates_typed_client(self) -> None:
-        config = load_config(QILV)
+    def test_hello_core_generates_typed_client(self) -> None:
+        config = load_config(HELLO)
         generated = generate_bindings(config)
-        self.assertIn("QilvClient.java", generated)
-        client = generated["QilvClient.java"]
+        self.assertIn("HelloClient.java", generated)
+        client = generated["HelloClient.java"]
         for fragment in (
-            "package io.github.intersetwq.pymobile.qilvcore;",
+            "package io.github.intersetwq.pymobile.hellocore;",
             "public static void initialize(Context context)",
-            "public static Track createTrack(String dataDir, String title, TrackStatus status)",
-            "public static List<Track> listTracks(String dataDir)",
-            "public static Track findTrack(String dataDir, long trackId)",
-            "public static Map<String, Long> countByStatus(String dataDir)",
-            "public static String summarizeTracks(List<Track> tracks, Map<String, Long> weights, String prefix)",
-            "public static long runWithProgress(long steps, OnProgressCallback onProgress)",
-            "public static MakeFormatterCallback makeFormatter(String prefix)",
+            "public static String greet(String name)",
+            "public static CompletableFuture<String> greetAsync(String name)",
             "public static byte[] echoBytes(byte[] data)",
             "public static void failDemo(String kind)",
-            "CompletableFuture<Track> createTrackAsync",
-            "PymobileRuntime.wrapCallback(onProgress, \"call\")",
-            "throw PymobileException.from(e, \"qilv_core.api.create_track\")",
+            "PymobileRuntime.toPythonBytes(data)",
+            "PymobileRuntime.fromPythonBytes(result",
+            "throw PymobileException.from(e, \"hello_core.api.greet\")",
+            "throw PymobileException.from(e, \"hello_core.api.fail_demo\")",
         ):
             self.assertIn(fragment, client)
-        self.assertIn("public final class TrackStore implements AutoCloseable", generated["TrackStore.java"])
-        self.assertIn("public long getCount()", generated["TrackStore.java"])
-        self.assertIn("public void setLabel(String value)", generated["TrackStore.java"])
-        self.assertIn("public interface OnProgressCallback", generated["OnProgressCallback.java"])
-        self.assertIn("public interface MakeFormatterCallback", generated["MakeFormatterCallback.java"])
-        self.assertIn("public enum TrackStatus", generated["TrackStatus.java"])
-        self.assertIn("public final class Track", generated["Track.java"])
+        self.assertEqual(
+            sorted(generated),
+            ["HelloClient.java", "PymobileException.java", "PymobileHandles.java", "PymobileRuntime.java"],
+        )
         self.assertIn("public final class PymobileException extends RuntimeException", generated["PymobileException.java"])
 
     def test_pymobile_runtime_generation(self) -> None:
-        config = load_config(QILV)
+        config = load_config(FIXTURE)
         generated = generate_bindings(config)
         self.assertEqual(generated, generate_bindings(config, runtime="pymobile"))
         self.assertEqual(generated, generate_bindings(config, runtime="jni"))
         self.assertNotIn("com.chaquo", "\n".join(generated.values()))
         self.assertNotIn("com.chaquo", "\n".join(generate_bindings(config).values()))
-        client = generated["QilvClient.java"]
+        client = generated["DemoClient.java"]
         self.assertIn("import io.github.intersetwq.pymobile.runtime.PymobileObject;", client)
         self.assertIn("import io.github.intersetwq.pymobile.runtime.PymobileScope;", client)
         self.assertIn("try (PymobileScope scope = PymobileScope.open())", client)

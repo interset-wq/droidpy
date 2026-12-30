@@ -1,10 +1,7 @@
 # FastAPI + pydantic v2 acceptance example. The wheelhouse provides
-# pydantic-core 2.50.5 cross-compiled for CPython 3.14 / Android
-# (see scripts/build-pydantic-core-android.sh). Artifact and bridge names match
-# the other examples so the same consumer app can swap AARs.
-
+# pydantic-core 2.50.5 cross-compiled for CPython 3.14 / Android.
 [package]
-name = "qilv_core"
+name = "fastapi_v2"
 version = "0.1.0"
 module = "fastapi_v2"
 description = "FastAPI + pydantic v2 service core with a local pydantic-core Android wheel"
@@ -16,8 +13,8 @@ version = "version"
 
 [android]
 runtime = "pymobile"
-namespace = "io.github.intersetwq.pymobile.qilvcore"
-java_class = "QilvCore"
+namespace = "io.github.intersetwq.pymobile.fastapiv2"
+java_class = "FastapiV2Core"
 abis = ["arm64-v8a", "x86_64"]
 min_sdk = 24
 compile_sdk = 36

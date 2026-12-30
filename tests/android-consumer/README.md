@@ -1,13 +1,12 @@
 # Android consumer smoke test
 
 Minimal Java-only Android app that consumes a pymobile AAR as a plain file
-dependency (`implementation files('libs/qilv_core-0.1.0-android.aar')`).
-It starts the embedded Python service, calls `/health`, checks auth, creates a
-track and lists tracks over HTTP, then exercises the generated typed
-`QilvClient` API directly: dataclass/enum/list/dict/bytes conversions,
-callbacks in both directions, exception mapping, async futures and an
-`AutoCloseable` `TrackStore` handle. It logs `PYMOBILE_TYPED_RESULT` for the
-typed pass, `PYMOBILE_EXTRAS_RESULT` for the generated extras helpers and
+dependency (`implementation files('libs/hello_core-0.1.0-android.aar')`).
+It starts the embedded Python service, calls `/health`, checks auth, posts and
+lists greetings over HTTP, then exercises the generated typed `HelloClient`
+API directly: string/bytes conversion, exception mapping (`ValueError`,
+`TypeError`) and futures. It logs `PYMOBILE_TYPED_RESULT` for the typed pass,
+`PYMOBILE_EXTRAS_RESULT` for the generated extras helpers and
 `PYMOBILE_TEST_RESULT: PASS` or `FAIL` under the `PymobileDemo` logcat tag
 once all checks pass. The app enables `packaging.jniLibs.useLegacyPackaging =
 true` so the self-hosted runtime can load Python extension modules from
@@ -32,11 +31,11 @@ written to `build/ci-smoke/` at the repository root.
 
 ```bash
 # 1. Build an AAR with pymobile, e.g. the stdlib example:
-cd ../../examples/qilv_core
+cd ../../examples/hello_core
 PYTHONPATH=../.. python3 -m pymobile bind -p . --abis arm64-v8a
 
 # 2. Copy it into this app (defaults to arm64-v8a; pass -Pabi=x86_64 for x86_64):
-cp dist/qilv_core-0.1.0-android.aar ../../tests/android-consumer/app/libs/
+cp dist/hello_core-0.1.0-android.aar ../../tests/android-consumer/app/libs/
 
 # 3. Build, install and inspect logcat:
 cd ../../tests/android-consumer
@@ -50,7 +49,7 @@ sleep 10
 adb logcat -d -s PymobileDemo:V python.stdout:V python.stderr:V
 ```
 
-The current `MainActivity` imports the typed `qilv_core` classes, so it
-compiles against a `qilv_core` AAR with `[bind]` exports; HTTP-only examples
-(`fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`) use a small
-health-check activity with their respective bridge class.
+The current `MainActivity` imports the typed `hello_core` classes, so it
+compiles against a `hello_core` AAR with `[bind]` exports; other examples
+(`fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`) use small
+health-check activities with their respective bridge class.

@@ -28,8 +28,8 @@ and registered as the built-in Python module `pymobile_android`.
 - Trade-off: a new platform operation requires edits in `PymobilePlatform`
   (Java), `pymobile_platform.c` (JNI), and this module's docs. That keeps the
   runtime auditable and small: the arm64 spike AAR grew by about 52 KB in
-  M6.4 (to 9,948,244 B) and the production `qilv_core` arm64 AAR is 9.0 MB
-  (9,449,346 B) with the typed bridge, extras and platform layer included.
+  M6.4 (to 9,948,244 B) and the production `hello_core` arm64 AAR is about 9 MB with
+  the typed bridge, extras and platform layer included.
 
 ## Python API (`import pymobile_android`)
 

@@ -27,8 +27,8 @@ pymobile runtime build --python 3.14 --abis arm64-v8a -o dist
 Then build each core with `--shared-runtime` and the matching runtime AAR:
 
 ```bash
-pymobile bind -p examples/qilv_core --abis arm64-v8a --shared-runtime \
-  --runtime-aar dist/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar -o dist/qilv
+pymobile bind -p examples/hello_core --abis arm64-v8a --shared-runtime \
+  --runtime-aar dist/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar -o dist/hello
 
 pymobile bind -p path/to/fastapi_v2_copy --abis arm64-v8a --shared-runtime \
   --runtime-aar dist/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar -o dist/fastapi
@@ -91,7 +91,7 @@ android {
 
 dependencies {
     implementation(files("libs/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar"))
-    implementation(files("libs/qilv_core-0.1.0-android.aar"))
+    implementation(files("libs/hello_core-0.1.0-android.aar"))
     implementation(files("libs/fastapi_v2_core-0.1.0-android.aar"))
 }
 ```
@@ -103,7 +103,7 @@ checksums into standard Maven layout:
 
 ```bash
 pymobile publish dist/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar --repo-dir dist/maven
-pymobile publish dist/qilv/qilv_core-0.1.0-android.aar --repo-dir dist/maven
+pymobile publish dist/hello/hello_core-0.1.0-android.aar --repo-dir dist/maven
 pymobile publish dist/fastapi/fastapi_v2_core-0.1.0-android.aar --repo-dir dist/maven
 ```
 
@@ -118,7 +118,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.intersetwq.pymobile:qilv_core-cp314-arm64-v8a:0.1.0")
+    implementation("io.github.intersetwq.pymobile:hello_core-cp314-arm64-v8a:0.1.0")
     implementation("io.github.intersetwq.pymobile:fastapi_v2_core-cp314-arm64-v8a:0.1.0")
     // pymobile-runtime-cp314-arm64-v8a:0.1.0 is pulled transitively by each POM.
 }
@@ -167,30 +167,34 @@ detached ASCII-armored `.asc` signatures for the AAR and POM via `gpg`.
 ## Verification
 
 `tests/dual-core-consumer` embeds one `pymobile-runtime` and two feature AARs
-(`qilv_core` with typed bindings/extras and a uniquely named `fastapi_v2_core`
+(`hello_core` with typed bindings/extras and a uniquely named `fastapi_v2_core`
 with `pydantic-core`/`orjson` recipe wheels and their native modules in
-`jniLibs`). M6.5 arm64 build results:
+`jniLibs`).
 
-- runtime AAR `pymobile-runtime-0.1.0-cp314-arm64-v8a.aar`: 9,408,530 B;
-- `qilv_core` feature AAR: 47,182 B; `fastapi_v2_core` feature AAR:
+arm64-v8a build results (2026-12-30, 0.2.0 runtime):
+
+- runtime AAR `pymobile-runtime-0.2.0-cp314-arm64-v8a.aar`: 9,408,530 B;
+- `hello_core` feature AAR: 33,915 B; `fastapi_v2_core` feature AAR:
   3,774,851 B;
-- dual-core debug APK logged `PYMOBILE_DUAL: qilv 200 {"status": "ok",
+- dual-core debug APK logged `PYMOBILE_DUAL: hello 200 {"status": "ok",
   "version": "0.1.0", "python": "3.14.8"}`,
   `PYMOBILE_DUAL: fastapi_v2 200 {"status":"ok","version":"0.1.0",
   "python":"3.14.8","orjson":"3.13.0"}`,
-  `PYMOBILE_DUAL_RESULT: PASS qilv=200 echo=true fastapi_v2=200` and
-  `PYMOBILE_TEST_RESULT: PASS` on the arm64-v8a Huawei DIO-AN00 (Android 12);
+  `PYMOBILE_DUAL_RESULT: PASS hello=200 greet=true echo=true fastapi_v2=200`
+  and `PYMOBILE_TEST_RESULT: PASS` on the arm64-v8a Huawei DIO-AN00
+  (Android 12);
 - the shared interpreter log reports one `libpython3.14.so`; feature native
   modules are merged into the APK's `jni/arm64-v8a/` and loaded through
   `nativeLibraryDir`.
 
-x86_64 build results (same code): runtime AAR 9,664,331 B; `qilv_core`
-feature 47,180 B; `fastapi_v2_core` feature 3,992,679 B. On the
-`notes_test` x86_64 emulator (API 36), the dual-core debug APK logged
-`PYMOBILE_DUAL: qilv 200 {"status": "ok", "version": "0.1.0", "python":
-"3.14.8"}`, `PYMOBILE_DUAL: fastapi_v2 200 {"status":"ok","version":"0.1.0",
+x86_64 build results: runtime AAR 9,664,331 B; `hello_core` feature 33,913 B;
+`fastapi_v2_core` feature 3,992,679 B. On the `notes_test` x86_64 emulator
+(API 36), the dual-core debug APK logged `PYMOBILE_DUAL: hello 200
+{"status": "ok", "version": "0.1.0", "python": "3.14.8"}`,
+`PYMOBILE_DUAL: fastapi_v2 200 {"status":"ok","version":"0.1.0",
 "python":"3.14.8","orjson":"3.13.0"}`, `PYMOBILE_DUAL_RESULT: PASS
-qilv=200 echo=true fastapi_v2=200` and `PYMOBILE_TEST_RESULT: PASS`.
+hello=200 greet=true echo=true fastapi_v2=200` and
+`PYMOBILE_TEST_RESULT: PASS`.
 
 ## Limits
 

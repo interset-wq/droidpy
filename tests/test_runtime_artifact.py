@@ -43,9 +43,9 @@ class RuntimeArtifactTests(unittest.TestCase):
             runtime_aar_name("3.13", "x86_64"),
             f"pymobile-runtime-{__version__}-cp313-x86_64.aar",
         )
-        config = load_config(ROOT / "examples" / "qilv_core")
-        self.assertEqual(core_id_for(config), "qilv_core")
-        self.assertEqual(core_asset_path("qilv_core"), "pymobile/cores/qilv_core.imy")
+        config = load_config(ROOT / "examples" / "hello_core")
+        self.assertEqual(core_id_for(config), "hello_core")
+        self.assertEqual(core_asset_path("hello_core"), "pymobile/cores/hello_core.imy")
         host = render_runtime_host_java("3.14")
         self.assertIn("public static void ensureCore(Context context, String coreId, String assetPath)", host)
         self.assertIn('PYTHON_VERSION = "3.14"', host)
@@ -83,21 +83,21 @@ class RuntimeArtifactTests(unittest.TestCase):
                 archive.writestr("AndroidManifest.xml", "<manifest/>")
                 archive.writestr("classes.jar", b"classes")
                 archive.writestr("jni/arm64-v8a/libpymobile_ext_orjson.orjson.cpython-314-aarch64-linux-android.so", b"lib")
-                archive.writestr("assets/pymobile/cores/qilv_core.imy", _zip_bytes({"qilv_core/__init__.py": b"a"}))
+                archive.writestr("assets/pymobile/cores/hello_core.imy", _zip_bytes({"hello_core/__init__.py": b"a"}))
                 archive.writestr("assets/other/data.txt", b"keep")
             destination = root / "feature.aar"
             embedded = stamp_feature_aar(
                 full,
                 destination,
-                core_id="qilv_core",
+                core_id="hello_core",
                 abi="arm64-v8a",
                 python_version="3.14",
                 runtime_version="0.1.0",
                 embedded_metadata={"native_modules": ["orjson.orjson"]},
             )
             self.assertEqual(embedded, feature_metadata(
-                core_id="qilv_core",
-                asset="pymobile/cores/qilv_core.imy",
+                core_id="hello_core",
+                asset="pymobile/cores/hello_core.imy",
                 abi="arm64-v8a",
                 python_version="3.14",
                 runtime_version="0.1.0",
@@ -106,7 +106,7 @@ class RuntimeArtifactTests(unittest.TestCase):
                 names = set(archive.namelist())
                 self.assertIn("classes.jar", names)
                 self.assertIn("assets/other/data.txt", names)
-                self.assertIn("assets/pymobile/cores/qilv_core.imy", names)
+                self.assertIn("assets/pymobile/cores/hello_core.imy", names)
                 self.assertIn("jni/arm64-v8a/libpymobile_ext_orjson.orjson.cpython-314-aarch64-linux-android.so", names)
                 self.assertIn("META-INF/pymobile/feature.json", names)
                 descriptor = json.loads(archive.read("META-INF/pymobile/feature.json"))
@@ -114,10 +114,10 @@ class RuntimeArtifactTests(unittest.TestCase):
                 self.assertEqual(descriptor["kind"], "feature")
 
     def test_shared_codegen_uses_runtime_host(self):
-        config = load_config(ROOT / "examples" / "qilv_core")
+        config = load_config(ROOT / "examples" / "hello_core")
         info = {
-            "core_id": "qilv_core",
-            "asset_path": "pymobile/cores/qilv_core.imy",
+            "core_id": "hello_core",
+            "asset_path": "pymobile/cores/hello_core.imy",
             "runtime_aar": "/tmp/runtime.aar",
             "runtime_version": "0.1.0",
             "classifier": "cp314-arm64-v8a",
@@ -163,7 +163,7 @@ class BuildMetadataTests(unittest.TestCase):
             workspace = root / "workspace"
             built_dir = workspace / "pymobile-core" / "build" / "outputs" / "aar"
             built_dir.mkdir(parents=True)
-            config = load_config(ROOT / "examples" / "qilv_core").with_abis(("arm64-v8a",))
+            config = load_config(ROOT / "examples" / "hello_core").with_abis(("arm64-v8a",))
             classes = root / "classes.jar"
             with zipfile.ZipFile(classes, "w") as archive:
                 archive.writestr(config.class_file, b"fake")

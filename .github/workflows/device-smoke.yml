@@ -67,16 +67,16 @@ jobs:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358 cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v6
         if: steps.device.outputs.enabled == 'true'
-      - name: Build qilv_core AAR (arm64-v8a)
+      - name: Build hello_core AAR (arm64-v8a)
         if: steps.device.outputs.enabled == 'true'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pymobile bind -p examples/qilv_core --abis arm64-v8a
+        run: python -m pymobile bind -p examples/hello_core --abis arm64-v8a
       - name: Build consumer debug APK (arm64-v8a)
         if: steps.device.outputs.enabled == 'true'
         run: |
           mkdir -p tests/android-consumer/app/libs
-          cp examples/qilv_core/dist/qilv_core-*-android.aar tests/android-consumer/app/libs/
+          cp examples/hello_core/dist/hello_core-*-android.aar tests/android-consumer/app/libs/
           cd tests/android-consumer
           ./gradlew :app:assembleDebug -Pabi=arm64-v8a --no-daemon --console=plain
       - name: Run smoke test on arm64 device

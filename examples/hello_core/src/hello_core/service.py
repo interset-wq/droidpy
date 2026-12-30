@@ -1,16 +1,10 @@
-"""Local-first service core: loopback HTTP + SQLite, standard library only.
-
-The exported API mirrors qilv's ``backend/mobile/core.go``:
-``start(data_dir, token) -> port``, ``stop()`` and ``version()``.
-"""
+"""Minimal loopback HTTP service: health check, auth and greeting storage."""
 
 from __future__ import annotations
 
 import json
-import sqlite3
 import sys
 import threading
-from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -20,38 +14,12 @@ VERSION = "0.1.0"
 _lock = threading.Lock()
 _server: ThreadingHTTPServer | None = None
 _thread: threading.Thread | None = None
-_data_dir: Path | None = None
+_greetings: list[dict] = []
 _token = ""
 
 
-def _db_path() -> Path:
-    assert _data_dir is not None
-    return _data_dir / "library.db"
-
-
-@contextmanager
-def _db():
-    connection = sqlite3.connect(_db_path())
-    connection.row_factory = sqlite3.Row
-    try:
-        with connection:
-            yield connection
-    finally:
-        connection.close()
-
-
-def _init_db() -> None:
-    with _db() as connection:
-        connection.execute(
-            "CREATE TABLE IF NOT EXISTS tracks ("
-            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "title TEXT NOT NULL, "
-            "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
-        )
-
-
 class _Handler(BaseHTTPRequestHandler):
-    server_version = "qilv-core/" + VERSION
+    server_version = "hello-core/" + VERSION
 
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         sys.stdout.write("%s - %s\n" % (self.address_string(), format % args))
@@ -75,20 +43,17 @@ class _Handler(BaseHTTPRequestHandler):
                 {"status": "ok", "version": VERSION, "python": sys.version.split()[0]},
             )
             return
-        if path == "/api/v1/tracks":
+        if path == "/api/v1/greetings":
             if not self._authorized():
                 self._send_json(401, {"error": "unauthorized"})
                 return
-            with _db() as connection:
-                rows = connection.execute(
-                    "SELECT id, title, created_at FROM tracks ORDER BY id"
-                ).fetchall()
-            self._send_json(200, {"tracks": [dict(row) for row in rows]})
+            with _lock:
+                self._send_json(200, {"greetings": list(_greetings)})
             return
         self._send_json(404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802
-        if urlparse(self.path).path != "/api/v1/tracks":
+        if urlparse(self.path).path != "/api/v1/greetings":
             self._send_json(404, {"error": "not found"})
             return
         if not self._authorized():
@@ -100,21 +65,19 @@ class _Handler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError):
             self._send_json(400, {"error": "invalid json"})
             return
-        title = str(payload.get("title", "")).strip() if isinstance(payload, dict) else ""
-        if not title:
-            self._send_json(400, {"error": "title is required"})
+        name = str(payload.get("name", "")).strip() if isinstance(payload, dict) else ""
+        if not name:
+            self._send_json(400, {"error": "name is required"})
             return
-        with _db() as connection:
-            cursor = connection.execute("INSERT INTO tracks (title) VALUES (?)", (title,))
-            row = connection.execute(
-                "SELECT id, title, created_at FROM tracks WHERE id = ?", (cursor.lastrowid,)
-            ).fetchone()
-        self._send_json(201, dict(row))
+        with _lock:
+            greeting = {"id": len(_greetings) + 1, "message": f"Hello, {name}!"}
+            _greetings.append(greeting)
+        self._send_json(201, greeting)
 
 
 def start(data_dir: str, token: str) -> int:
-    """Start the local service on an ephemeral loopback port and return the port."""
-    global _server, _thread, _data_dir, _token
+    """Start the loopback service and return its port."""
+    global _server, _thread, _token
     with _lock:
         if _server is not None:
             return int(_server.server_address[1])
@@ -122,14 +85,12 @@ def start(data_dir: str, token: str) -> int:
             raise ValueError("data_dir is required")
         if not token:
             raise ValueError("token is required")
-        directory = Path(data_dir)
-        directory.mkdir(parents=True, exist_ok=True)
-        _data_dir = directory
+        Path(data_dir).mkdir(parents=True, exist_ok=True)
+        _greetings.clear()
         _token = token
-        _init_db()
         server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         server.daemon_threads = True
-        thread = threading.Thread(target=server.serve_forever, name="qilv-core", daemon=True)
+        thread = threading.Thread(target=server.serve_forever, name="hello-core", daemon=True)
         thread.start()
         _server = server
         _thread = thread
@@ -137,7 +98,7 @@ def start(data_dir: str, token: str) -> int:
 
 
 def stop() -> None:
-    """Stop the local service. Safe to call when already stopped."""
+    """Stop the loopback service. Safe to call when already stopped."""
     global _server, _thread, _token
     with _lock:
         server, thread = _server, _thread

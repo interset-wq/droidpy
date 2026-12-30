@@ -158,7 +158,7 @@ class ProjectConfig:
 
 
 def pascal_case(name: str) -> str:
-    """Turn ``qilv_core`` or ``qilv-core`` into ``QilvCore``."""
+    """Turn ``hello_core`` or ``hello-core`` into ``HelloCore``."""
     parts = [part for part in re.split(r"[^A-Za-z0-9]+", name) if part]
     if not parts:
         raise ConfigError(f"cannot derive a Java class name from {name!r}")

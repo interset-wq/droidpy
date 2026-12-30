@@ -18,7 +18,7 @@ Measurement targets:
 
 | Artifact | Python | `arm64-v8a` | `x86_64` |
 | --- | --- | --- | --- |
-| `qilv_core` (typed bindings + extras) | 3.14 | 9,449,346 B (9.01 MiB) | 9,705,137 B (9.26 MiB) |
+| `hello_core` (typed bindings + extras) | 3.14 | 9,438,951 B (9.00 MiB) | 9,694,920 B (9.25 MiB) |
 | `fastapi_core` (FastAPI + pydantic v1) | 3.13 | 9,453,334 B (9.02 MiB) | not measured |
 | `fastapi_v2` (FastAPI + pydantic v2 + orjson) | 3.14 | 15,653,352 B (14.93 MiB) | not measured |
 | `ytdlp_core` (yt-dlp + certifi) | 3.14 | 12,677,037 B (12.09 MiB) | not measured |
@@ -33,7 +33,7 @@ and SQLite; bundled native wheels add the rest.
 | Artifact | `arm64-v8a` | `x86_64` |
 | --- | --- | --- |
 | `pymobile-runtime` AAR | 9,408,530 B (8.97 MiB) | 9,664,331 B (9.22 MiB) |
-| `qilv_core` feature AAR | 47,182 B | 47,180 B |
+| `hello_core` feature AAR | 33,915 B | 33,913 B |
 | `fastapi_v2_core` feature AAR | 3,774,851 B (3.60 MiB) | 3,992,679 B (3.81 MiB) |
 
 One shared runtime serves both feature cores; the dual-core consumer logged

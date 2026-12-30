@@ -44,7 +44,7 @@ def _init_db(data_dir):
 
 
 def build_app(token, data_dir):
-    app = FastAPI(title="qilv-core", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="fastapi-core", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None)
 
     def require_token(authorization: Optional[str] = Header(default=None)):
         if authorization != "Bearer " + token:

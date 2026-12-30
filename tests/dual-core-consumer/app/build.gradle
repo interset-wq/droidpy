@@ -47,7 +47,7 @@ dependencies {
     if (mavenRepo) {
         // Feature POMs bring in the matching pymobile-runtime artifact.
         def classifier = "cp314-${consumerAbi}"
-        implementation "${mavenGroup}:qilv_core-${classifier}:${mavenVersion}"
+        implementation "${mavenGroup}:hello_core-${classifier}:${mavenVersion}"
         implementation "${mavenGroup}:fastapi_v2_core-${classifier}:${mavenVersion}"
     } else {
         // Local-file mode: copy the runtime AAR and two feature AARs into app/libs/.

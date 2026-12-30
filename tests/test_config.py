@@ -15,23 +15,29 @@ from pymobile.config import (  # noqa: E402
     parse_abis,
 )
 
-EXAMPLE = ROOT / "examples" / "qilv_core"
+EXAMPLE = ROOT / "examples" / "hello_core"
 
 
 class ConfigTests(unittest.TestCase):
     def test_example_config_loads(self) -> None:
         config = load_config(EXAMPLE)
-        self.assertEqual(config.name, "qilv_core")
+        self.assertEqual(config.name, "hello_core")
         self.assertEqual(config.version, "0.1.0")
-        self.assertEqual(config.module, "qilv_core")
+        self.assertEqual(config.module, "hello_core")
         self.assertEqual(config.android.abis, ("arm64-v8a", "x86_64"))
-        self.assertEqual(config.android.java_class, "QilvCore")
-        self.assertEqual(config.android.namespace, "io.github.intersetwq.pymobile.qilvcore")
+        self.assertEqual(config.android.java_class, "HelloCore")
+        self.assertEqual(config.android.namespace, "io.github.intersetwq.pymobile.hellocore")
         self.assertEqual(config.android.python_version, "3.14")
-        self.assertEqual(config.class_file, "io/github/intersetwq/pymobile/qilvcore/QilvCore.class")
-        self.assertEqual(config.bind_client_class, "QilvClient")
-        self.assertIn("qilv_core.api.create_track", config.bind.exports)
-        self.assertIn("qilv_core.api.TrackStore", config.bind.exports)
+        self.assertEqual(config.class_file, "io/github/intersetwq/pymobile/hellocore/HelloCore.class")
+        self.assertEqual(config.bind_client_class, "HelloClient")
+        self.assertEqual(
+            config.bind.exports,
+            (
+                "hello_core.api.greet",
+                "hello_core.api.echo_bytes",
+                "hello_core.api.fail_demo",
+            ),
+        )
 
     def test_defaults_and_class_derivation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -234,7 +240,7 @@ class ConfigTests(unittest.TestCase):
             parse_abis(" , ")
 
     def test_pascal_case(self) -> None:
-        self.assertEqual(pascal_case("qilv_core"), "QilvCore")
+        self.assertEqual(pascal_case("hello_core"), "HelloCore")
         self.assertEqual(pascal_case("demo-app"), "DemoApp")
         self.assertEqual(pascal_case("x"), "X")
 

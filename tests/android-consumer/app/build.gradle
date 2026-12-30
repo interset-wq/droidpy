@@ -40,5 +40,5 @@ android {
 }
 
 dependencies {
-    implementation files('libs/qilv_core-0.1.0-android.aar')
+    implementation files('libs/hello_core-0.1.0-android.aar')
 }

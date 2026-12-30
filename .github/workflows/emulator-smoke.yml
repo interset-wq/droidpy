@@ -59,16 +59,16 @@ jobs:
           packages: "platform-tools emulator platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358 cmake;3.22.1 system-images;android-29;google_apis;x86_64 system-images;android-36;google_apis;x86_64"
       - uses: gradle/actions/setup-gradle@v6
         if: steps.kvm.outputs.enabled == 'true'
-      - name: Build qilv_core AAR (x86_64)
+      - name: Build hello_core AAR (x86_64)
         if: steps.kvm.outputs.enabled == 'true'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pymobile bind -p examples/qilv_core --abis x86_64
+        run: python -m pymobile bind -p examples/hello_core --abis x86_64
       - name: Build consumer debug APK (x86_64)
         if: steps.kvm.outputs.enabled == 'true'
         run: |
           mkdir -p tests/android-consumer/app/libs
-          cp examples/qilv_core/dist/qilv_core-0.1.0-android.aar tests/android-consumer/app/libs/
+          cp examples/hello_core/dist/hello_core-0.1.0-android.aar tests/android-consumer/app/libs/
           cd tests/android-consumer
           ./gradlew :app:assembleDebug -Pabi=x86_64 --no-daemon --console=plain
       - name: Run smoke test on emulator

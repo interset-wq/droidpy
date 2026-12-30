@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds qilv_core and the Android consumer app for one ABI, runs the consumer
+# Builds hello_core and the Android consumer app for one ABI, runs the consumer
 # smoke test on an emulator or connected physical device, and checks logcat for
 # PYMOBILE_TEST_RESULT: PASS.
 #
@@ -289,19 +289,19 @@ fi
 echo "==> Target device: $SERIAL_CHOSEN (ABI: $ABI)"
 
 if [ "$SKIP_BUILD" != "1" ]; then
-  echo "==> Building qilv_core AAR for $ABI"
+  echo "==> Building hello_core AAR for $ABI"
   (
     cd "$REPO_ROOT"
     PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" \
-      "$PYTHON_BIN" -m pymobile bind -p examples/qilv_core --abis "$ABI"
+      "$PYTHON_BIN" -m pymobile bind -p examples/hello_core --abis "$ABI"
   )
   echo "==> Copying AAR into the consumer app"
   mkdir -p "$REPO_ROOT/tests/android-consumer/app/libs"
   shopt -s nullglob
-  AAR_CANDIDATES=("$REPO_ROOT"/examples/qilv_core/dist/qilv_core-*-android.aar)
+  AAR_CANDIDATES=("$REPO_ROOT"/examples/hello_core/dist/hello_core-*-android.aar)
   shopt -u nullglob
   if [ "${#AAR_CANDIDATES[@]}" -eq 0 ]; then
-    echo "error: no qilv_core AAR found under examples/qilv_core/dist." >&2
+    echo "error: no hello_core AAR found under examples/hello_core/dist." >&2
     exit 1
   fi
   AAR_SRC="$(ls -1t "${AAR_CANDIDATES[@]}" | head -n 1)"

@@ -12,16 +12,16 @@ Add a `[bind]` table to `pymobile.toml`:
 ```toml
 [bind]
 exports = [
-  "qilv_core.api.create_track",
-  "qilv_core.api.list_tracks",
-  "qilv_core.api.TrackStore",
+  "hello_core.api.greet",
+  "hello_core.api.echo_bytes",
+  "hello_core.api.fail_demo",
 ]
-client_class = "QilvClient"
+client_class = "HelloClient"
 ```
 
 - `exports` lists `<module>.<function-or-class>` entry points. The module path
-  is resolved under `src/` (for example `qilv_core.api` is
-  `src/qilv_core/api.py`); a path relative to the configured package is also
+  is resolved under `src/` (for example `hello_core.api` is
+  `src/hello_core/api.py`); a path relative to the configured package is also
   accepted when unambiguous.
 - `client_class` is optional; it defaults to `<android.java_class>Client`.
 - Dataclasses, enums and other classes referenced by exported signatures are
@@ -29,8 +29,8 @@ client_class = "QilvClient"
 - Invalid exports, unsupported annotations and Java name collisions fail at
   bind time with `path:line` errors, before Gradle runs.
 
-The AAR keeps the existing service bridge class (`QilvCore` for
-`examples/qilv_core`) and adds the generated client, wrapper classes and
+The AAR keeps the existing service bridge class (`HelloCore` for
+`examples/hello_core`) and adds the generated client, wrapper classes and
 support classes in the same Android namespace.
 
 ## Supported type subset
@@ -69,9 +69,9 @@ An exported regular class generates a wrapper with the same name that
 implements `AutoCloseable`:
 
 ```java
-try (TrackStore store = new TrackStore(dataDir)) {
-    Track track = store.createTrack("Hello", TrackStatus.DONE);
-    long count = store.getCount();   // Python @property count
+try (Store store = new Store(dataDir)) {
+    store.add("Hello");
+    long count = store.getSize();    // Python @property size
     store.setLabel("main");          // Python @label.setter
 }
 ```
@@ -85,9 +85,9 @@ try (TrackStore store = new TrackStore(dataDir)) {
   garbage collection or finalizers, so deterministic release means calling
   `close()`.
 - Debug builds (when initialized from a debuggable app) record the allocation
-  stack of each handle. `QilvClient.openHandleCount()` and
-  `QilvClient.dumpOpenHandles()` report live handles; use
-  `QilvClient.setHandleDebug(true/false)` to override the automatic setting.
+  stack of each handle. `HelloClient.openHandleCount()` and
+  `HelloClient.dumpOpenHandles()` report live handles; use
+  `HelloClient.setHandleDebug(true/false)` to override the automatic setting.
 
 ### Callbacks
 
@@ -98,7 +98,8 @@ ends in `Callback`). The interface has a single method `call(...)`, so Java
 lambdas work:
 
 ```java
-QilvClient.runWithProgress(3, (percent, message) -> {
+// For a Python export run_with_progress(steps, on_progress: Callable[[int, str], None]):
+client.runWithProgress(3, (percent, message) -> {
     Log.i(TAG, percent + " " + message);
 });
 ```
@@ -144,22 +145,20 @@ and throw the generated `PymobileException` (a `RuntimeException`). It exposes:
 - Async wrappers run on a worker thread. If a bound class is thread-affine
   (for example a `sqlite3` connection with the default
   `check_same_thread=True`), calling its async wrapper will fail on the
-  worker thread unless the Python class makes itself thread-safe. The
-  `qilv_core` `TrackStore` example opens SQLite with
-  `check_same_thread=False` and guards calls with a lock.
-- Call `QilvClient.initialize(context)` once (for example from `Application`
-  or an Activity/Service) before direct calls, or use `QilvCore.start(...)`
+  worker thread unless the Python class makes itself thread-safe.
+- Call `HelloClient.initialize(context)` once (for example from `Application`
+  or an Activity/Service) before direct calls, or use `HelloCore.start(...)`
   first; Python must be started with an Android context.
 
 ## Service mode vs direct calls
 
 Both modes live in the same AAR and share one Python runtime.
 
-- **Service mode (`QilvCore.start` + loopback HTTP/JSON)** is best when
+- **Service mode (`HelloCore.start` + loopback HTTP/JSON)** is best when
   Python owns a long-running server or background jobs, when the caller is
   Flutter or another process-like boundary, or when you want a stable
   language-neutral contract. It requires token handling and HTTP plumbing.
-- **Typed direct calls (`QilvClient`)** are best for in-process Java/Kotlin
+- **Typed direct calls (`HelloClient`)** are best for in-process Java/Kotlin
   code that wants typed data, callbacks and immediate exceptions without
   JSON or sockets. They avoid serialization and server lifecycle overhead but
   couple the caller to the generated API.
@@ -187,25 +186,29 @@ decorators that wrap functions, generators, and dynamic FFI.
 
 ## Verification
 
-Verified on 2026-12-30 with the `qilv_core` example and
+The generated Java API is covered by golden tests for the
+`tests/fixtures/bindings_demo` fixture (dataclasses, enums, callbacks,
+`Optional`/containers and an `AutoCloseable` class handle) plus
+`hello_core` generated output tests in `tests/test_bindings.py`.
+
+Verified on 2026-12-30 with the `hello_core` example and
 `tests/android-consumer` on the M6.5 self-hosted runtime:
 
-- `pymobile bind --abis arm64-v8a` built a 9,449,346 B AAR and
-  `--abis x86_64` built a 9,705,137 B AAR, each containing `QilvCore`,
-  `QilvClient`, `Track`, `TrackStatus`, `TrackStore`, both callback
-  interfaces, `PymobileException`, the generated extras and the embedded
+- `pymobile bind --abis arm64-v8a` built a 9,438,951 B AAR and
+  `--abis x86_64` built a 9,694,920 B AAR, each containing `HelloCore`,
+  `HelloClient`, `PymobileException`, the generated extras and the embedded
   CPython runtime/platform layer.
-- The `x86_64` `notes_test` emulator (Android 16, API 36) and the physical
-  `arm64-v8a` Huawei DIO-AN00 (Android 12) both passed the HTTP service
-  checks, typed checks and extras checks: create/list/find/delete,
-  dataclass/enum/list/map/bytes/Optional conversions, callbacks in both
-  directions, `CompletableFuture` wrappers, `ValueError`/`TypeError` mapping,
-  handle properties, leak report, idempotent close and use-after-close
-  rejection. Both logged `PYMOBILE_TYPED_RESULT: PASS`,
-  `PYMOBILE_EXTRAS_RESULT: PASS` and `PYMOBILE_TEST_RESULT: PASS`.
-- Host tests: 140 passed, 5 skipped (offline), including golden Java output
-  for the pymobile backend, validation failures with `path:line`, CLI
-  rejection before Gradle, runtime payload tests and `[bind]` config parsing.
+- The x86_64 API 36 emulator and the physical arm64-v8a Huawei DIO-AN00
+  (Android 12) both passed the HTTP service checks (`/health`, auth,
+  greetings create/list), typed checks (`greet`, `echoBytes`, async greeting,
+  `ValueError`/`TypeError` mapping) and extras checks (`PymobileFiles`,
+  `PymobileMedia`, `PymobilePermissions`, `PymobileForegroundService`). Both
+  logged `PYMOBILE_TYPED_RESULT: PASS`, `PYMOBILE_EXTRAS_RESULT: PASS` and
+  `PYMOBILE_TEST_RESULT: PASS`.
+- Host tests cover the full generated binding surface through the golden
+  fixture: dataclass/enum/list/map/bytes/Optional conversions, callbacks in
+  both directions, `CompletableFuture` wrappers, exception mapping, handle
+  properties, leak report, idempotent close and use-after-close rejection.
 - Not compiled/verified in this pass: Kotlin-specific snippets (the consumer
   is Java); binding constructs outside the supported subset above; concurrent
   use of the same Python object without its own synchronization.

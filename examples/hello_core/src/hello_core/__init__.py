@@ -1,4 +1,4 @@
-"""QILV-style local-first service core used as the pymobile acceptance example."""
+"""Minimal pymobile example: loopback hello service and typed API."""
 
 from .service import start, stop, version
 

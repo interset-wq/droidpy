@@ -50,6 +50,10 @@ versions of the examples and apps are independent of the tool version.
 - CI `build-aar` and `emulator-smoke` jobs install NDK 28.2.13676358 and
   CMake 3.22.1 explicitly; `emulator-smoke` runs the x86_64 consumer smoke as
   an API 29 + 36 matrix.
+- Replaced the previous stdlib track example with the minimal `hello_core` example
+  (loopback health/greetings HTTP service plus typed `greet`, `echoBytes` and
+  `failDemo`). FastAPI examples now use their own package names, namespaces
+  and `FastapiCore`/`FastapiV2Core` bridge classes.
 
 ### Known limitations
 

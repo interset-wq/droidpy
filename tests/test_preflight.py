@@ -20,7 +20,7 @@ from pymobile._preflight_worker import (  # noqa: E402
 )
 from pymobile.preflight import format_report  # noqa: E402
 
-EXAMPLE_STDLIB = ROOT / "examples" / "qilv_core"
+EXAMPLE_STDLIB = ROOT / "examples" / "hello_core"
 EXAMPLE_FASTAPI = ROOT / "examples" / "fastapi_core"
 EXAMPLE_FASTAPI_V2 = ROOT / "examples" / "fastapi_v2"
 

@@ -7,8 +7,8 @@ bridge, and a self-hosted runtime.
 
 - [FastAPI + pydantic v2](examples/fastapi_v2) on CPython 3.14 with local
   `pydantic-core` and `orjson` Android wheels.
-- [`qilv_core`](examples/qilv_core): stdlib-only HTTP + SQLite service core with
-  typed Java bindings.
+- [`hello_core`](examples/hello_core): minimal stdlib-only HTTP service with a
+  typed Java client.
 - [`ytdlp_core`](examples/ytdlp_core) + Flutter app
   [`PocketTube`](apps/pockettube).
 - [`icrawler_core`](examples/icrawler_core) + Expo/React Native app
@@ -32,20 +32,20 @@ bridge, and a self-hosted runtime.
 pip install pymobile-toolchain    # import package and CLI remain `pymobile`
 # or from a checkout: pip install -e .
 
-cd examples/qilv_core
+cd examples/hello_core
 python3 -m pymobile doctor
 python3 -m pymobile bind -p . --abis arm64-v8a
 ```
 
 Outputs in `dist/`:
 
-- `qilv_core-0.1.0-android.aar` - generated Java, CPython runtime, stdlib
+- `hello_core-0.1.0-android.aar` - generated Java, CPython runtime, stdlib
   payload, app/dependency wheels, native libraries
-- `qilv_core-0.1.0-android.json` - metadata: ABIs, SHA-256, versions, bridge
+- `hello_core-0.1.0-android.json` - metadata: ABIs, SHA-256, versions, bridge
   class, payload ids, licenses
 
 Build one ABI per invocation (`arm64-v8a` for devices, `x86_64` for the
-emulator). Single-ABI `qilv_core` is about 9 MB.
+emulator). Single-ABI `hello_core` is about 9 MB.
 
 Useful subcommands: `preflight`, `inspect`, `doctor`, `wheel`, `runtime`, and
 `publish` (`python3 -m pymobile --help`). Pass `--verbose` to stream Gradle
@@ -55,9 +55,9 @@ output.
 
 ```toml
 [package]
-name = "qilv_core"
+name = "hello_core"
 version = "0.1.0"
-module = "qilv_core"                  # package under src/
+module = "hello_core"                 # package under src/
 
 [service]
 start = "start"                       # start(data_dir: str, token: str) -> int
@@ -65,13 +65,13 @@ stop = "stop"                         # optional
 version = "version"                   # optional
 
 [bind]                                # optional typed Java API
-exports = ["qilv_core.api.create_track", "qilv_core.api.TrackStore"]
-client_class = "QilvClient"
+exports = ["hello_core.api.greet", "hello_core.api.echo_bytes"]
+client_class = "HelloClient"
 
 [android]
 runtime = "pymobile"                  # only supported runtime
-namespace = "io.github.intersetwq.pymobile.qilvcore"
-java_class = "QilvCore"
+namespace = "io.github.intersetwq.pymobile.hellocore"
+java_class = "HelloCore"
 abis = ["arm64-v8a", "x86_64"]        # 64-bit only, minSdk 24
 compile_sdk = 36
 python_version = "3.14"
@@ -102,7 +102,7 @@ android {
     }
 }
 dependencies {
-    implementation files("libs/qilv_core-0.1.0-android.aar")
+    implementation files("libs/hello_core-0.1.0-android.aar")
 }
 ```
 
@@ -110,23 +110,22 @@ The library manifest merges `INTERNET`; allow loopback HTTP in your app with
 `android:usesCleartextTraffic="true"`.
 
 ```kotlin
-import io.github.intersetwq.pymobile.qilvcore.QilvCore
+import io.github.intersetwq.pymobile.hellocore.HelloCore
 
-val port = QilvCore.start(applicationContext, dataDir, token)
-val version = QilvCore.version()
-QilvCore.stop()
+val port = HelloCore.start(applicationContext, dataDir, token)
+val version = HelloCore.version()
+HelloCore.stop()
 ```
 
 When `[bind]` exports are configured, the same AAR also provides a typed
 direct-call client (no HTTP or JSON):
 
 ```kotlin
-import io.github.intersetwq.pymobile.qilvcore.QilvClient
-import io.github.intersetwq.pymobile.qilvcore.TrackStatus
+import io.github.intersetwq.pymobile.hellocore.HelloClient
 
-QilvClient.initialize(applicationContext)
-val track = QilvClient.createTrack(dataDir, "Hello", TrackStatus.DONE)
-QilvClient.runWithProgress(3) { percent, message -> Log.i(TAG, "$percent $message") }
+HelloClient.initialize(applicationContext)
+val greeting = HelloClient.greet("Android")
+val bytes = HelloClient.echoBytes(byteArrayOf(1, 2, 3))
 ```
 
 Both modes share one Python runtime. Python exceptions surface as
@@ -143,9 +142,9 @@ One CPython runtime AAR can host several feature AARs in the same app:
 
 ```bash
 pymobile runtime build --python 3.14 --abis arm64-v8a -o dist
-pymobile bind -p examples/qilv_core --abis arm64-v8a --shared-runtime \
-  --runtime-aar dist/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar -o dist/qilv
-pymobile publish dist/qilv/qilv_core-0.1.0-android.aar --repo-dir dist/maven
+pymobile bind -p examples/hello_core --abis arm64-v8a --shared-runtime \
+  --runtime-aar dist/pymobile-runtime-0.1.0-cp314-arm64-v8a.aar -o dist/hello
+pymobile publish dist/hello/hello_core-0.1.0-android.aar --repo-dir dist/maven
 ```
 
 The runtime AAR carries CPython, stdlib, `libpymobile_bridge.so`, the platform
@@ -158,7 +157,7 @@ layout with POMs, properties and checksums. See
 
 | Path | What it shows |
 | --- | --- |
-| [`examples/qilv_core`](examples/qilv_core) | Stdlib service, typed bindings, extras, loopback HTTP |
+| [`examples/hello_core`](examples/hello_core) | Minimal stdlib service, typed bindings, loopback HTTP |
 | [`examples/fastapi_core`](examples/fastapi_core) | FastAPI + pydantic v1 (Python 3.13, local prefix) |
 | [`examples/fastapi_v2`](examples/fastapi_v2) | FastAPI + pydantic v2 + local `pydantic-core`/`orjson` wheels (3.14) |
 | [`examples/ytdlp_core`](examples/ytdlp_core) | `yt-dlp` packaged from pure-Python requirements |
@@ -180,10 +179,10 @@ Current M7 state (2026-12-30); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
 - Offline test suite: 146 passed, 5 skipped. Live preflight: 16 passed.
-- arm64 device (Huawei DIO-AN00, Android 12): `qilv_core` (typed API, extras,
-  HTTP), `fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`, and
-  shared-runtime `dual-core-consumer` all pass.
-- x86_64 emulator (API 29 and 36): `qilv_core` consumer smoke,
+- arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,
+  extras, HTTP), `fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`,
+  and shared-runtime `dual-core-consumer` all pass.
+- x86_64 emulator (API 29 and 36): `hello_core` consumer smoke,
   `dual-core-consumer` (shared runtime + `fastapi_v2`), and the
   `icrawler_core` consumer pass; PocketTube and PicPocket release APKs boot and
   complete a local MP4 download / Bing `cat` search on both API levels.
@@ -239,7 +238,7 @@ Not yet verified:
 ```
 pymobile/       # CLI, config, bindings, payload, runtime, wheel pipeline
   runtime/      # CPython loader, JNI bridge, platform Java/C sources
-examples/       # qilv_core, fastapi_core, fastapi_v2, ytdlp_core, icrawler_core
+examples/       # hello_core, fastapi_core, fastapi_v2, ytdlp_core, icrawler_core
 apps/           # PocketTube (Flutter), PicPocket (Expo)
 recipes/        # native wheel recipes + C libraries
 docs/           # bindings, background-work, platform, shared-runtime,
@@ -261,7 +260,7 @@ python3 -m unittest discover -s tests     # offline suite
 ```
 
 CI workflows: `tests` (host tests on 3.12/3.14, CJK check, Flutter, Expo),
-`preflight-live` (network tests), `build-aar` (`qilv_core` single-ABI builds),
+`preflight-live` (network tests), `build-aar` (`hello_core` single-ABI builds),
 `emulator-smoke` (skipped on runners without KVM; set
 `PYMOBILE_EMULATOR_RUNNER_JSON` for a self-hosted KVM runner),
 `device-smoke` (nightly and release-gate arm64 device check; set
