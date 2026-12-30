@@ -68,7 +68,7 @@ indicative and are re-baselined at every gate.
 | --- | --- | --- | --- | --- |
 | M0 Foundations | Roadmap, ADRs, baseline documented | 1 ew | 2026-12-30 - 2027-01-08 | Done |
 | M1 CI spine | Host tests + x86_64 emulator smoke on every push | 2 ew | 2027-01-11 - 2027-02-05 | In progress |
-| M2 Native wheels + own index | Build common C/Rust wheels; resolve from our index | 5 ew | 2027-02-08 - 2027-04-09 | In progress (G1 partial) |
+| M2 Native wheels + own index | Build common C/Rust wheels; resolve from our index | 5 ew | 2027-02-08 - 2027-04-09 | Done (G1 met; optional stretch open) |
 | M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Done (device + emulator) |
 | M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Done (device + emulator) |
 | M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Planned |
@@ -206,9 +206,9 @@ and resolve them from an index we control.
       assembles the index artifact. Manual dispatch `orjson` / 3.14 passed on
       GitHub (both ABI build jobs, `wheel-index` artifact; Pages deploy
       skipped without `PYMOBILE_DEPLOY_PAGES`).
-- [ ] Docs: recipe authoring guide and index usage are in
+- [x] Docs: recipe authoring guide and index usage are in
       `docs/wheel-recipes.md`; the G1 report (device/emulator import checks)
-      is partially recorded below.
+      is recorded below.
 
 Status (2026-12-30): recipe pipeline, `wheel build/verify/index` and index
 support in config/preflight/templates are implemented and covered by host
@@ -227,14 +227,33 @@ Android 16 `notes_test` emulator: app launch, `/health` 200,
 `/api/v1/library` 200 and a Bing image search for `cat` serving images
 0-21+ with HTTP 200 were observed. The app-side bootstrap bug from M1 was
 fixed in the same pass (process-wide port/token/executor, 60 s health
-timeout). Still open before G1: importing `pydantic-core`/`orjson` on a
-device/emulator from a `fastapi_v2` AAR built against the index, an
-`arm64-v8a` device run of the index wheels, and the CMake/Meson stretch
-recipe.
+timeout). G1 closure (2026-12-30, index-only builds, local PEP 503 index at
+`/tmp/opencode/wheels-index/simple`; pure-Python dependencies still come from
+PyPI, native wheels come from the local index rather than `chaquo.com`):
+
+- `fastapi_v2` copy with `index_url` only (no `wheelhouse`) preflighted
+  `pydantic-core` and `orjson` as `native index <path>` and built a 27.6 MB
+  dual-ABI `qilv_core` AAR. A minimal consumer logged `HTTP 200
+  {"status":"ok","version":"0.1.0","python":"3.14.8","orjson":"3.13.0"}` and
+  `PYMOBILE_TEST_RESULT: PASS` on the `arm64-v8a` Huawei DIO-AN00 (Android 12)
+  and the `x86_64` `notes_test` emulator (Android 16, API 36).
+- `icrawler_core` copy with `index_url` only preflighted `lxml`, `pillow` and
+  `pyyaml` as `native index <path>` for Python 3.13 and built a 21.0 MB
+  `arm64-v8a` AAR. Its minimal consumer logged `/health` 200 with
+  `python 3.13.16`, `icrawler 0.6.10` and a Bing search for `cat` (`limit 1`)
+  reached `state=finished, found=1` with a decoded 284x177 image, then
+  `PYMOBILE_TEST_RESULT: PASS` on the Huawei device. The earlier PicPocket
+  `x86_64` emulator run already exercised the same index wheels through a
+  search.
+
+Still open as optional stretch / deployment work: the CMake/Meson package
+recipe was not started, and the public GitHub Pages index deploy
+(`PYMOBILE_DEPLOY_PAGES=true` plus Pages configuration) has not been run;
+G1 is met with the local PEP 503 index artifact.
 
 Exit (G1): `icrawler_core` on Python 3.13 and `fastapi_v2` on Python 3.14
 resolve all native wheels from the pymobile index, build, and pass import
-checks on the device and emulator.
+checks on the device and emulator. Met.
 
 ## M3 - Typed bindings and callbacks (5 ew)
 

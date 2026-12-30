@@ -220,3 +220,23 @@ bundled_index = true                               # also consult pymobile's sha
   dependency metadata from PyPI for the selected version. A package that exists
   only in a private index and not on PyPI cannot have its dependencies
   resolved automatically yet.
+
+## Verification (2026-12-30)
+
+A local index generated from the 16 recipe wheels (orjson/pydantic-core for
+CPython 3.14; lxml/Pillow/PyYAML for CPython 3.13 and 3.14; both ABIs) was
+used by copies of `fastapi_v2` and `icrawler_core` configured with only
+`index_url` (no wheelhouse):
+
+- `fastapi_v2`: preflight reported `pydantic-core` and `orjson` as
+  `native index <path>`; the dual-ABI AAR ran on the `arm64-v8a` Huawei
+  DIO-AN00 (Android 12) and `x86_64` `notes_test` emulator (Android 16), with
+  `/health` returning `python 3.14.8` and `orjson 3.13.0`.
+- `icrawler_core`: preflight reported `lxml`, `pillow` and `pyyaml` as
+  `native index <path>`; the `arm64-v8a` AAR ran on the Huawei device with
+  `/health` (`python 3.13.16`, `icrawler 0.6.10`) and a Bing search finishing
+  with a decoded image; the `x86_64` build ran through PicPocket on the
+  emulator and served search images.
+
+The public GitHub Pages deployment of the generated index has not been run
+yet; `PYMOBILE_DEPLOY_PAGES=true` enables that job once Pages is configured.
