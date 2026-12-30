@@ -3,9 +3,11 @@
 The Python distribution is `droidpy` (import package and CLI:
 `droidpy`). Releases are published to PyPI by
 `.github/workflows/publish.yml` through PyPI Trusted Publishing; no API token
-is stored in the repository. `droidpy` is a new PyPI project name: configure
-its trusted publisher (or pending publisher) before the first release; the
-earlier 0.1.0 release used the legacy distribution name.
+is stored in the repository. The PyPI project `droidpy` has its trusted
+publisher configured; 0.2.0 was published via `workflow_dispatch` from
+`main` on 2026-12-31 (the earlier 0.1.0 release used the legacy distribution
+name). Re-running a release for an already-published version will fail on
+PyPI because release files are immutable.
 
 ## Version sources
 

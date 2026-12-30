@@ -1,12 +1,10 @@
 # droidpy roadmap
 
-Status: active. Last updated: 2026-12-30. Distribution `droidpy`
-0.2.0 is unreleased (`main` includes M5-M6.5 and is ready for release tagging
-after the M7 checks); `droidpy` is not yet registered on PyPI (the earlier
-0.1.0 release used the legacy distribution name). Repository
-`interset-wq/droidpy`; `publish.yml` uses PyPI Trusted Publishing with no
-GitHub environment, so configure a pending trusted publisher for the new
-project before the first release.
+Status: active. Last updated: 2026-12-31. Distribution `droidpy`
+0.2.0 is published on PyPI (2026-12-31 via `publish.yml` workflow_dispatch;
+`main` includes M5-M6.5); the earlier 0.1.0 release used the legacy
+distribution name. Repository `interset-wq/droidpy`; `publish.yml` uses PyPI
+Trusted Publishing with no GitHub environment.
 
 This document is the execution plan for turning droidpy from a working
 self-hosted packaging tool into a self-contained Python-to-Android

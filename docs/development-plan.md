@@ -11,8 +11,8 @@ builds, arm64 device and x86_64 emulator checks).
 
 ## Baseline (2026-12-30)
 
-- Tool version: 0.2.0 unreleased; no `droidpy` PyPI release yet (the
-  earlier 0.1.0 release used the legacy distribution name).
+- Tool version: 0.2.0 released on PyPI 2026-12-31 (the earlier 0.1.0
+  release used the legacy distribution name).
 - Verified examples: `hello_core`, `fastapi_core`, `fastapi_v2`, `ytdlp_core`,
   `icrawler_core`, `trafilatura_core`.
 - Verified apps: PocketTube (Flutter), PicPocket (Expo/React Native),
@@ -60,10 +60,13 @@ External dependencies are called out per task.
       passed; 300 s app extraction timeout for the slow software emulator).
 - [ ] Finalize `CHANGELOG.md` 0.2.0 date, run the release checklist in
       `docs/release.md`, and verify the release artifacts locally.
-- [ ] Configure the PyPI Trusted Publisher for the new `droidpy` distribution
+- [x] Configure the PyPI Trusted Publisher for the new `droidpy` distribution
       project (the earlier 0.1.0 release used the legacy name).
-- [ ] Tag `v0.2.0` / create the GitHub release only with explicit user
-      approval; then confirm PyPI publication and checksums.
+- [x] Publish 0.2.0 to PyPI with the `publish` workflow from `main`
+      (2026-12-31; wheel/sdist checksums verified).
+- [ ] Tag `v0.2.0` / create a GitHub release only if needed; publishing a
+      release re-runs `publish.yml` and would fail because 0.2.0 is already
+      on PyPI.
 - [ ] Register self-hosted runners and set `DROIDPY_DEVICE_RUNNER_JSON`
       (arm64 device) and `DROIDPY_EMULATOR_RUNNER_JSON` (KVM x86_64), so
       `device-smoke` and the API 29 + 36 `emulator-smoke` matrix actually run

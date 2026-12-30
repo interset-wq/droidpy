@@ -183,6 +183,8 @@ Current M7 state (2026-12-30); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
 - Offline test suite: 158 passed, 5 skipped. Live preflight: 16 passed.
+- PyPI: `droidpy` 0.2.0 published 2026-12-31 (wheel SHA-256
+  `7811d3b64544...`, sdist `b1bbb29fc9ed...`) via the `publish` workflow.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,
   extras, HTTP), `fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`,
   `trafilatura_core` (typed `ReadClient`, offline HTML and a real URL fetch),
@@ -249,9 +251,9 @@ Not yet verified:
   `examples/trafilatura_core` for a library that reads its `settings.cfg`
   through a configparser path).
 - GPL/AGPL dependencies are rejected. License inventory: [`NOTICE`](NOTICE).
-- `droidpy` is not yet published on PyPI; `main` is version 0.2.0
-  (unreleased) until tagged. The earlier 0.1.0 release predates M5/M6.5 and
-  used the legacy distribution name. See [`CHANGELOG.md`](CHANGELOG.md) and
+- `droidpy` 0.2.0 is published on PyPI (`pip install droidpy`, 2026-12-31);
+  the earlier 0.1.0 release predates M5/M6.5 and used the legacy distribution
+  name. See [`CHANGELOG.md`](CHANGELOG.md) and
   [docs/release.md](docs/release.md).
 - A single-ABI AAR is roughly 9+ MB before app wheels.
 
