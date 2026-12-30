@@ -17,6 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
+from pymobile_recovery import JobJournal
+
 from .formats import extension_mime, summarize_info
 
 VERSION = "0.1.0"
@@ -32,6 +34,8 @@ _token = ""
 
 _jobs: dict[str, dict] = {}
 _jobs_lock = threading.Lock()
+_journal: JobJournal | None = None
+_journal_saved_at: dict[str, int] = {}
 _files: dict[str, dict] = {}
 _files_lock = threading.Lock()
 
@@ -252,13 +256,37 @@ def _public_job(job: dict) -> dict:
     }
 
 
+def _sync_journal(job_id: str, *, force: bool = False) -> None:
+    journal = _journal
+    if journal is None:
+        return
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if job is None:
+            return
+        now = int(time.time())
+        last = _journal_saved_at.get(job_id, 0)
+        if not force and now == last:
+            return
+        _journal_saved_at[job_id] = now
+        fields = {key: value for key, value in _public_job(job).items() if key != "id"}
+    try:
+        journal.update(job_id, **fields)
+    except Exception:
+        pass
+
+
 def _update_job(job_id: str, **fields) -> None:
     with _jobs_lock:
         job = _jobs.get(job_id)
         if job is None:
             return
+        old_state = job.get("state")
         job.update(fields)
         job["updated_at"] = int(time.time())
+        state = job.get("state")
+        force = state != old_state or state in ("finished", "error", "cancelled", "interrupted")
+    _sync_journal(job_id, force=force)
 
 
 def _get_job(job_id: str) -> dict | None:
@@ -292,6 +320,14 @@ def _create_job(url: str, format_id: str | None) -> str:
             "updated_at": now,
             "cancel": False,
         }
+        snapshot = _public_job(_jobs[job_id])
+    journal = _journal
+    if journal is not None:
+        try:
+            journal.begin(job_id, kind="download", payload=snapshot)
+            _journal_saved_at[job_id] = now
+        except Exception:
+            pass
     return job_id
 
 
@@ -653,9 +689,32 @@ class _Handler(BaseHTTPRequestHandler):
 # Service lifecycle
 
 
+def _load_journal_locked(journal: JobJournal) -> None:
+    for record in journal.all():
+        job = {
+            "id": record["id"],
+            "state": record.get("state", "queued"),
+            "url": record.get("url", ""),
+            "format_id": record.get("format_id"),
+            "progress": record.get("progress"),
+            "downloaded_bytes": record.get("downloaded_bytes", 0),
+            "total_bytes": record.get("total_bytes"),
+            "speed": record.get("speed"),
+            "eta": record.get("eta"),
+            "created_at": record.get("created_at", 0),
+            "updated_at": record.get("updated_at", 0),
+            "cancel": False,
+        }
+        for key in ("title", "thumbnail", "kind", "filename", "file_id", "error"):
+            if key in record:
+                job[key] = record[key]
+        _jobs[job["id"]] = job
+    journal.prune(80)
+
+
 def start(data_dir: str, token: str) -> int:
     """Start the loopback service and return its ephemeral port."""
-    global _server, _thread, _data_dir, _downloads_dir, _token
+    global _server, _thread, _data_dir, _downloads_dir, _token, _journal
     with _lock:
         if _server is not None:
             return int(_server.server_address[1])
@@ -672,8 +731,13 @@ def start(data_dir: str, token: str) -> int:
         _token = token
         with _files_lock:
             _files.clear()
+        journal = JobJournal(directory, filename="jobs.json")
+        journal.recover()
+        _journal = journal
         with _jobs_lock:
             _jobs.clear()
+            _journal_saved_at.clear()
+            _load_journal_locked(journal)
         _load_library()
         server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         server.daemon_threads = True
@@ -686,7 +750,7 @@ def start(data_dir: str, token: str) -> int:
 
 def stop() -> None:
     """Stop the loopback service. Safe to call when already stopped."""
-    global _server, _thread, _token
+    global _server, _thread, _token, _journal
     with _lock:
         server, thread = _server, _thread
         _server = None
@@ -696,11 +760,13 @@ def stop() -> None:
         for job in _jobs.values():
             job["cancel"] = True
     if server is None:
+        _journal = None
         return
     server.shutdown()
     server.server_close()
     if thread is not None:
         thread.join(timeout=5)
+    _journal = None
 
 
 def version() -> str:

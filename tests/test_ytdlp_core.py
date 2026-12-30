@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "pymobile" / "runtime"))
 sys.path.insert(0, str(ROOT / "examples" / "ytdlp_core" / "src"))
 
 from ytdlp_core import service  # noqa: E402
@@ -402,7 +403,45 @@ class FakeYtdlpServiceTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual([entry["name"] for entry in payload["files"]], ["Demo clip [demo].mp4"])
         status, payload = request("GET", f"{base}/api/v1/jobs", token=self.token)
-        self.assertEqual(payload["jobs"], [])
+        self.assertEqual(len(payload["jobs"]), 1)
+        self.assertEqual(payload["jobs"][0]["id"], job["id"])
+        self.assertEqual(payload["jobs"][0]["state"], "finished")
+        self.assertEqual(payload["jobs"][0]["title"], "Demo clip")
+
+    def test_unfinished_journal_entry_is_recovered_as_interrupted(self):
+        service.stop()
+        journal_path = Path(self.tmp.name) / "jobs.json"
+        journal_path.write_text(
+            json.dumps(
+                {
+                    "jobs": [
+                        {
+                            "id": "crashed-job",
+                            "kind": "download",
+                            "state": "downloading",
+                            "url": "https://example.invalid/watch?v=demo",
+                            "title": "Crashed download",
+                            "progress": 0.4,
+                            "created_at": 100,
+                            "updated_at": 101,
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        new_port = service.start(self.tmp.name, self.token)
+        base = f"http://127.0.0.1:{new_port}"
+        status, payload = request("GET", f"{base}/api/v1/jobs", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(payload["jobs"]), 1)
+        job = payload["jobs"][0]
+        self.assertEqual(job["id"], "crashed-job")
+        self.assertEqual(job["state"], "interrupted")
+        self.assertIn("Interrupted when the app process stopped", job["error"])
+        self.assertEqual(job["title"], "Crashed download")
+        persisted = json.loads(journal_path.read_text(encoding="utf-8"))
+        self.assertEqual(persisted["jobs"][0]["state"], "interrupted")
 
 
 if __name__ == "__main__":

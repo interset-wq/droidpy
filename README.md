@@ -10,6 +10,8 @@ The acceptance example is [`examples/qilv_core`](examples/qilv_core): a pure-Pyt
 
 [`examples/icrawler_core`](examples/icrawler_core) packages the `icrawler` image crawler (Bing and Baidu image search) into an AAR, and [`apps/picpocket`](apps/picpocket) is a second Flutter app built on it: search images on-device, preview them, save a collection, and share or remove saved images.
 
+The tool is published on PyPI as [`pymobile-toolchain`](https://pypi.org/project/pymobile-toolchain/) (`pip install pymobile-toolchain`; the import package and CLI remain `pymobile`). The current release is `0.1.0`.
+
 ## Quick start
 
 Requirements:
@@ -19,8 +21,9 @@ Requirements:
 - A build-machine Python with `pip`, matching the major.minor of `[android] python_version` (Chaquopy 17 requirement). `pymobile` auto-detects one; if missing, install one with `uv python install 3.14` or point `[android] build_python` / `PYMOBILE_BUILD_PYTHON` at it.
 
 ```bash
-# Optional: pip install -e . from the repository root (distribution name: pymobile-toolchain;
-# the import package and CLI remain pymobile); otherwise use PYTHONPATH
+# Install from PyPI (distribution name: pymobile-toolchain; the import package and CLI remain pymobile)
+pip install pymobile-toolchain
+# Or install from a checkout: pip install -e . (otherwise use PYTHONPATH)
 cd examples/qilv_core
 PYTHONPATH=../.. python3 -m pymobile doctor
 PYTHONPATH=../.. python3 -m pymobile bind -p .
@@ -107,6 +110,7 @@ GitHub Actions workflows live in `.github/workflows/`:
 - `preflight-live.yml` - nightly and manually dispatched `PYMOBILE_LIVE_TESTS=1` preflight tests against PyPI and the Chaquopy index (Python 3.13 and 3.14 installed; needs network).
 - `build-aar.yml` - `qilv_core` preflight and `pymobile bind` for `x86_64` and `arm64-v8a` in separate single-ABI jobs; uploads the AAR and metadata JSON as artifacts.
 - `emulator-smoke.yml` - builds the `x86_64` AAR and the consumer debug APK, boots an API 36 `x86_64` AVD with `reactivecircus/android-emulator-runner`, then runs `scripts/ci-emulator-smoke.sh --skip-build --abi x86_64`. The script installs the APK, launches `MainActivity` and waits for `PYMOBILE_TEST_RESULT: PASS` in logcat; `build/ci-smoke/` (logcat, emulator log, failure screenshot) is uploaded on every run.
+- `publish.yml` - builds the sdist and wheel, smoke-tests the installed wheel (`pymobile --version` plus gradle-wrapper presence), and publishes to PyPI through Trusted Publishing on GitHub releases or manual dispatch (`pymobile-toolchain` is live as `0.1.0`; bump `[project] version` before the next release because PyPI versions are immutable).
 
 The emulator job runs on `ubuntu-latest` by default. GitHub-hosted Linux runners do not expose KVM and the API 36 `x86_64` emulator refuses software CPU emulation, so on hosted runners the job records a notice and skips the emulator steps (host tests, Flutter tests, live preflight and AAR builds still run). To run the emulator smoke test in CI, point the repository variable `PYMOBILE_EMULATOR_RUNNER_JSON` at a self-hosted Linux runner with KVM:
 
@@ -229,6 +233,15 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
   - Persistence: after `am force-stop` and relaunch, saved images are still listed in the Collection tab (two-image collection during the first pass; the Baidu-saved image on the final build).
   - Tests: 67 host tests pass (4 network-gated skipped), `flutter analyze` is clean, 7 Flutter tests pass.
 
+- Lifecycle and native helpers (M4), verified on emulator and physical device:
+  - `[android.extras]` generates `PymobileFiles` + `PymobileFileProvider`, `PymobileMedia`, `PymobilePermissions` and `PymobileForegroundService` in each core's namespace and auto-merges their manifest entries. `pymobile_recovery` adds `JobJournal`, which marks active jobs `interrupted` after process death.
+  - `examples/qilv_core` enables all extras; `examples/ytdlp_core` enables files, permissions, foreground service and recovery (persisting jobs in `jobs.json` and exposing interrupted jobs through `/api/v1/jobs`); `examples/icrawler_core` enables files, MediaStore, permissions and foreground service.
+  - `tests/android-consumer` ran with the extended all-extras AAR on the `x86_64` `notes_test` emulator (Android 16) and the `arm64-v8a` Huawei DIO-AN00 (Android 12): both logged `PYMOBILE_TYPED_RESULT: PASS`, `PYMOBILE_EXTRAS_RESULT: PASS files=ok, media=image+video, permissions=ok, service=started+cancelled`, and `PYMOBILE_TEST_RESULT: PASS`.
+  - Both Flutter apps were migrated: no `androidx.core` or per-app `FileProvider`/`file_paths.xml`; Dart syncs the foreground service with active jobs, requests notification permission, and PocketTube forwards cancel actions and renders `interrupted` jobs as needing attention. `flutter analyze` is clean and Flutter tests pass (10 PocketTube, 7 PicPocket).
+  - PocketTube `arm64-v8a` release APK (26.5 MB) built with the migrated AAR and ran on the physical device: the core answered `/health`, `/api/v1/jobs`, `/api/v1/files` (200); a throttled local MP4 download started the foreground service (`pymobile_jobs_ytdlpcore` notification titled `Downloading`, `isForeground=true`); pressing Home kept the process and job polling alive; after `am force-stop` and relaunch the library showed `Needs attention` with `Interrupted when the app process stopped`, confirming the recovery path end to end.
+  - PicPocket `arm64-v8a` release APK (24.8 MB) built with the migrated AAR and ran on the physical device: the core answered `/health` and `/api/v1/library` (200); starting a Bing `cat` search showed the foreground notification (`pymobile_jobs_icrawlercore`, `Searching cat`, `isForeground=true`); pressing Home kept the process alive while polling/downloading results continued, and the notification disappeared when the search finished.
+  - Tests: offline suite 122 passed, 5 skipped, including `tests/test_extras.py` (config, manifest merge, generated helpers, recovery) and the updated `tests/test_ytdlp_core.py`. Cookbook: [`docs/background-work.md`](docs/background-work.md).
+
 - Native wheel pipeline + index (2026-12-30, host build; no device run of these wheels yet):
   - `pymobile wheel build` built 16 wheels from `recipes/`: `orjson 3.13.0` and `pydantic-core 2.50.5` (CPython 3.14, maturin), `lxml 6.2.1`, `pillow 13.0.0` and `pyyaml 6.0.5` (CPython 3.14 and 3.13, setuptools) for `x86_64` and `arm64-v8a`, against static `zlib`, `libxml2`, `libxslt`, `libjpeg-turbo` and `libyaml` built by CMake library recipes. All pass `pymobile wheel verify` (tags, ELF machine, 16 KB pages, `PyInit_*`, allowed `DT_NEEDED`).
   - `pymobile wheel index` turned them into a local PEP 503 index; `pymobile preflight` on a copy of `examples/fastapi_v2` without a wheelhouse reported `pydantic-core` and `orjson` as `native index <path>`, and `examples/icrawler_core` on Python 3.13 reported `lxml 6.2.1`, `pillow 13.0.0` and `pyyaml 6.0.5` as `native index <path>` for both ABIs.
@@ -242,7 +255,7 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
   - `tests/android-consumer` ran on the `x86_64` `notes_test` emulator (Android 16) and the `arm64-v8a` Huawei DIO-AN00 (Android 12): HTTP checks (`/health` 200, no-token 401, create 201, list 200) plus typed create/list/find/delete, dataclass/enum/list/dict/bytes/Optional conversions, callbacks in both directions, `CompletableFuture` wrappers, `ValueError`/`TypeError` mapping via `PymobileException` (type, message, traceback), and a `TrackStore` handle (constructor, methods, properties, debug leak report, idempotent close, use-after-close rejection) all passed. Both targets logged `PYMOBILE_TYPED_RESULT: PASS` and `PYMOBILE_TEST_RESULT: PASS`.
   - Tests: offline suite 115 passed, 5 skipped, including golden Java output and validation-error tests in `tests/test_bindings.py`; `tests/test_config.py` covers `[bind]` parsing. Guide: [`docs/bindings.md`](docs/bindings.md).
 
-Not yet verified: a device/emulator run of a `fastapi_v2` AAR built from a `pymobile wheel` index (`pydantic-core`/`orjson` wheels from the recipe pipeline were verified structurally and via preflight, not imported on device); `arm64-v8a` device run of the new index wheels (only the `x86_64` emulator run above); launch/health only for PocketTube on `x86_64` (its full flow was not re-run on the emulator); Android versions/OEM ROMs beyond the two targets above; pinch-to-zoom gestures by an automated test (implemented with `InteractiveViewer`); third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp`, `certifi` and `icrawler` (`lxml`, `Pillow`, `PyYAML` are exercised through icrawler on device; pure-Python `idna` was only checked at build time); Kotlin usage of the generated typed bindings (the verification consumer is Java; the Kotlin snippet is illustrative); typed bindings outside the documented subset in [`docs/bindings.md`](docs/bindings.md).
+Not yet verified: the MediaStore API 24-28 legacy save path (verification targets run API 31/36); the foreground-service Cancel notification action through the UI on device (the helper cancel listener is exercised by `tests/android-consumer`; PocketTube wires it to `/api/v1/jobs/<id>/cancel` and PicPocket's search is too short to test reliably); Kotlin usage of the generated extras snippets as standalone compiled samples (PocketTube and PicPocket call the helpers from Kotlin, but the README/build-time snippets are illustrative); a device/emulator run of a `fastapi_v2` AAR built from a `pymobile wheel` index (`pydantic-core`/`orjson` wheels from the recipe pipeline were verified structurally and via preflight, not imported on device); `arm64-v8a` device run of the new index wheels (only the `x86_64` emulator run above); launch/health only for PocketTube on `x86_64` (its full flow was not re-run on the emulator); Android versions/OEM ROMs beyond the two targets above; pinch-to-zoom gestures by an automated test (implemented with `InteractiveViewer`); third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp`, `certifi` and `icrawler` (`lxml`, `Pillow`, `PyYAML` are exercised through icrawler on device; pure-Python `idna` was only checked at build time); Kotlin usage of the generated typed bindings (the verification consumer is Java; the Kotlin snippet is illustrative); typed bindings outside the documented subset in [`docs/bindings.md`](docs/bindings.md).
 
 ## Dependency preflight
 
@@ -357,7 +370,7 @@ requirements = ["yt-dlp==2026.12.12", "certifi==2026.11.20"]
 [`apps/pockettube`](apps/pockettube) is a Flutter app built on that AAR:
 
 - **Download tab**: paste a link, analyze it, inspect title/thumbnail/metadata, pick a single-file video+audio format or an audio-only format. Formats that need ffmpeg to merge separate streams are hidden and reported in a notice.
-- **Library tab**: live progress cards (percent, bytes, speed, ETA, cancel), failed/cancelled cards with yt-dlp's message, and saved files that can be opened through `FileProvider`, shared via the system share sheet, or deleted. `library.json` survives restarts.
+- **Library tab**: live progress cards (percent, bytes, speed, ETA, cancel), failed/cancelled cards with yt-dlp's message, and saved files that can be opened through the generated `PymobileFiles` helper, shared via the system share sheet, or deleted. `library.json` survives restarts, and unfinished jobs are marked `interrupted` on the next launch through `pymobile_recovery`. A generated foreground service keeps active downloads alive in the background with a cancel action; the notification is shown only while jobs are active.
 - **Build**: `cd apps/pockettube && ./scripts/build-android.sh arm64` (or `x86_64`) builds the AAR, copies it into `android/app/libs/`, and produces a 26.5 MB release APK one ABI at a time.
 - **Engine limits** (also shown in the app's About sheet): no ffmpeg, so split DASH/HLS video+audio streams cannot be merged (Bilibili video formats are hidden and only its audio-only formats download; AcFun's single-file HLS formats are offered); no JavaScript runtime, so yt-dlp's YouTube challenge solving is disabled and the site was not reachable from the test network; pure-Python dependencies only (no `curl-cffi`, `brotli` or `pycryptodomex` extras); no subprocesses.
 
@@ -388,10 +401,25 @@ requirements = ["icrawler==0.6.10"]
 [`apps/picpocket`](apps/picpocket) is the second Flutter app, built on that AAR:
 
 - **Discover tab**: keyword search with a Bing/Baidu switch and a 12/24/36/48 result picker; live status card with progress and Cancel; a 3-column grid that fills in as images arrive; tap for a full-screen pinch-to-zoom viewer with a bookmark button that saves the image to the collection.
-- **Collection tab**: saved images in a grid with dimension badges; Share opens the Android share sheet through `FileProvider`, Remove asks for confirmation and deletes the file; empty, loading and error states included. The collection survives restarts.
+- **Collection tab**: saved images in a grid with dimension badges; Share opens the Android share sheet through the generated `PymobileFiles` helper, Remove asks for confirmation and deletes the file; empty, loading and error states included. The collection survives restarts. Active searches use the generated foreground service; the AAR also enables the `PymobileMedia` helper, which is currently exercised by the consumer verification app rather than the PicPocket UI.
 - **About sheet**: core, icrawler and Python versions from `/health`, plus engines and limits.
 - **Build**: `cd apps/picpocket && ./scripts/build-android.sh arm64` (or `x86_64`) builds the AAR, copies it into `android/app/libs/`, and produces a release APK one ABI at a time.
 - **Limits**: results are scraped from public Bing/Baidu image search pages, so page changes or captchas surface as zero results or an error message; icrawler's Bing parser only extracts `.jpg` URLs; searches run in the app process and stop if Android kills it; files stay in app-private storage (`filesDir/icrawler/`) and leave the app via Share.
+
+## Background work and native helpers
+
+Both example apps migrated from hand-written Android glue to `[android.extras]` in `pymobile.toml`. A core opts in to generated helpers that ship inside its AAR:
+
+```toml
+[android.extras]
+files = true               # PymobileFiles + self-contained PymobileFileProvider
+media_store = true         # PymobileMedia (save images/videos to MediaStore)
+permissions = true         # PymobilePermissions (Java/Python callbacks)
+foreground_service = true  # PymobileForegroundService (dataSync, cancel action)
+recovery = true            # pymobile_recovery.py JobJournal in the AAR
+```
+
+`pymobile bind` merges the helper manifest fragment (provider, service, permissions), copies `pymobile_recovery.py` into the AAR when `recovery` is enabled, and emits helper classes in the core's Java namespace. See [`docs/background-work.md`](docs/background-work.md) for the cookbook: sharing/opening files through read-only `filesDir`/`cacheDir` URIs, saving to the gallery, runtime permission callbacks, foreground-service lifecycle and Android 12+ start restrictions, and the JSON job journal/recovery pattern.
 
 ## Scope and limitations
 
@@ -412,6 +440,8 @@ pymobile/
 │   ├── cli.py            # bind / preflight / inspect / doctor
 │   ├── config.py         # pymobile.toml parsing and static validation
 │   ├── bindings.py       # AST annotation parser and typed Java code generator
+│   ├── extras.py         # generated Android helpers: files/media/permissions/service
+│   ├── runtime/pymobile_recovery.py  # JobJournal copied into AARs with recovery=true
 │   ├── templates.py      # Gradle project + Java bridge generation
 │   ├── android.py        # build pipeline, Gradle invocation, AAR inspection
 │   ├── preflight.py      # preflight orchestration and report rendering
@@ -430,6 +460,7 @@ pymobile/
 ├── recipes/              # wheel recipes: orjson, pydantic-core, lxml, pillow, pyyaml + C libraries
 ├── docs/wheel-recipes.md # recipe format, backends, CPython prefix setup, index rules
 ├── docs/bindings.md     # typed bindings config, type mapping, callbacks, limits
+├── docs/background-work.md # foreground service, recovery, file/media/permission helpers
 ├── scripts/ci-emulator-smoke.sh  # local/CI single-command x86_64 emulator smoke test
 ├── .github/workflows/    # tests, preflight-live, build-aar, emulator-smoke, wheel-farm
 ├── tests/
@@ -438,6 +469,7 @@ pymobile/
 │   ├── test_inspect.py
 │   ├── test_preflight.py
 │   ├── test_service_host.py
+│   ├── test_extras.py    # extras config, manifest merge, generated helpers, recovery
 │   ├── test_ytdlp_core.py # format classification + ytdlp_core HTTP service (fake yt-dlp)
 │   ├── test_icrawler_core.py # validation + icrawler_core HTTP service (fake icrawler)
 │   ├── test_wheel.py     # recipes, index, wheel verify, CLI, config index options

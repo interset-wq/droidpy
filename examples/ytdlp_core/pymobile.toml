@@ -27,3 +27,8 @@ requirements = [
     "yt-dlp==2026.12.12",
     "certifi==2026.11.20",
 ]
+[android.extras]
+files = true
+permissions = true
+foreground_service = true
+recovery = true

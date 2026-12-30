@@ -9,7 +9,7 @@ from pathlib import Path
 
 CONFIG_FILENAME = "pymobile.toml"
 #: Default PEP 503 index consulted when ``[python] bundled_index = true``.
-DEFAULT_BUNDLED_INDEX_URL = "https://interset-wq.github.io/pymobile/simple/"
+DEFAULT_BUNDLED_INDEX_URL = "https://interset-wq.github.io/pymobile-toolchain/simple/"
 SUPPORTED_PYTHON_VERSIONS = ("3.10", "3.11", "3.12", "3.13", "3.14", "3.15")
 #: Chaquopy 17 only ships 64-bit runtimes for Python 3.12 and newer.
 SUPPORTED_ABIS = ("arm64-v8a", "x86_64")
@@ -39,6 +39,27 @@ class BindConfig:
 
 
 @dataclass(frozen=True)
+class ExtrasConfig:
+    files: bool = False
+    media_store: bool = False
+    permissions: bool = False
+    foreground_service: bool = False
+    recovery: bool = False
+
+    @property
+    def enabled(self) -> bool:
+        return any(
+            (
+                self.files,
+                self.media_store,
+                self.permissions,
+                self.foreground_service,
+                self.recovery,
+            )
+        )
+
+
+@dataclass(frozen=True)
 class AndroidConfig:
     namespace: str
     java_class: str
@@ -47,6 +68,7 @@ class AndroidConfig:
     compile_sdk: int = 36
     python_version: str = "3.14"
     build_python: str | None = None
+    extras: ExtrasConfig = field(default_factory=ExtrasConfig)
 
 
 @dataclass(frozen=True)
@@ -332,6 +354,25 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
     build_python = android_table.get("build_python")
     if build_python is not None and (not isinstance(build_python, str) or not build_python.strip()):
         raise ConfigError("[android] build_python must be a non-empty path")
+    raw_extras = android_table.get("extras", {})
+    if not isinstance(raw_extras, dict):
+        raise ConfigError("[android.extras] must be a table")
+    allowed_extras = ("files", "media_store", "permissions", "foreground_service", "recovery")
+    unknown_extras = sorted(set(raw_extras) - set(allowed_extras))
+    if unknown_extras:
+        raise ConfigError(
+            "[android.extras] unknown key(s): "
+            + ", ".join(unknown_extras)
+            + "; allowed: "
+            + ", ".join(allowed_extras)
+        )
+    extras: dict[str, bool] = {}
+    for key in allowed_extras:
+        value = raw_extras.get(key, False)
+        if not isinstance(value, bool):
+            raise ConfigError(f"[android.extras] {key} must be a boolean")
+        extras[key] = value
+    extras_config = ExtrasConfig(**extras)
 
     config = ProjectConfig(
         root=root,
@@ -355,6 +396,7 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
             compile_sdk=compile_sdk,
             python_version=python_version,
             build_python=build_python.strip() if build_python else None,
+            extras=extras_config,
         ),
     )
     _validate_sources(config)

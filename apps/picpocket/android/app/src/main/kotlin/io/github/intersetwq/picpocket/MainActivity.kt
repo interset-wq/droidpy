@@ -1,15 +1,16 @@
 package io.github.intersetwq.picpocket
 
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.Intent
+import android.Manifest
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import io.github.intersetwq.pymobile.icrawlercore.IcrawlerCore
+import io.github.intersetwq.pymobile.icrawlercore.PymobileFiles
+import io.github.intersetwq.pymobile.icrawlercore.PymobileForegroundService
+import io.github.intersetwq.pymobile.icrawlercore.PymobilePermissions
 import java.io.File
 import java.security.SecureRandom
 import java.util.concurrent.Executors
@@ -17,6 +18,7 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "io.github.intersetwq.picpocket/native"
+        private const val REQUEST_POST_NOTIFICATIONS = 4202
 
         // The Python core lives in process-global module state, so its port and
         // token must outlive individual Activity instances. A static executor
@@ -44,9 +46,31 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>("title"),
                         result,
                     )
+                    "startForeground" -> startForeground(
+                        call.argument<String>("jobId"),
+                        call.argument<String>("title"),
+                        call.argument<String>("text"),
+                        result,
+                    )
+                    "updateForeground" -> updateForeground(
+                        call.argument<String>("jobId"),
+                        call.argument<String>("title"),
+                        call.argument<String>("text"),
+                        result,
+                    )
+                    "stopForeground" -> stopForeground(result)
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        PymobilePermissions.handleResult(this, requestCode, permissions, grantResults)
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     /**
@@ -87,6 +111,55 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun startForeground(
+        jobId: String?,
+        title: String?,
+        text: String?,
+        result: MethodChannel.Result,
+    ) {
+        val started = PymobileForegroundService.start(
+            applicationContext,
+            jobId ?: "",
+            title ?: "Searching",
+            text ?: "Running in background",
+        )
+        if (Build.VERSION.SDK_INT >= 33 &&
+            !PymobilePermissions.has(this, Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            try {
+                PymobilePermissions.request(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                    REQUEST_POST_NOTIFICATIONS,
+                ) { _, _, _ -> }
+            } catch (_: Throwable) {
+                // A rejected permission request does not prevent the service from running.
+            }
+        }
+        result.success(started)
+    }
+
+    private fun updateForeground(
+        jobId: String?,
+        title: String?,
+        text: String?,
+        result: MethodChannel.Result,
+    ) {
+        result.success(
+            PymobileForegroundService.update(
+                applicationContext,
+                jobId ?: "",
+                title ?: "Searching",
+                text ?: "Running in background",
+            ),
+        )
+    }
+
+    private fun stopForeground(result: MethodChannel.Result) {
+        PymobileForegroundService.stop(applicationContext)
+        result.success(true)
+    }
+
     private fun randomToken(): String {
         val bytes = ByteArray(24)
         SecureRandom().nextBytes(bytes)
@@ -108,26 +181,14 @@ class MainActivity : FlutterActivity() {
     private fun shareFile(name: String?, mime: String?, title: String?, result: MethodChannel.Result) {
         try {
             val file = resolveLibraryFile(name)
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val type = if (mime.isNullOrBlank()) "*/*" else mime
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                setType(type)
-                putExtra(Intent.EXTRA_STREAM, uri)
-                if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
-                clipData = ClipData.newRawUri(file.name, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (!PymobileFiles.shareFile(this, file, type, title)) {
+                result.error("no_handler", "No app on this device can share files.", null)
+            } else {
+                result.success(true)
             }
-            startActivity(Intent.createChooser(intent, "Share ${file.name}"))
-            result.success(true)
-        } catch (error: ActivityNotFoundException) {
-            result.error("no_handler", "No app on this device can share files.", null)
         } catch (error: Throwable) {
             result.error("share_failed", error.message ?: error.toString(), null)
         }
-    }
-
-    override fun onDestroy() {
-        executor.shutdown()
-        super.onDestroy()
     }
 }

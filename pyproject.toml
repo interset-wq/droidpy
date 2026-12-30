@@ -10,6 +10,12 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 
+[project.urls]
+Homepage = "https://github.com/interset-wq/pymobile-toolchain"
+Repository = "https://github.com/interset-wq/pymobile-toolchain"
+Issues = "https://github.com/interset-wq/pymobile-toolchain/issues"
+PyPI = "https://pypi.org/project/pymobile-toolchain/"
+
 [project.scripts]
 pymobile = "pymobile.cli:main"
 

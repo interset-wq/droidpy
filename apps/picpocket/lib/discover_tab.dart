@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'format.dart';
+import 'native.dart';
 import 'palette.dart';
 import 'viewer_page.dart';
 import 'widgets.dart';
@@ -39,12 +40,36 @@ class _DiscoverTabState extends State<DiscoverTab> {
   int _limit = 24;
   bool _starting = false;
   String? _error;
+  String? _foregroundJobId;
 
   @override
   void dispose() {
     _pollTimer?.cancel();
     _controller.dispose();
+    if (_foregroundJobId != null) {
+      _foregroundJobId = null;
+      unawaited(stopAppForeground());
+    }
     super.dispose();
+  }
+
+  void _syncForeground(SearchJob? job) {
+    if (job == null || !job.isActive) {
+      if (_foregroundJobId != null) {
+        _foregroundJobId = null;
+        unawaited(stopAppForeground());
+      }
+      return;
+    }
+    if (_foregroundJobId == job.id) return;
+    _foregroundJobId = job.id;
+    unawaited(
+      startAppForeground(
+        jobId: job.id,
+        title: 'Searching ${job.query}',
+        text: 'Looking for ${job.limit} images on ${job.engine}',
+      ),
+    );
   }
 
   Future<void> _submit([String? suggestion]) async {
@@ -80,6 +105,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
         _starting = false;
         _job = job;
       });
+      _syncForeground(job);
       _schedulePoll();
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -108,6 +134,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
       final updated = await widget.api.search(job.id);
       if (!mounted || _job?.id != updated.id) return;
       setState(() => _job = updated);
+      _syncForeground(updated);
       if (updated.isActive) _schedulePoll();
     } catch (_) {
       if (!mounted || _job?.id != job.id) return;
@@ -123,6 +150,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
       final updated = await widget.api.cancelSearch(job.id);
       if (!mounted) return;
       setState(() => _job = updated);
+      _syncForeground(updated);
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -137,6 +165,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
 
   void _clearResults() {
     _pollTimer?.cancel();
+    _syncForeground(null);
     setState(() {
       _job = null;
       _error = null;

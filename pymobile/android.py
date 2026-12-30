@@ -180,7 +180,7 @@ def _prepare_workspace(config: ProjectConfig, build_python: str, android_sdk: Pa
         render_module_build_gradle(config, build_python, requirements_file), encoding="utf-8"
     )
     (module_dir / "src" / "main" / "AndroidManifest.xml").write_text(
-        render_manifest(), encoding="utf-8"
+        render_manifest(config), encoding="utf-8"
     )
     (java_package_dir / f"{config.android.java_class}.java").write_text(
         render_bridge_java(config), encoding="utf-8"
@@ -190,6 +190,11 @@ def _prepare_workspace(config: ProjectConfig, build_python: str, android_sdk: Pa
 
         for filename, source in generate_bindings(config).items():
             (java_package_dir / filename).write_text(source, encoding="utf-8")
+    if config.android.extras.enabled:
+        from .extras import render_extras
+
+        for filename, source in render_extras(config).items():
+            (java_package_dir / filename).write_text(source, encoding="utf-8")
     shutil.copytree(
         config.python_root,
         python_dir,
@@ -197,6 +202,10 @@ def _prepare_workspace(config: ProjectConfig, build_python: str, android_sdk: Pa
     )
     if config.bind.exports:
         (python_dir / "_pymobile_runtime.py").write_text(PYTHON_RUNTIME_SOURCE, encoding="utf-8")
+    if config.android.extras.recovery:
+        from .extras import recovery_helper_source
+
+        (python_dir / "pymobile_recovery.py").write_text(recovery_helper_source(), encoding="utf-8")
     return workspace
 
 
@@ -341,6 +350,11 @@ def build_android(
             if config.bind.exports
             else None
         ),
+        "extras": [
+            name
+            for name in ("files", "media_store", "permissions", "foreground_service", "recovery")
+            if getattr(config.android.extras, name)
+        ],
         "service": {
             "module": config.module,
             "start": config.service.start,

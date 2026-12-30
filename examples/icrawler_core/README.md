@@ -35,6 +35,12 @@ The generated Java bridge class is
 `io.github.intersetwq.pymobile.icrawlercore.IcrawlerCore` with
 `start(context, dataDir, token) -> int`, `stop()` and `version()`.
 
+`[android.extras]` enables `files`, `media_store`, `permissions` and
+`foreground_service`, so the AAR also contains `PymobileFiles`,
+`PymobileFileProvider`, `PymobileMedia`, `PymobilePermissions` and
+`PymobileForegroundService` plus their merged manifest entries
+(`arm64-v8a` AAR: 16.7 MB with extras).
+
 ## Service contract
 
 The module exports `start(data_dir, token) -> port`, `stop()` and `version()`.

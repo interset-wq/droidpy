@@ -204,7 +204,8 @@ class DownloadJob {
   bool get isActive => activeStates.contains(state);
   bool get isFinished => state == 'finished';
   bool get isCancelled => state == 'cancelled';
-  bool get isFailed => state == 'error';
+  bool get isInterrupted => state == 'interrupted';
+  bool get isFailed => state == 'error' || state == 'interrupted';
   bool get isAudio => kind == 'audio';
 }
 

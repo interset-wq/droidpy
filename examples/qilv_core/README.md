@@ -17,7 +17,11 @@ The generated AAR contains:
 - `TrackStore`: a class handle implementing `AutoCloseable`;
 - `OnProgressCallback`, `MakeFormatterCallback`: generated callback interfaces;
 - `PymobileException`: exception carrying the Python type, message and trimmed
-  traceback.
+  traceback;
+- lifecycle/native helpers enabled by `[android.extras]`: `PymobileFiles` +
+  `PymobileFileProvider`, `PymobileMedia`, `PymobilePermissions` and
+  `PymobileForegroundService`. See
+  [`docs/background-work.md`](../../docs/background-work.md).
 
 ## Python entry points
 

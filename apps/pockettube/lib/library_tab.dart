@@ -28,6 +28,7 @@ class LibraryTabState extends State<LibraryTab>
   bool _loading = true;
   bool _refreshing = false;
   bool _refreshQueued = false;
+  String? _foregroundJobId;
   String? _error;
   Timer? _timer;
 
@@ -76,12 +77,14 @@ class LibraryTabState extends State<LibraryTab>
         widget.api.files(),
       ]);
       if (!mounted) return;
+      final jobs = results[0] as List<DownloadJob>;
       setState(() {
-        _jobs = results[0] as List<DownloadJob>;
+        _jobs = jobs;
         _files = results[1] as List<MediaFile>;
         _error = null;
         _loading = false;
       });
+      _syncForeground(jobs);
     } catch (error) {
       if (!mounted) return;
       if (!silent) {
@@ -102,6 +105,36 @@ class LibraryTabState extends State<LibraryTab>
         }
       }
     }
+  }
+
+  Future<void> _syncForeground(List<DownloadJob> jobs) async {
+    final active = jobs.where((job) => job.isActive).toList(growable: false);
+    if (active.isEmpty) {
+      if (_foregroundJobId != null) {
+        _foregroundJobId = null;
+        try {
+          await _channel.invokeMethod('stopForeground');
+        } catch (_) {}
+      }
+      return;
+    }
+    final job = active.first;
+    if (_foregroundJobId == job.id) return;
+    _foregroundJobId = job.id;
+    final title = job.title.isNotEmpty ? job.title : 'Downloading';
+    final percent = job.progress == null
+        ? 'starting'
+        : '${(job.progress! * 100).clamp(0, 100).round()}%';
+    final text = active.length > 1
+        ? '${active.length} downloads active'
+        : 'Downloading · $percent';
+    try {
+      await _channel.invokeMethod('startForeground', {
+        'jobId': job.id,
+        'title': title,
+        'text': text,
+      });
+    } catch (_) {}
   }
 
   void _snack(String message) {

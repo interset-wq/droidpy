@@ -28,3 +28,8 @@ python_version = "3.13"
 requirements = [
     "icrawler==0.6.10",
 ]
+[android.extras]
+files = true
+media_store = true
+permissions = true
+foreground_service = true

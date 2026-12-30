@@ -128,12 +128,23 @@ def render_local_properties(android_sdk: str) -> str:
     return f"sdk.dir={escaped}\n"
 
 
-def render_manifest() -> str:
-    return """\
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+def render_manifest(config: ProjectConfig | None = None) -> str:
+    permissions = """\
     <!-- The embedded core talks to the host app over a loopback HTTP port. -->
     <uses-permission android:name="android.permission.INTERNET" />
-</manifest>
+"""
+    application = ""
+    if config is not None and config.android.extras.enabled:
+        from .extras import render_extras_manifest_parts
+
+        extra_permissions, extra_application = render_extras_manifest_parts(config)
+        if extra_permissions:
+            permissions += extra_permissions
+        if extra_application:
+            application = "    <application>\n" + extra_application + "    </application>\n"
+    return f"""\
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+{permissions}{application}</manifest>
 """
 
 

@@ -208,7 +208,7 @@ bundled_index = true                               # also consult pymobile's sha
 
 - Local paths are resolved relative to the project directory and must exist.
 - `bundled_index = true` appends the shared index
-  `https://interset-wq.github.io/pymobile/simple/` (override with
+  `https://interset-wq.github.io/pymobile-toolchain/simple/` (override with
   `PYMOBILE_BUNDLED_INDEX_URL`).
 - Resolution order in preflight: local `.whl` files / wheelhouse, then the
   configured indexes in order (`index_url`, `extra_index_urls`, bundled), then

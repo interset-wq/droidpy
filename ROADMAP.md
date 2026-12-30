@@ -1,6 +1,8 @@
 # pymobile roadmap
 
-Status: active. Last updated: 2026-12-30.
+Status: active. Last updated: 2026-12-30. Distribution `pymobile-toolchain`
+0.1.0 is published on PyPI; repository `interset-wq/pymobile-toolchain`;
+`publish.yml` uses PyPI Trusted Publishing with no GitHub environment.
 
 This document is the execution plan for turning pymobile from a working
 Chaquopy-based packaging tool into a self-contained Python-to-Android
@@ -68,7 +70,7 @@ indicative and are re-baselined at every gate.
 | M1 CI spine | Host tests + x86_64 emulator smoke on every push | 2 ew | 2027-01-11 - 2027-02-05 | In progress |
 | M2 Native wheels + own index | Build common C/Rust wheels; resolve from our index | 5 ew | 2027-02-08 - 2027-04-09 | In progress (G1 partial) |
 | M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Done (device + emulator) |
-| M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Planned |
+| M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Done (device + emulator) |
 | M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Planned |
 | M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | Planned |
 | M7 Device matrix + 1.0 | Automated arm64 + x86_64 regression, v1.0.0 | 3 ew | 2028-01-17 - 2028-02-25 | Planned |
@@ -297,26 +299,46 @@ Generated Java is compiled by the consumer app and verified on both targets:
 
 Goal: stop rewriting Android glue in every app.
 
-- [ ] Foreground service template: generated base class / manifest merge for
+- [x] Foreground service template: generated base class / manifest merge for
       a long-running Python job (notification channel, persistent
       notification with cancel action, start/stop binding, Android 12+
       background-start rules and required permissions).
-- [ ] Task recovery pattern: Python runtime helper that journals jobs and
+- [x] Task recovery pattern: Python runtime helper that journals jobs and
       marks unfinished work as interrupted after process death; sample in
       `icrawler_core` or `ytdlp_core`.
-- [ ] Native helpers AAR/module generated on demand (`[android.extras]`):
+- [x] Native helpers AAR/module generated on demand (`[android.extras]`):
   - `FileProvider` + share/open helpers (replace hand-written code in both
     apps);
   - save-to-MediaStore helper for images/videos;
   - runtime permission request helper with callback into Python/Java.
-- [ ] Migrate both apps (at least one path each) to the templates; keep
+- [x] Migrate both apps (at least one path each) to the templates; keep
       behavior verified on device.
-- [ ] Docs: "background work" cookbook.
+- [x] Docs: "background work" cookbook (`docs/background-work.md`).
 
 Exit: a long-running download/search keeps progressing with the app in the
 background via the template; killing the process leaves an "interrupted"
 state that the app can recover; sharing no longer needs per-app
 `FileProvider` code.
+
+Status (verified): `[android.extras]` generates `PymobileFiles` +
+`PymobileFileProvider`, `PymobileMedia`, `PymobilePermissions` and
+`PymobileForegroundService` with merged manifest entries; `pymobile_recovery`
+adds `JobJournal` and is integrated into `ytdlp_core` (persisted transitions,
+interrupted recovery, exposed through `/api/v1/jobs`). Both apps migrated and
+no longer declare a FileProvider or `androidx.core`. `tests/android-consumer`
+passed all extras checks on the `x86_64` emulator and `arm64-v8a` device
+(`PYMOBILE_EXTRAS_RESULT: PASS`, `PYMOBILE_TEST_RESULT: PASS`). On the
+`arm64-v8a` device a throttled PocketTube download kept running after Home
+with the `pymobile_jobs_ytdlpcore` foreground notification (`isForeground=true`),
+and force-stopping/relaunching showed `Needs attention` /
+`Interrupted when the app process stopped`; a PicPocket Bing search kept
+polling after Home with the `pymobile_jobs_icrawlercore` notification, which
+cleared when the search finished. Offline suite: 122 passed, 5 skipped.
+
+Not yet verified: MediaStore legacy path on API 24-28; the
+foreground-service Cancel notification action through the UI on device (the
+helper listener is verified by `tests/android-consumer`); Kotlin snippets in
+the docs are illustrative.
 
 ## M5 - Shared runtime, multi-core, Maven (4 ew)
 

@@ -59,7 +59,6 @@ android {
 
 dependencies {
     implementation(files("libs/icrawler_core-0.1.0-android.aar"))
-    implementation("androidx.core:core:1.13.1")
 }
 
 kotlin {
