@@ -1,8 +1,8 @@
 # pymobile roadmap
 
 Status: active. Last updated: 2026-12-30. Distribution `pymobile-toolchain`
-0.1.0 (M0-M4) is published on PyPI; M5 is on `main` and the version must be
-bumped before the next publish. Repository `interset-wq/pymobile-toolchain`;
+0.1.0 (M0-M4) is published on PyPI; `main` is now version 0.2.0 (unreleased,
+includes M5-M6.5) and is ready for release tagging after the M7 checks. Repository `interset-wq/pymobile-toolchain`;
 `publish.yml` uses PyPI Trusted Publishing with no GitHub environment.
 
 This document is the execution plan for turning pymobile from a working
@@ -101,7 +101,7 @@ parallel if capacity allows; M6 starts only after M5.
 - [x] Document the milestone plan, gates, and non-goals in this file.
 - [x] Link the roadmap from `README.md`; keep the existing baseline
       (67 host tests, 4 examples, 2 apps) as the starting point.
-- [ ] Add `NOTICE`/third-party license inventory (carried into M6.5).
+- [x] Add `NOTICE`/third-party license inventory (carried into M6.5).
 
 ## M1 - CI spine and x86_64 emulator smoke (2 ew)
 
@@ -546,11 +546,36 @@ baseline backend names.
       36) for the consumer and both Flutter apps.
 - [ ] Release engineering: versioned tags, signing config hooks, reproducible
       build notes, changelog, artifact checksums.
-- [ ] Docs pass: README restructure, migration guide from the previous
-      backend, binding/lifecycle/recipe/index guides, troubleshooting.
-- [ ] Benchmarks page: AAR size, cold start, bridge call overhead, compared
-      with the previous baseline.
+- [x] Docs pass: README restructure, migration guide from the previous
+      backend, binding/lifecycle/recipe/index guides, troubleshooting
+      (`docs/troubleshooting.md`).
+- [x] Benchmarks page: AAR size, cold start, bridge call overhead, compared
+      with the previous baseline (`docs/benchmarks.md`, compiled from verified
+      measurements; call overhead is the spike probe only).
 - [ ] Tag v1.0.0.
+
+M7 progress (2026-12-30):
+
+- Tool version bumped to 0.2.0 (`pyproject.toml`, `pymobile/__init__.py`);
+  `CHANGELOG.md` added; `tests/test_release.py` checks version consistency and
+  changelog sections; `publish.yml` now verifies a release tag matches the
+  package version, generates and verifies `SHA256SUMS`, and uploads checksums
+  separately before publishing. `docs/release.md` records the checklist,
+  signing hooks and reproducible-build notes (AARs are not yet bit-for-bit
+  reproducible).
+- Remaining for release engineering: update the changelog date and create the
+  first versioned tag (`v0.2.0`) through the GitHub release flow.
+- Added `.github/workflows/device-smoke.yml` (nightly, `workflow_dispatch`,
+  and release publication) with a `PYMOBILE_DEVICE_RUNNER_JSON` self-hosted
+  runner hook; it builds the arm64 consumer app and runs
+  `scripts/ci-emulator-smoke.sh --serial ... --abi arm64-v8a`, skipping with
+  a notice when no arm64 device is attached. The script now accepts physical
+  devices and resolves the qilv_core AAR by glob instead of a hardcoded
+  example version.
+- Remaining for the device matrix: register the self-hosted arm64 runner and
+  set `PYMOBILE_DEVICE_RUNNER_JSON`; expand the x86_64 emulator matrix to API
+  29 + 36 (consumer and both apps); re-verify PocketTube and PicPocket with
+  M6.5-built AARs before the v1.0 tag.
 
 Exit: release tag builds automatically; nightly device matrix is green for
 one week before tagging.

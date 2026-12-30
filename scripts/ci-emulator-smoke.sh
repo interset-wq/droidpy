@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Builds qilv_core and the Android consumer app for one ABI, runs the consumer
-# smoke test on an emulator, and checks logcat for PYMOBILE_TEST_RESULT: PASS.
+# smoke test on an emulator or connected physical device, and checks logcat for
+# PYMOBILE_TEST_RESULT: PASS.
 #
-# Used by .github/workflows/emulator-smoke.yml, but also runs locally:
+# Used by .github/workflows/emulator-smoke.yml and device-smoke.yml, but also
+# runs locally:
 #   scripts/ci-emulator-smoke.sh --avd notes_test --abi x86_64
 #   scripts/ci-emulator-smoke.sh --serial emulator-5554 --skip-build
+#   scripts/ci-emulator-smoke.sh --serial ADAD6R2805004487 --abi arm64-v8a --skip-build
 #
 # Options:
 #   --abi ABI          arm64-v8a | x86_64 (default: x86_64)
@@ -37,7 +40,7 @@ EMULATOR_PID=""
 SERIAL_CHOSEN=""
 
 usage() {
-  sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -294,8 +297,15 @@ if [ "$SKIP_BUILD" != "1" ]; then
   )
   echo "==> Copying AAR into the consumer app"
   mkdir -p "$REPO_ROOT/tests/android-consumer/app/libs"
-  cp "$REPO_ROOT/examples/qilv_core/dist/qilv_core-0.1.0-android.aar" \
-    "$REPO_ROOT/tests/android-consumer/app/libs/"
+  shopt -s nullglob
+  AAR_CANDIDATES=("$REPO_ROOT"/examples/qilv_core/dist/qilv_core-*-android.aar)
+  shopt -u nullglob
+  if [ "${#AAR_CANDIDATES[@]}" -eq 0 ]; then
+    echo "error: no qilv_core AAR found under examples/qilv_core/dist." >&2
+    exit 1
+  fi
+  AAR_SRC="$(ls -1t "${AAR_CANDIDATES[@]}" | head -n 1)"
+  cp "$AAR_SRC" "$REPO_ROOT/tests/android-consumer/app/libs/"
   echo "==> Building consumer debug APK for $ABI"
   (
     cd "$REPO_ROOT/tests/android-consumer"
@@ -340,12 +350,12 @@ while [ "$SECONDS" -lt "$DEADLINE" ]; do
 done
 
 if [ "$RESULT" = "PASS" ]; then
-  echo "==> Emulator smoke test PASSED on $SERIAL_CHOSEN"
+  echo "==> Smoke test PASSED on $SERIAL_CHOSEN"
   grep -E "PymobileDemo|python" "$LOGCAT_FILE" | tail -n 12 || true
   exit 0
 fi
 
-echo "error: emulator smoke test did not report PASS on $SERIAL_CHOSEN (result=${RESULT:-timeout})." >&2
+echo "error: smoke test did not report PASS on $SERIAL_CHOSEN (result=${RESULT:-timeout})." >&2
 grep -E "PymobileDemo|python" "$LOGCAT_FILE" | tail -n 30 >&2 || true
 "$ADB" -s "$SERIAL_CHOSEN" logcat -d >"$LOG_DIR/full-logcat.txt" 2>/dev/null || true
 "$ADB" -s "$SERIAL_CHOSEN" exec-out screencap -p >"$LOG_DIR/failure.png" 2>/dev/null || true

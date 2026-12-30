@@ -1,0 +1,136 @@
+# Troubleshooting
+
+## Build and tooling
+
+### `pymobile` is not found
+
+Install the tool (`pip install -e .` for a checkout) or run it from the
+repository root with `PYTHONPATH=.:` (`python3 -m pymobile ...`).
+
+### No matching build-machine Python
+
+Payload packaging and preflight run under a build-machine Python whose
+major.minor matches `[android] python_version`. Install one (for example
+`uv python install 3.14`) or set `[android] build_python` or
+`PYMOBILE_BUILD_PYTHON`.
+
+### `missing CPython runtime library: .../libssl_python.so`
+
+The local CPython prefix is incomplete. CPython 3.14 downloads the official
+PEP 738 prefix automatically under
+`~/.cache/pymobile/wheel-build/pythons/`; CPython 3.13 has no official Android
+tarball and needs a complete source-built prefix pointed to by
+`PYMOBILE_PYTHON_PREFIX_3_13` (see [wheel-recipes.md](wheel-recipes.md)).
+The prefix must contain the runtime libraries (`libpython*`, `libssl*`,
+`libcrypto*`, `libsqlite3*`) and `lib-dynload` modules for the target ABI.
+
+### Preflight reports no usable wheel
+
+Native dependencies need an Android wheel matching the target Python
+(`cp3XX-cpXX-android_<minSdk>_<abi>`). Provide one through `[python]
+wheelhouse`, a local `.whl` path in `requirements`, or an `index_url` serving
+the wheel. `pymobile wheel verify <file>.whl --python 3.14 --abis arm64-v8a`
+checks the tag, ELF machine, 16 KB page alignment, `PyInit_*` export and
+dynamic dependencies. Desktop (`manylinux`, `macosx`, `win_amd64`) and sdist
+files are not accepted during `bind`.
+
+### Preflight is slow or offline build fails
+
+Preflight caches results for 24 hours in
+`<project>/.pymobile/cache/preflight/`. `bind` needs a resolved wheel list;
+for offline builds place all wheels in a local `wheelhouse` or local PEP 503
+`index_url`. Only run one Gradle/NDK build at a time on memory-constrained
+machines.
+
+### GPL/AGPL dependency rejected
+
+Packaging rejects GPL/AGPL classifiers and SPDX terms. Replace the dependency
+or remove it from the bundle; the license rows for accepted packages are
+recorded in the artifact metadata JSON and summarized in `NOTICE`.
+
+### Gradle runs out of memory or builds are killed
+
+Build one ABI per invocation (`--abis arm64-v8a` or `--abis x86_64`), never
+run Gradle/Flutter builds in parallel, and keep the documented Gradle/Kotlin
+daemon memory settings for small machines (`-Xmx1536m`, Kotlin daemon
+`-Xmx768m`, parallel off, max workers 2).
+
+## Runtime and consumer apps
+
+### Missing native modules or `UnsatisfiedLinkError`
+
+Set `packaging.jniLibs.useLegacyPackaging = true` in the app module (Expo:
+`"expo": { "useLegacyPackaging": true }`). Without it Android may not extract
+native modules to `nativeLibraryDir`, which the pymobile loader requires.
+Also check that `abiFilters` in the app matches an ABI inside the AAR; the APK
+should contain `lib/<abi>/libpython3.*.so` and `libpymobile_bridge.so`.
+
+### `No usable temporary directory` or temp-file failures
+
+Android has no writable `/tmp`. Since M6.5 the loader points `TMPDIR` and
+`tempfile.tempdir` at a writable directory under `filesDir/tmp`, which fixes
+packages such as `certifi` and `importlib.resources`. Python code in a core
+should use `tempfile` rather than hard-coding `/tmp`.
+
+### Loopback HTTP request fails with `Cleartext HTTP traffic not permitted`
+
+The AAR manifest merges `INTERNET`, but cleartext policy belongs to the app:
+set `android:usesCleartextTraffic="true"` on the app's `<application>` (or a
+network security config allowing `127.0.0.1`).
+
+### Authenticated calls return 401 after activity recreation
+
+The Python service keeps its bearer token in process-global state. If the
+Android activity is recreated without a process restart, generating a new
+token in the new activity instance produces mismatches. Keep the port and
+token in process-wide (static/companion) state, as both example apps do.
+
+### Only one runtime per app
+
+Embed either one self-contained AAR or one shared runtime AAR plus feature
+AARs. Do not put two self-contained runtime AARs in the same app. In split
+mode, the runtime and every feature must use the same Python version and ABI;
+`--shared-runtime` builds require exactly one ABI.
+
+### Split-mode feature build rejects a wheel
+
+Feature AARs carry pure-Python files in `.imy` assets and native extension
+modules in `jni/<abi>/`. Native wheels that also bundle additional shared
+libraries are rejected in split mode; link those libraries statically into
+the extension wheel or use a full (self-contained) AAR.
+
+## Emulator and CI
+
+### Emulator smoke is skipped in GitHub Actions
+
+GitHub-hosted Linux runners do not expose KVM, and the API 36 `x86_64`
+emulator refuses software CPU emulation, so `emulator-smoke.yml` records a
+notice and skips its emulator steps. Set the repository variable
+`PYMOBILE_EMULATOR_RUNNER_JSON` to a self-hosted Linux runner with KVM:
+
+```bash
+gh variable set PYMOBILE_EMULATOR_RUNNER_JSON --body '["self-hosted","linux","x64","kvm"]'
+```
+
+Run the same check locally with
+`./scripts/ci-emulator-smoke.sh --avd notes_test --abi x86_64`.
+
+### `device-smoke` is skipped in GitHub Actions
+
+`device-smoke.yml` needs an attached `arm64-v8a` device visible to `adb`.
+Register a self-hosted Linux runner with the device authorized for its user
+and set:
+
+```bash
+gh variable set PYMOBILE_DEVICE_RUNNER_JSON --body '["self-hosted","linux","x64","android-device"]'
+```
+
+The workflow records a notice and skips the build/smoke steps on runners with
+no `adb` or no authorized arm64 device. Run the same check locally with
+`./scripts/ci-emulator-smoke.sh --serial <device-serial> --abi arm64-v8a`.
+
+### Emulator starts but screenshots are black
+
+With `-gpu swiftshader_indirect`, `adb screencap` can return black frames
+even when the UI hierarchy and app logs are healthy. Inspect logcat and
+`uiautomator dump` first.

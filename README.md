@@ -209,8 +209,9 @@ Not yet verified:
 - Runtime constraints: no subprocesses, limited `multiprocessing`, no console,
   GIL, private app storage as `HOME`, bundled certifi CA set.
 - GPL/AGPL dependencies are rejected. License inventory: [`NOTICE`](NOTICE).
-- PyPI release 0.1.0 predates M5/M6.5; bump the version before the next
-  release.
+- PyPI release 0.1.0 predates M5/M6.5; `main` is version 0.2.0 (unreleased)
+  until tagged. See [`CHANGELOG.md`](CHANGELOG.md) and
+  [docs/release.md](docs/release.md).
 - A single-ABI AAR is roughly 9+ MB before app wheels.
 
 ## Repository layout
@@ -222,7 +223,7 @@ examples/       # qilv_core, fastapi_core, fastapi_v2, ytdlp_core, icrawler_core
 apps/           # PocketTube (Flutter), PicPocket (Expo)
 recipes/        # native wheel recipes + C libraries
 docs/           # bindings, background-work, platform, shared-runtime,
-                # wheel-recipes, migration
+                # wheel-recipes, migration, release, troubleshooting, benchmarks
 tests/          # unit tests + android-consumer + dual-core-consumer
 .github/workflows/  # tests, preflight-live, build-aar, emulator-smoke,
                     # wheel-farm, publish
@@ -242,8 +243,15 @@ python3 -m unittest discover -s tests     # offline suite
 CI workflows: `tests` (host tests on 3.12/3.14, CJK check, Flutter, Expo),
 `preflight-live` (network tests), `build-aar` (`qilv_core` single-ABI builds),
 `emulator-smoke` (skipped on runners without KVM; set
-`PYMOBILE_EMULATOR_RUNNER_JSON` for a self-hosted KVM runner), `wheel-farm`,
-and `publish`.
+`PYMOBILE_EMULATOR_RUNNER_JSON` for a self-hosted KVM runner),
+`device-smoke` (nightly and release-gate arm64 device check; set
+`PYMOBILE_DEVICE_RUNNER_JSON` for a self-hosted runner with a device),
+`wheel-farm`, and `publish`.
+
+Release notes live in [`CHANGELOG.md`](CHANGELOG.md) and the release process
+is in [docs/release.md](docs/release.md). Performance/size measurements are in
+[docs/benchmarks.md](docs/benchmarks.md), and common failures are covered in
+[docs/troubleshooting.md](docs/troubleshooting.md).
 
 See [`ROADMAP.md`](ROADMAP.md) for milestones, gates, and the detailed
 verification record.

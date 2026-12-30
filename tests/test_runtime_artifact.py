@@ -9,6 +9,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from pymobile import __version__  # noqa: E402
 from pymobile.bindings import generate_bindings  # noqa: E402
 from pymobile.config import load_config  # noqa: E402
 from pymobile.runtime_artifact import (  # noqa: E402
@@ -38,7 +39,10 @@ def _zip_bytes(entries: dict[str, bytes]) -> bytes:
 class RuntimeArtifactTests(unittest.TestCase):
     def test_names_and_ids(self):
         self.assertEqual(runtime_classifier("3.14", "arm64-v8a"), "cp314-arm64-v8a")
-        self.assertEqual(runtime_aar_name("3.13", "x86_64"), "pymobile-runtime-0.1.0-cp313-x86_64.aar")
+        self.assertEqual(
+            runtime_aar_name("3.13", "x86_64"),
+            f"pymobile-runtime-{__version__}-cp313-x86_64.aar",
+        )
         config = load_config(ROOT / "examples" / "qilv_core")
         self.assertEqual(core_id_for(config), "qilv_core")
         self.assertEqual(core_asset_path("qilv_core"), "pymobile/cores/qilv_core.imy")

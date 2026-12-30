@@ -17,10 +17,35 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Verify tag matches package version
+        if: github.event_name == 'release'
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          import pymobile
+
+          text = Path("pyproject.toml").read_text(encoding="utf-8")
+          version = re.search(r'(?m)^version\s*=\s*"([^"]+)"', text).group(1)
+          assert version == pymobile.__version__, (version, pymobile.__version__)
+          tag = os.environ["GITHUB_REF_NAME"]
+          assert tag == f"v{version}", f"release tag {tag} does not match v{version}"
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          assert f"## [{version}]" in changelog, f"CHANGELOG.md has no {version} entry"
+          print(f"release tag {tag} matches version {version}")
+          PY
       - name: Build distributions
         run: |
           python -m pip install --upgrade build
           python -m build
+      - name: Generate and verify checksums
+        run: |
+          cd dist
+          sha256sum *.whl *.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
       - name: Smoke test installed wheel
         run: |
           python -m pip install --force-reinstall dist/*.whl
@@ -35,7 +60,15 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: dist
-          path: dist/
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checksums
+          path: dist/SHA256SUMS
+          if-no-files-found: error
 
   publish:
     name: publish to PyPI
@@ -48,4 +81,12 @@ jobs:
         with:
           name: dist
           path: dist/
+      - uses: actions/download-artifact@v8
+        with:
+          name: checksums
+          path: checksums/
+      - name: Verify downloaded checksums
+        run: |
+          cd dist
+          sha256sum -c ../checksums/SHA256SUMS
       - uses: pypa/gh-action-pypi-publish@release/v1

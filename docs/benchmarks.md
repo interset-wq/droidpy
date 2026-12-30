@@ -1,0 +1,96 @@
+# Benchmarks and measured sizes
+
+This page collects the measurements recorded during M6.5 and the M6 runtime
+spike. They are historical measurements on specific machines and builds, not
+a continuous benchmark; numbers move with package versions, ABIs and emulator
+load. Raw run notes live in `ROADMAP.md` and
+`experiments/m6_runtime_spike/README.md`.
+
+Measurement targets:
+
+- Arm64 device: Huawei DIO-AN00, Android 12 (`arm64-v8a`).
+- Emulator: `notes_test` AVD, Android 16 / API 36, `x86_64`, software
+  emulation (`swiftshader_indirect`) unless noted.
+- Toolchain: pymobile 0.1.0-era `main` at M6.5 (2026-12-30), Python 3.14.8
+  unless a 3.13 build is listed.
+
+## Self-contained AAR sizes (M6.5)
+
+| Artifact | Python | `arm64-v8a` | `x86_64` |
+| --- | --- | --- | --- |
+| `qilv_core` (typed bindings + extras) | 3.14 | 9,449,346 B (9.01 MiB) | 9,705,137 B (9.26 MiB) |
+| `fastapi_core` (FastAPI + pydantic v1) | 3.13 | 9,453,334 B (9.02 MiB) | not measured |
+| `fastapi_v2` (FastAPI + pydantic v2 + orjson) | 3.14 | 15,653,352 B (14.93 MiB) | not measured |
+| `ytdlp_core` (yt-dlp + certifi) | 3.14 | 12,677,037 B (12.09 MiB) | not measured |
+| `icrawler_core` (+ lxml/pillow/pyyaml wheels) | 3.14 | 21,202,298 B (20.22 MiB) | 21,725,573 B (20.72 MiB) |
+
+`fastapi_v2` measured 15,653,350 B with the same inputs resolved only through
+the local PEP 503 index. The size floor is dominated by CPython plus OpenSSL
+and SQLite; bundled native wheels add the rest.
+
+## Shared runtime sizes (M6.5)
+
+| Artifact | `arm64-v8a` | `x86_64` |
+| --- | --- | --- |
+| `pymobile-runtime` AAR | 9,408,530 B (8.97 MiB) | 9,664,331 B (9.22 MiB) |
+| `qilv_core` feature AAR | 47,182 B | 47,180 B |
+| `fastapi_v2_core` feature AAR | 3,774,851 B (3.60 MiB) | 3,992,679 B (3.81 MiB) |
+
+One shared runtime serves both feature cores; the dual-core consumer logged
+`PYMOBILE_DUAL_RESULT: PASS` on the arm64 device and x86_64 emulator.
+
+## Runtime against the previous baseline (M6.1-M6.2 spike)
+
+The M6.1/M6.2 spike compared the self-hosted runtime against the previous
+third-party backend on a minimal probe app. This is the only direct
+before/after comparison on the same harness.
+
+| Metric | Previous baseline | Self-hosted runtime |
+| --- | --- | --- |
+| `arm64-v8a` runtime AAR (M6.1) | 12,479,913 B (11.90 MiB) | 9,635,492 B (9.19 MiB) |
+| `x86_64` runtime AAR (M6.1) | 12,754,428 B (12.16 MiB) | 9,907,077 B (9.45 MiB) |
+| `arm64-v8a` runtime AAR (M6.2, with 53 native modules) | 12,479,913 B (11.90 MiB) | 9,896,219 B (9.44 MiB) |
+| `x86_64` runtime AAR (M6.2, with 53 native modules) | 12,754,428 B (12.16 MiB) | 10,168,563 B (9.70 MiB) |
+| Arm64 device fresh launch (M6.1 spike) | 563 ms | 778 ms (1.38x) |
+| Arm64 device warm restart (M6.1 spike) | 460 ms | 287 ms (0.62x) |
+| Arm64 device fresh launch (M6.2: payload 55 ms + Python start 211 ms + first call 360 ms) | 563 ms | 626 ms (1.11x) |
+| x86_64 emulator fresh launch (M6.2: 1447 + 2149 + 1460 ms) | 4271-5192 ms | 5056 ms (0.97-1.18x) |
+
+Notes:
+
+- M6.1 extracted the stdlib zip on first launch (534 ms on arm64, 8.7-10.7 s
+  on the software emulator), which made the emulator fresh launch
+  9245-12021 ms. M6.2 changed to copying the prebuilt payload from APK assets
+  (55 ms arm64, 1447 ms emulator) and fixed that regression.
+- The warm probe call measured `warm_us=4` on arm64 and `warm_us=10` on the
+  emulator in the M6.2 probe log. That probe only times a trivial bridge call,
+  not full typed-binding throughput, so it is not a general call-overhead
+  benchmark.
+- Emulator timings are noisy under software emulation (`start_ms` ranged from
+  2149 to 4586 ms across runs).
+
+## App APKs (historical, previous runtime)
+
+| App | Build | Size |
+| --- | --- | --- |
+| PocketTube (`ytdlp_core`, Flutter) | `arm64-v8a` release | 26.5 MB |
+| PicPocket (`icrawler_core`, Expo) | `arm64-v8a` release | 30 MB |
+
+These app measurements predate M6.5 and have not been re-run with M6.5-built
+AARs; see `ROADMAP.md` for the verification gaps. The PicPocket release build
+also documents the small-machine Gradle settings used for the 8 GB build host.
+
+## Test and CI timings
+
+- Offline host suite at M6.5: 140 passed, 5 skipped (~18 s locally).
+- Live preflight suite: 16 passed.
+- Local x86_64 emulator boot in earlier M1 checks: about 80 s.
+
+## Reproducing
+
+- AAR sizes and metadata: run `pymobile bind -p examples/<name> --abis <abi>`
+  and inspect `dist/<name>-<version>-android.json`.
+- Emulator smoke timing: `./scripts/ci-emulator-smoke.sh --avd notes_test
+  --abi x86_64`.
+- Spike harness: see `experiments/m6_runtime_spike/README.md` (historical
+  files still reference the previous baseline backend).

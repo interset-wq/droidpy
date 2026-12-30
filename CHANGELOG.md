@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to `pymobile-toolchain` are documented here. Artifact
+versions of the examples and apps are independent of the tool version.
+
+## [0.2.0] - unreleased
+
+### Added
+
+- Self-hosted CPython runtime payload: `pymobile` packages the CPython
+  runtime libraries, `stdlib.zip`, app/dependency wheels and native extension
+  modules into a versioned payload with a SHA-256 manifest.
+- Generated JNI bridge (`libpymobile_bridge.so`) and typed Java bindings backed
+  by `PymobileBridge`, `PymobileObject`, `PymobileScope` and `PyException`.
+- Curated Python-to-Java platform module `pymobile_android` and generated
+  Android extras (`files`, `media_store`, `permissions`, `foreground_service`,
+  `recovery`).
+- Shared runtime feature AARs plus Maven publishing (`pymobile runtime build`,
+  `pymobile bind --shared-runtime`, `pymobile publish`).
+- `pymobile wheel build|verify|index` recipe pipeline and self-hosted PEP 503
+  index support for `pydantic-core`, `orjson`, `lxml`, `Pillow` and `PyYAML`.
+- Dependency preflight and packaging for local `.whl` files, `wheelhouse`,
+  configured indexes and PyPI, with SHA-256 verification, GPL/AGPL rejection
+  and per-artifact license metadata.
+- `NOTICE` license inventory and migration/reference docs for bindings,
+  background work, platform APIs, shared runtime, wheel recipes and migration.
+- Store `TMPDIR`/`tempfile.tempdir` under the app's private files directory.
+
+### Changed
+
+- `[android] runtime = "pymobile"` is the only supported runtime; generated
+  Gradle projects apply only `com.android.library` and compile the bridge with
+  the Android NDK/CMake. The previous third-party runtime and its package index
+  were removed.
+- `icrawler_core` now targets CPython 3.14 with bundled Android wheels for
+  `lxml`, `Pillow` and `PyYAML`.
+- CI `build-aar` and `emulator-smoke` jobs install NDK 28.2.13676358 and
+  CMake 3.22.1 explicitly.
+
+### Known limitations
+
+- No arbitrary Java interop from Python; use generated `[bind]` bindings or
+  the curated `pymobile_android` API.
+- Consumer apps must set `packaging.jniLibs.useLegacyPackaging = true`
+  (Expo: `expo.useLegacyPackaging=true`).
+- Native dependencies must be prebuilt Android wheels; pymobile does not build
+  wheels from source during `bind`.
+- CPython 3.13 requires an externally built Android prefix; 3.14 downloads the
+  official PEP 738 prefix automatically.
+
+## [0.1.0]
+
+Initial PyPI release: `pymobile.toml` config validation, dependency preflight,
+Gradle project generation, loopback service bridge, typed bindings, Android
+extras and self-contained AAR packaging for the example cores.
