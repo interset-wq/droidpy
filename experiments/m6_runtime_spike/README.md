@@ -1,9 +1,11 @@
-# M6 clean-runtime spike (M6.1 + M6.2)
+# M6 clean-runtime spike (M6.1 - M6.4)
 
 Throwaway proof-of-concept for the clean-room CPython runtime. M6.1 proved the
 runtime starts and passes the size/speed gate G3. M6.2 adds versioned payload
 packaging, atomic installation, native extension loading and first-start
-measurements. This is not wired into `pymobile` production yet.
+measurements. M6.3 adds the JNI typed bridge; M6.4 adds the curated
+Python-to-Java platform layer. This is not wired into `pymobile` production
+yet (M6.5).
 
 The runtime uses the cached official CPython 3.14.8 Android prefix (PEP 738;
 `~/.cache/pymobile/wheel-build/pythons/python-3.14.8-<triple>/prefix`) and a
@@ -16,7 +18,8 @@ experiments/m6_runtime_spike/
 ├── runtime/
 │   ├── pymobile_loader.py       # meta-path finder for nativeLibraryDir + wheels
 │   ├── _pymobile_runtime.py     # generated-bindings Python helper
-│   └── m6probe/m6probe.py       # pure-Python wheel self-test
+│   ├── m6probe/m6probe.py       # pure-Python wheel self-test
+│   └── m6platform/m6platform.py # M6.4 platform self-test wheel
 ├── scripts/
 │   ├── package_payload.py       # builds stdlib zip, wheels, jniLibs, manifest
 │   ├── generate_typed_bindings.py # generated Java with runtime="jni"
@@ -24,12 +27,16 @@ experiments/m6_runtime_spike/
 ├── spike-core/
 │   ├── CMakeLists.txt           # libpymobile_bridge.so linking libpython3.14.so
 │   ├── src/main/c/pymobile_bridge.c
+│   ├── src/main/c/pymobile_platform.c     # built-in pymobile_android module
 │   ├── src/main/java/.../spike/PymobileRuntime.java
 │   ├── src/main/java/.../runtime/PymobilePayload.java
 │   ├── src/main/java/.../runtime/PymobileBridge.java
 │   ├── src/main/java/.../runtime/PymobileObject.java
 │   ├── src/main/java/.../runtime/PymobileScope.java
 │   ├── src/main/java/.../runtime/PyException.java
+│   ├── src/main/java/.../runtime/PymobilePlatform.java
+│   ├── src/main/java/.../runtime/PymobilePlatformService.java
+│   ├── src/main/java/.../runtime/PymobileFileProvider.java
 │   ├── src/main/jniLibs/        # generated + gitignored
 │   └── src/main/assets/         # generated + gitignored
 ├── spike-app/                   # runs payload install + runtime/module checks
@@ -244,21 +251,79 @@ the test); the fallback exists for handles created outside generated scopes.
 Production `pymobile bind` integration and payload AAR packaging remain for
 M6.5; the default generator backend is still Chaquopy.
 
+## M6.4 results (Python-to-Java platform layer)
+
+Decision: use a small in-house JNI wrapper compiled into
+`libpymobile_bridge.so` and registered as the built-in Python module
+`pymobile_android`, rather than vendoring `pyjnius` (MIT). C calls fixed
+`PymobilePlatform` static methods with cached method IDs; there is no Java
+reflection, Java object proxy/GC layer, or extra native dependency, and only
+the curated operations are exposed. The trade-off is that new operations
+require Java + C edits; the production design note is in
+[`docs/platform.md`](../../docs/platform.md).
+
+API, manifest entries and integration requirements are documented in
+`docs/platform.md`. In the spike:
+
+- `PymobileBridge.initialize(context)` now also calls
+  `PymobilePlatform.initialize(context)`; `typed-app` forwards
+  `onRequestPermissionsResult` to `PymobilePlatform.handlePermissionResult`
+  and sets the current Activity.
+- `spike-core` manifest merges `INTERNET`, `ACCESS_NETWORK_STATE`,
+  `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`,
+  `POST_NOTIFICATIONS`, `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion=28`) plus
+  the runtime `PymobileFileProvider` and `PymobilePlatformService`.
+- `m6platform.selftest()` exercises context dirs/SDK, connectivity,
+  notification enable/post/cancel, permission granted/sync/async-denied
+  callbacks, FileProvider URI + readback + outside-path rejection,
+  `share_file` chooser launch, MediaStore PNG save/read/cleanup, foreground
+  service start/update/cancel callback/stop/restart, and notification active
+  state. Python/Java exceptions map `IllegalArgumentException` ->
+  `ValueError`, `IOException` -> `OSError`, otherwise `RuntimeError`.
+
+Results:
+
+- `arm64-v8a` Huawei DIO-AN00 (Android 12, SDK 31):
+  `PYMOBILE_M6_PLATFORM: package=io.github.intersetwq.pymobile.typedapp files=ok cache=ok sdk=31 network=True notifications=True permissions=ok service=ok share=ok+launched media_uri=content://media/external/images/media/146956 provider=ok media_cleanup=ok notification=posted+cancelled`;
+  `PYMOBILE_M6_PLATFORM_RESULT: PASS`; `PYMOBILE_M6_TYPED_RESULT: PASS`
+  (typed + stress `native_handles=4/4/4` still pass).
+- `x86_64` emulator (`notes_test`, API 36, SDK 36):
+  `PYMOBILE_M6_PLATFORM: ... sdk=36 network=True notifications=True permissions=ok service=ok share=ok+launched media_uri=content://media/external/images/media/24 provider=ok media_cleanup=ok notification=posted+cancelled`;
+  `PYMOBILE_M6_PLATFORM_RESULT: PASS`; `PYMOBILE_M6_TYPED_RESULT: PASS`
+  (typed + stress `native_handles=3/3/3`). An earlier emulator run with no
+  active network returned `network=False`, correctly reflecting the missing
+  network; once Wi-Fi was connected it returned `True`.
+- M6.2 `spike-app` regression: arm64 PASS
+  (`payload id=cp314-arm64-v8a-a578d2d05c4c`, `copy_ms=59 total_ms=66`,
+  `stale_removed=1`).
+- M6.4 arm64 spike AAR size: 9,948,244 B (9.49 MiB), about 52 KB over the
+  M6.2 arm64 AAR (9,896,219 B); debug APK 11,504,584 B (10.97 MiB).
+
+Not verified in M6.4: `open_file` chooser/viewer launch is not separately
+asserted (it shares URI resolution, provider readback and validation with
+`share_file`, whose chooser launch passed on both targets); the MediaStore
+API 24-28 legacy branch is not device verified (both targets are API 31/36);
+and arbitrary Java interop is intentionally not provided (no `pyjnius`).
+Production `pymobile` integration and payload AAR packaging remain for
+M6.5; the default generator backend is still Chaquopy.
+
 ## Gate G3 status
 
 G3 was met in M6.1; M6.2 resolves the first-start extraction caveat on the
 device (626 ms total vs 563 ms baseline, 1.11x) and on the fresh x86_64
-emulator run (5056 ms vs 4271-5192 ms baseline). Gate G3 stays PASS; proceed
-to M6.3.
+emulator run (5056 ms vs 4271-5192 ms baseline). Gate G3 stays PASS; M6.2,
+M6.3 and M6.4 are complete, proceed to M6.5.
 
 ## Not verified here
 
 - Rebuilding CPython from source in this experiment (it uses the cached
   official PEP 738 Android prefix).
 - Native third-party wheels beyond `orjson` (for example `pydantic-core`
-  and `lxml`) and Android platform helpers (M6.4).
+  and `lxml`).
+- `open_file` chooser/viewer launch and the MediaStore API 24-28 legacy
+  branch (M6.4); arbitrary Java interop is intentionally not provided.
 - Production `pymobile` integration, multi-core sharing, and removing
-  Chaquopy from generated projects (M6.3-M6.5).
+  Chaquopy from generated projects (M6.5).
 - A full signed APK-to-APK upgrade with a changed `payload_id` (fresh
   install, stale-cleanup, repair and an upgrade path with a planted old
   payload directory were exercised directly; the same payload id is reused

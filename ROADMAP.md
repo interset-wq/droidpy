@@ -73,7 +73,7 @@ indicative and are re-baselined at every gate.
 | M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Done (device + emulator) |
 | M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Done (device + emulator) |
 | M5 Shared runtime + Maven | One CPython for N cores; published artifacts | 4 ew | 2027-07-19 - 2027-09-03 | Done (device + emulator + Maven) |
-| M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | In progress (M6.1-M6.3 done; M6.4 next) |
+| M6 Runtime independence | Own CPython + JNI runtime, Chaquopy removed | 11 ew | 2027-09-06 - 2028-01-14 | In progress (M6.1-M6.4 done; M6.5 next) |
 | M7 Device matrix + 1.0 | Automated arm64 + x86_64 regression, v1.0.0 | 3 ew | 2028-01-17 - 2028-02-25 | Planned |
 
 Total: ~34 engineer-weeks. M1 must land first because every later milestone
@@ -481,13 +481,21 @@ split so each piece can be evaluated on its own.
       stayed `4/4/4` on arm64 and `3/3/3` on x86_64; details in
       `experiments/m6_runtime_spike/README.md`.
 
-### M6.4 Python-to-Java platform layer (1-2 ew)
+### M6.4 Python-to-Java platform layer (1-2 ew) - done
 
-- [ ] Minimal curated Java API for cores: application context, files/cache
+- [x] Minimal curated Java API for cores: application context, files/cache
       dirs, connectivity check, opening foreground service, notifications,
-      sharing files, MediaStore export, runtime permissions.
-- [ ] Decide between a small in-house JNI wrapper and vendored `pyjnius`
-      (MIT); document the choice.
+      sharing files, MediaStore export, runtime permissions. Implemented as
+      the built-in `pymobile_android` C/JNI Python module over
+      `PymobilePlatform`, `PymobilePlatformService` and
+      `PymobileFileProvider`; verified on the arm64 Huawei device and x86_64
+      emulator (`PYMOBILE_M6_PLATFORM_RESULT: PASS`) with sync/async
+      permission callbacks, foreground cancel callbacks, FileProvider reads,
+      share chooser launch, MediaStore save/read/cleanup and notifications.
+- [x] Decide between a small in-house JNI wrapper and vendored `pyjnius`
+      (MIT); document the choice. Chose the in-house curated static JNI
+      wrapper (no reflection, no extra native dependency); rationale and API
+      are in `docs/platform.md` and `experiments/m6_runtime_spike/README.md`.
 
 ### M6.5 Port, remove Chaquopy, audit (2 ew)
 

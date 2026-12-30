@@ -28,6 +28,7 @@ public final class PymobileBridge {
             try {
                 PymobilePayload.Installed payload = PymobilePayload.install(context);
                 nativeStart(payload.payloadDir, payload.nativeLibraryDir);
+                PymobilePlatform.initialize(context);
             } catch (IOException error) {
                 throw new IllegalStateException(
                         "Unable to install runtime payload: " + error.getMessage(), error);

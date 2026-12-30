@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "pymobile_bridge_internal.h"
+
 #define TAG "PymobileSpike"
 
 static int initialized = 0;
@@ -114,6 +116,13 @@ static void start_runtime_common(
         (*env)->ReleaseStringUTFChars(env, payload_dir, payload_utf8);
         (*env)->ReleaseStringUTFChars(env, native_library_dir, native_utf8);
         throw_runtime(env, "java/lang/RuntimeException", message);
+        return;
+    }
+    if (PyImport_AppendInittab("pymobile_android", PyInit_pymobile_android) < 0) {
+        PyConfig_Clear(&config);
+        (*env)->ReleaseStringUTFChars(env, payload_dir, payload_utf8);
+        (*env)->ReleaseStringUTFChars(env, native_library_dir, native_utf8);
+        throw_runtime(env, "java/lang/RuntimeException", "PyImport_AppendInittab failed");
         return;
     }
     status = Py_InitializeFromConfig(&config);
@@ -305,6 +314,14 @@ static JNIEnv *get_jni_env(int *attached) {
         return NULL;
     }
     return env;
+}
+
+JavaVM *pymobile_get_vm(void) {
+    return g_vm;
+}
+
+JNIEnv *pymobile_get_jni_env(int *attached) {
+    return get_jni_env(attached);
 }
 
 static PyObject *jstring_to_py(JNIEnv *env, jstring value) {

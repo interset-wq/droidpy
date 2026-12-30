@@ -101,7 +101,7 @@ def build_wheel(source: Path, output: Path, name: str = "m6probe") -> None:
     dist_info = f"{name}-{version}.dist-info"
     metadata = (
         f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
-        "Summary: M6.2 pure-Python wheel probe\n"
+        f"Summary: pymobile {name} wheel\n"
     ).encode()
     wheel_meta = (
         "Wheel-Version: 1.0\nGenerator: pymobile-m6-spike\n"
@@ -239,6 +239,11 @@ def main() -> int:
     build_wheel(
         runtime_dir / "m6probe" / "m6probe.py",
         wheels_dir / "m6probe-0.1.0-py3-none-any.whl",
+    )
+    build_wheel(
+        runtime_dir / "m6platform" / "m6platform.py",
+        wheels_dir / "m6platform-0.1.0-py3-none-any.whl",
+        name="m6platform",
     )
     if args.qilv_source:
         build_package_wheel(

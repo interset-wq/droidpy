@@ -1,7 +1,11 @@
 package io.github.intersetwq.pymobile.typedapp;
 
 import android.app.Activity;
+import android.app.NotificationManager;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 import android.widget.TextView;
 
@@ -12,7 +16,14 @@ import io.github.intersetwq.pymobile.qilvcore.Track;
 import io.github.intersetwq.pymobile.qilvcore.TrackStatus;
 import io.github.intersetwq.pymobile.qilvcore.TrackStore;
 import io.github.intersetwq.pymobile.runtime.PymobileBridge;
+import io.github.intersetwq.pymobile.runtime.PymobileObject;
+import io.github.intersetwq.pymobile.runtime.PymobilePlatform;
+import io.github.intersetwq.pymobile.runtime.PymobileScope;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -214,11 +225,126 @@ public class MainActivity extends Activity {
                 + baselineHandles + "/" + peakHandles + "/" + finalHandles;
     }
 
+    private static byte[] readAll(InputStream input) throws Exception {
+        check(input != null, "content stream is unavailable");
+        try (InputStream stream = input;
+                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = stream.read(buffer)) >= 0) {
+                output.write(buffer, 0, read);
+            }
+            return output.toByteArray();
+        }
+    }
+
+    private static boolean notificationActive(NotificationManager manager, String packageName) {
+        for (StatusBarNotification active : manager.getActiveNotifications()) {
+            if (active.getId() == PymobilePlatform.NOTIFICATION_ID
+                    && packageName.equals(active.getPackageName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String verifyPlatform(Activity activity) throws Exception {
+        String summary;
+        try (PymobileScope scope = PymobileScope.open()) {
+            PymobileObject module = PymobileBridge.module("m6platform").persist();
+            try {
+                try (PymobileObject result = module.callAttr("selftest")) {
+                    summary = result.toString();
+                }
+            } finally {
+                module.close();
+            }
+        }
+        check(summary.contains("files=ok"), "platform files check missing: " + summary);
+        check(summary.contains("cache=ok"), "platform cache check missing: " + summary);
+        check(summary.contains("permissions=ok"), "platform permissions check missing: " + summary);
+        check(summary.contains("service=ok"), "platform service check missing: " + summary);
+        check(summary.contains("share=ok"), "platform share check missing: " + summary);
+        check(summary.contains("notifications=True"),
+                "platform notification check missing: " + summary);
+        int index = summary.indexOf("media_uri=");
+        check(index >= 0, "platform media uri missing: " + summary);
+        String mediaUri = summary.substring(index + "media_uri=".length()).trim();
+        int space = mediaUri.indexOf(' ');
+        if (space >= 0) {
+            mediaUri = mediaUri.substring(0, space);
+        }
+        check(mediaUri.startsWith("content://media/"), "platform media uri invalid: " + mediaUri);
+
+        File shared = new File(activity.getFilesDir(), "platform-share.txt");
+        String uriText = PymobilePlatform.contentUri(shared.getAbsolutePath());
+        Uri uri = Uri.parse(uriText);
+        check("content".equals(uri.getScheme()), "shared uri scheme mismatch: " + uriText);
+        check(uriText.contains(".pymobile.runtime.files/f/platform-share.txt"),
+                "shared uri path mismatch: " + uriText);
+        byte[] sharedBytes = readAll(
+                activity.getContentResolver().openInputStream(uri));
+        check(Arrays.equals(
+                        "hello pymobile platform".getBytes(StandardCharsets.UTF_8),
+                        sharedBytes),
+                "provider content mismatch");
+
+        byte[] mediaBytes = readAll(
+                activity.getContentResolver().openInputStream(Uri.parse(mediaUri)));
+        check(mediaBytes.length > 8 && (mediaBytes[0] & 0xFF) == 0x89
+                        && mediaBytes[1] == 'P' && mediaBytes[2] == 'N' && mediaBytes[3] == 'G',
+                "media content mismatch");
+        Uri media = Uri.parse(mediaUri);
+        int deleted = activity.getContentResolver().delete(media, null, null);
+        int remaining;
+        try (Cursor cursor = activity.getContentResolver().query(
+                media, new String[] {"_id"}, null, null, null)) {
+            remaining = cursor == null ? 0 : cursor.getCount();
+        }
+        check(remaining == 0,
+                "media cleanup failed: deleted=" + deleted + " remaining=" + remaining
+                        + " uri=" + mediaUri);
+
+        NotificationManager manager = (NotificationManager) activity.getSystemService(
+                android.content.Context.NOTIFICATION_SERVICE);
+        check(manager != null, "notification manager is unavailable");
+        check(notificationActive(manager, activity.getPackageName()),
+                "platform notification is not active");
+        PymobilePlatform.cancelNotification();
+        long deadline = System.currentTimeMillis() + 5000;
+        boolean notificationGone = false;
+        while (System.currentTimeMillis() < deadline) {
+            if (!notificationActive(manager, activity.getPackageName())) {
+                notificationGone = true;
+                break;
+            }
+            Thread.sleep(50);
+        }
+        check(notificationGone, "platform notification was not cancelled");
+        check(!PymobilePlatform.isForegroundRunning(),
+                "platform foreground service is still running");
+        return summary + " provider=ok media_cleanup=ok notification=posted+cancelled";
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        PymobilePlatform.handlePermissionResult(this, requestCode, permissions, grantResults);
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    @Override
+    protected void onDestroy() {
+        PymobilePlatform.setActivity(null);
+        super.onDestroy();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        PymobilePlatform.setActivity(this);
         TextView view = new TextView(this);
-        view.setText("pymobile M6.3 typed bridge");
+        view.setText("pymobile M6.4 platform layer");
         setContentView(view);
         new Thread(() -> {
             String result = "FAIL";
@@ -230,9 +356,14 @@ public class MainActivity extends Activity {
                 String stress = verifyStress(dataDir);
                 Log.i(TAG, "PYMOBILE_M6_STRESS: " + stress);
                 detail += "\n" + stress;
+                String platform = verifyPlatform(MainActivity.this);
+                Log.i(TAG, "PYMOBILE_M6_PLATFORM: " + platform);
+                Log.i(TAG, "PYMOBILE_M6_PLATFORM_RESULT: PASS");
+                detail += "\n" + platform;
                 result = "PASS";
             } catch (Throwable error) {
                 detail = Log.getStackTraceString(error);
+                Log.e(TAG, "PYMOBILE_M6_PLATFORM_RESULT: FAIL", error);
                 Log.e(TAG, "PYMOBILE_M6_TYPED_RESULT: FAIL", error);
             }
             if ("PASS".equals(result)) {
