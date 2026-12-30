@@ -329,7 +329,6 @@ def build_android(
             RuntimeArtifactError,
             core_asset_path,
             core_id_for,
-            runtime_classifier,
             validate_runtime_for,
         )
 

@@ -10,7 +10,7 @@ The acceptance example is [`examples/qilv_core`](examples/qilv_core): a pure-Pyt
 
 [`examples/icrawler_core`](examples/icrawler_core) packages the `icrawler` image crawler (Bing and Baidu image search) into an AAR, and [`apps/picpocket`](apps/picpocket) is a second Flutter app built on it: search images on-device, preview them, save a collection, and share or remove saved images.
 
-The tool is published on PyPI as [`pymobile-toolchain`](https://pypi.org/project/pymobile-toolchain/) (`pip install pymobile-toolchain`; the import package and CLI remain `pymobile`). The current release is `0.1.0`.
+The tool is published on PyPI as [`pymobile-toolchain`](https://pypi.org/project/pymobile-toolchain/) (`pip install pymobile-toolchain`; the import package and CLI remain `pymobile`). The current PyPI release is `0.1.0` (M0-M4); shared runtime and Maven support (M5) is on `main` and will be included in the next release.
 
 ## Quick start
 

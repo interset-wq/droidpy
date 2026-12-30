@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 from pathlib import Path
 
 from pymobile.bindings import generate_bindings
@@ -145,6 +146,40 @@ class RuntimeArtifactTests(unittest.TestCase):
             shared_runtime=info,
         )
         self.assertIn("compileOnly files('/tmp/runtime.aar')", gradle)
+
+
+
+class BuildMetadataTests(unittest.TestCase):
+    def test_non_split_build_metadata_has_classifier_and_no_runtime(self):
+        from pymobile.android import build_android
+
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            workspace = root / "workspace"
+            built_dir = workspace / "pymobile-core" / "build" / "outputs" / "aar"
+            built_dir.mkdir(parents=True)
+            config = load_config(ROOT / "examples" / "qilv_core").with_abis(("arm64-v8a",))
+            classes = root / "classes.jar"
+            with zipfile.ZipFile(classes, "w") as archive:
+                archive.writestr(config.class_file, b"fake")
+            built = built_dir / "pymobile-core-release.aar"
+            with zipfile.ZipFile(built, "w") as archive:
+                archive.writestr("classes.jar", classes.read_bytes())
+                archive.writestr("jni/arm64-v8a/libpython3.14.so", b"x")
+            with mock.patch("pymobile.android.find_android_sdk", return_value=root), \
+                    mock.patch("pymobile.android.detect_build_python", return_value="/py"), \
+                    mock.patch("pymobile.android._prepare_workspace", return_value=workspace), \
+                    mock.patch("pymobile.android._run_gradle"):
+                result = build_android(config, output_dir=root / "dist")
+            self.assertEqual(result.metadata["classifier"], "cp314-arm64-v8a")
+            self.assertEqual(result.metadata["abis"], ["arm64-v8a"])
+            self.assertEqual(result.metadata["abi"], "arm64-v8a")
+            self.assertIsNone(result.metadata["runtime"])
+            self.assertIsNone(result.metadata["runtime_version"])
+
+
+if __name__ == "__main__":
+    unittest.main()
 
 
 if __name__ == "__main__":

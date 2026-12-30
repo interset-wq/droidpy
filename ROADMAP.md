@@ -1,7 +1,8 @@
 # pymobile roadmap
 
 Status: active. Last updated: 2026-12-30. Distribution `pymobile-toolchain`
-0.1.0 is published on PyPI; repository `interset-wq/pymobile-toolchain`;
+0.1.0 (M0-M4) is published on PyPI; M5 is on `main` and the version must be
+bumped before the next publish. Repository `interset-wq/pymobile-toolchain`;
 `publish.yml` uses PyPI Trusted Publishing with no GitHub environment.
 
 This document is the execution plan for turning pymobile from a working
