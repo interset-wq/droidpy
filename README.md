@@ -91,7 +91,11 @@ GitHub Actions workflows live in `.github/workflows/`:
 - `build-aar.yml` - `qilv_core` preflight and `pymobile bind` for `x86_64` and `arm64-v8a` in separate single-ABI jobs; uploads the AAR and metadata JSON as artifacts.
 - `emulator-smoke.yml` - builds the `x86_64` AAR and the consumer debug APK, boots an API 36 `x86_64` AVD with `reactivecircus/android-emulator-runner`, then runs `scripts/ci-emulator-smoke.sh --skip-build --abi x86_64`. The script installs the APK, launches `MainActivity` and waits for `PYMOBILE_TEST_RESULT: PASS` in logcat; `build/ci-smoke/` (logcat, emulator log, failure screenshot) is uploaded on every run.
 
-The emulator job runs on `ubuntu-latest` by default. If the hosted runners available to the repository cannot provide KVM, set the repository variable `PYMOBILE_EMULATOR_RUNNER_JSON` to a JSON label array for a self-hosted Linux machine with KVM, for example `["self-hosted","linux","x64","kvm"]`.
+The emulator job runs on `ubuntu-latest` by default. GitHub-hosted Linux runners do not expose KVM and the API 36 `x86_64` emulator refuses software CPU emulation, so on hosted runners the job records a notice and skips the emulator steps (host tests, Flutter tests, live preflight and AAR builds still run). To run the emulator smoke test in CI, point the repository variable `PYMOBILE_EMULATOR_RUNNER_JSON` at a self-hosted Linux runner with KVM:
+
+```bash
+gh variable set PYMOBILE_EMULATOR_RUNNER_JSON --body '["self-hosted","linux","x64","kvm"]'
+```
 
 Run the same smoke test locally (boots an AVD headless, builds, installs, checks logcat, then stops the emulator):
 

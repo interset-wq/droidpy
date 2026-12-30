@@ -65,7 +65,7 @@ indicative and are re-baselined at every gate.
 | Milestone | Outcome | Effort | Indicative window | Status |
 | --- | --- | --- | --- | --- |
 | M0 Foundations | Roadmap, ADRs, baseline documented | 1 ew | 2026-12-30 - 2027-01-08 | Done |
-| M1 CI spine | Host tests + x86_64 emulator smoke on every push | 2 ew | 2027-01-11 - 2027-02-05 | Next |
+| M1 CI spine | Host tests + x86_64 emulator smoke on every push | 2 ew | 2027-01-11 - 2027-02-05 | In progress |
 | M2 Native wheels + own index | Build common C/Rust wheels; resolve from our index | 5 ew | 2027-02-08 - 2027-04-09 | Planned |
 | M3 Typed bindings + callbacks | Generated Java API like `gomobile bind` | 5 ew | 2027-04-12 - 2027-06-11 | Planned |
 | M4 Lifecycle + native helpers | Foreground service, recovery, share/file/permission templates | 3 ew | 2027-06-14 - 2027-07-16 | Planned |
@@ -105,22 +105,41 @@ parallel if capacity allows; M6 starts only after M5.
 Goal: every push runs host tests and an Android smoke test without a human
 touching a device. This is the safety net for all later work.
 
-- [ ] Add GitHub Actions workflows:
-  - `tests`: host unit tests on Python 3.12 and 3.14, `dart format`/`flutter
-    analyze`/`flutter test` for apps when touched.
+- [x] Add GitHub Actions workflows:
+  - `tests`: host unit tests on Python 3.12 and 3.14 plus the CJK source
+    check; `dart format`/`flutter analyze`/`flutter test` for both apps.
   - `preflight-live`: `PYMOBILE_LIVE_TESTS=1` on a schedule or manual
     dispatch (network dependent).
-  - `build-aar`: build `qilv_core` for `arm64-v8a` and `x86_64` with Gradle
-    caches; upload AARs as artifacts.
-  - `emulator-smoke`: boot an `x86_64` API 36 AVD (KVM on a self-hosted
-    Linux runner if hosted runners lack KVM), install
-    `tests/android-consumer` with `-Pabi=x86_64`, run the on-device
-    instrumentation check, and upload logcat/screenshots on failure.
-- [ ] Make the emulator check a script (`scripts/ci-emulator-smoke.sh`) that
+  - `build-aar`: build `qilv_core` for `x86_64` and `arm64-v8a` in separate
+    single-ABI jobs with Gradle caches; upload AARs as artifacts.
+  - `emulator-smoke`: boot an `x86_64` API 36 AVD, install
+    `tests/android-consumer` with `-Pabi=x86_64`, run the smoke script, and
+    upload diagnostics. Hosted runners have no KVM, so the job skips with a
+    notice unless `PYMOBILE_EMULATOR_RUNNER_JSON` points at a self-hosted
+    KVM runner.
+- [x] Make the emulator check a script (`scripts/ci-emulator-smoke.sh`) that
       can also run locally.
-- [ ] Document CI layout and how to reproduce a failing job locally.
+- [x] Document CI layout and how to reproduce a failing job locally.
 - [ ] Verify PocketTube and PicPocket x86_64 emulator smoke once (manual is
       fine) so later milestones know the baseline works.
+  - PocketTube `x86_64` release APK (27.0 MB): boots to the shell and gets
+    200 from `/health`, `/api/v1/jobs` and `/api/v1/files` on a warm launch.
+    The first cold launch on the emulator exceeded the app's 15 s health
+    timeout (`TimeoutException ... Future not completed`); tapping Try again
+    then returned 401 on authenticated calls until the app was relaunched.
+    Follow-up: raise the health timeout and make core start/token reuse
+    robust on slow cold starts.
+  - PicPocket `x86_64`: not yet checked; it needs `x86_64` native wheels for
+    `lxml`, `Pillow` and `PyYAML` (downloaded from `chaquo.com` during the
+    build).
+
+Status (2026-12-30): `tests`, `build-aar` and live preflight workflows are
+live and green on GitHub-hosted runners (live preflight is scheduled and was
+run manually). `scripts/ci-emulator-smoke.sh` was verified locally on the
+`x86_64` `notes_test` AVD: boot, install, launch and `PYMOBILE_TEST_RESULT:
+PASS` (~80 s boot on this machine). Closing M1 needs a KVM-enabled
+self-hosted runner registered in `PYMOBILE_EMULATOR_RUNNER_JSON` for the
+CI-side emulator check, plus the PicPocket `x86_64` check.
 
 Exit: a pull request runs host tests and an x86_64 emulator check
 automatically; failures publish logs and artifacts.
