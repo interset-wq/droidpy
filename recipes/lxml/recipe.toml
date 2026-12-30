@@ -1,0 +1,14 @@
+# lxml: XML/HTML processing on libxml2 + libxslt.
+[recipe]
+name = "lxml"
+version = "6.2.1"
+kind = "python"
+source = "pypi"
+build-backend = "setuptools"
+python-versions = ["3.13", "3.14"]
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+deps = ["zlib", "libxml2", "libxslt"]
+build-requires = ["setuptools>=68", "wheel"]
+patches = ["patches/android-no-librt.py"]
+test-import = "lxml.etree"

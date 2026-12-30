@@ -1,0 +1,13 @@
+# orjson: Rust/PyO3 JSON library. Built with maturin; the AVX512 cfg patch is
+# required when cross-compiling to x86_64 Android from an x86_64 host.
+[recipe]
+name = "orjson"
+version = "3.13.0"
+kind = "python"
+source = "pypi"
+build-backend = "maturin"
+python-versions = ["3.14"]
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+patches = ["patches/orjson-build-rs.py"]
+test-import = "orjson"

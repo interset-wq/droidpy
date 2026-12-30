@@ -27,6 +27,8 @@ from .android import (
 )
 from .config import ConfigError, load_config, parse_abis
 from .preflight import format_report, run_preflight
+from .wheel import build_index, build_recipe, verify_wheel
+from .wheel_recipes import RecipeError, find_recipe
 
 
 def _format_size(size: int) -> str:
@@ -104,6 +106,9 @@ def _cmd_bind(args: argparse.Namespace) -> int:
             gradle_extra_args=args.gradle_arg or [],
             verbose=args.verbose,
         )
+    except RecipeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     except BuildError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -147,6 +152,9 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
             expected_class = None
     try:
         summary = inspect_aar(args.aar, expected_class=expected_class)
+    except RecipeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     except BuildError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -237,6 +245,72 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def _cmd_wheel_build(args: argparse.Namespace) -> int:
+    recipe = find_recipe(args.recipe, recipes_root=args.recipes_dir)
+    versions: list[str] | None = None
+    if args.python:
+        versions = []
+        for raw in args.python:
+            for item in raw.split(","):
+                item = item.strip()
+                if item and item not in versions:
+                    versions.append(item)
+    abis = parse_abis(args.abis) if args.abis else None
+    output = Path(args.output).expanduser() if args.output else Path("dist/wheels")
+    work = Path(args.work_dir).expanduser() if args.work_dir else None
+    built = build_recipe(
+        recipe,
+        python_versions=versions,
+        abis=list(abis) if abis else None,
+        output_dir=output,
+        work_dir=work,
+        force=args.force,
+        verbose=args.verbose,
+    )
+    if recipe.kind == "library":
+        for prefix in built:
+            print(f"Installed {recipe.name} {recipe.version}: {prefix}")
+        return 0
+    for wheel in built:
+        print(f"Built: {wheel} ({_format_size(wheel.stat().st_size)})")
+    return 0
+
+
+def _cmd_wheel_verify(args: argparse.Namespace) -> int:
+    abis = parse_abis(args.abis) if args.abis else None
+    results = [
+        verify_wheel(path, python_version=args.python, abis=abis, min_sdk=args.min_sdk)
+        for path in args.wheels
+    ]
+    if args.json:
+        print(json.dumps(results, indent=2, ensure_ascii=False))
+    else:
+        for result in results:
+            status = "ok" if result["ok"] else "FAIL"
+            print(f"[{status:4}] {result['path']}")
+            for error in result.get("errors", []):
+                print(f"  error: {error}")
+            for warning in result.get("warnings", []):
+                print(f"  warning: {warning}")
+            for entry in result.get("files", []):
+                if not result["ok"] and not entry.get("ok"):
+                    continue
+                needed = ", ".join(entry.get("needed") or []) or "none"
+                print(
+                    f"  {entry['path']}: {entry.get('machine', '?')}, "
+                    f"16 KB pages: {'yes' if entry.get('pages_16kb') else 'no'}, "
+                    f"imports: {', '.join(entry.get('pyinit_symbols') or []) or 'none'}, "
+                    f"needs: {needed}"
+                )
+    return 0 if all(result["ok"] for result in results) else 1
+
+
+def _cmd_wheel_index(args: argparse.Namespace) -> int:
+    target = build_index(args.wheels_dir, args.output, base_url=args.base_url)
+    print(f"Index written to {target}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pymobile",
@@ -280,6 +354,48 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = subparsers.add_parser("doctor", help="check the local build environment")
     doctor.set_defaults(func=_cmd_doctor)
+
+    wheel = subparsers.add_parser("wheel", help="build, verify and index Android wheels")
+    wheel_sub = wheel.add_subparsers(dest="wheel_command", required=True)
+
+    wheel_build = wheel_sub.add_parser(
+        "build", help="build a wheel or native library from recipes/<name>/recipe.toml"
+    )
+    wheel_build.add_argument(
+        "recipe", help="recipe name under recipes/ or a path to a recipe directory/recipe.toml"
+    )
+    wheel_build.add_argument(
+        "--python",
+        action="append",
+        help="Python major.minor to build, e.g. 3.14 (repeatable or comma-separated; default: all in the recipe)",
+    )
+    wheel_build.add_argument("--abis", help="comma-separated ABI override")
+    wheel_build.add_argument(
+        "--output", "-o", default="dist/wheels", help="output wheel directory (default: dist/wheels)"
+    )
+    wheel_build.add_argument(
+        "--work-dir", help="cache/build directory (default: ~/.cache/pymobile/wheel-build)"
+    )
+    wheel_build.add_argument("--recipes-dir", help="recipe root (default: recipes/ under cwd or repo)")
+    wheel_build.add_argument("--force", action="store_true", help="rebuild cached native libraries")
+    wheel_build.add_argument("--verbose", "-v", action="store_true", help="stream build output")
+    wheel_build.set_defaults(func=_cmd_wheel_build)
+
+    wheel_verify = wheel_sub.add_parser(
+        "verify", help="verify Android wheel tags, ELF architecture, 16 KB alignment and dependencies"
+    )
+    wheel_verify.add_argument("wheels", nargs="+")
+    wheel_verify.add_argument("--python", help="expected Python major.minor, e.g. 3.14")
+    wheel_verify.add_argument("--abis", help="expected ABI(s), comma-separated")
+    wheel_verify.add_argument("--min-sdk", type=int, default=24)
+    wheel_verify.add_argument("--json", action="store_true", help="print JSON results")
+    wheel_verify.set_defaults(func=_cmd_wheel_verify)
+
+    wheel_index = wheel_sub.add_parser("index", help="generate a PEP 503 simple index from wheels")
+    wheel_index.add_argument("wheels_dir")
+    wheel_index.add_argument("--output", "-o", required=True)
+    wheel_index.add_argument("--base-url", help="public base URL where the index root is served")
+    wheel_index.set_defaults(func=_cmd_wheel_index)
     return parser
 
 
@@ -289,6 +405,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return int(args.func(args))
     except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except RecipeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except BuildError as exc:

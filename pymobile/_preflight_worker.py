@@ -13,6 +13,7 @@ from __future__ import annotations
 import email
 import gzip
 import hashlib
+import html
 import json
 import re
 import sys
@@ -22,7 +23,7 @@ import urllib.request
 import zipfile
 from collections import deque
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 PYPI_JSON = "https://pypi.org/pypi/"
 CHAQUO_INDEX = "https://chaquo.com/pypi-13.1/"
@@ -216,6 +217,21 @@ class Fetcher:
 # ---------------------------------------------------------------------------
 
 
+def parse_simple_index(html_text: str, base_url: str) -> list[tuple[str, str]]:
+    """Parse a PEP 503 project page into (wheel filename, absolute URL) pairs."""
+    entries: list[tuple[str, str]] = []
+    pattern = re.compile(r'<a\s+[^>]*href\s*=\s*"([^"]+)"[^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
+    for match in pattern.finditer(html_text):
+        href = html.unescape(match.group(1)).strip()
+        path_name = unquote(urlsplit(href).path.rsplit("/", 1)[-1])
+        text = html.unescape(re.sub(r"<[^>]+>", "", match.group(2))).strip()
+        filename = path_name if path_name.endswith(".whl") else text
+        if not filename.endswith(".whl"):
+            continue
+        entries.append((filename, urljoin(base_url, href)))
+    return entries
+
+
 def _read_requirement_lines(path: Path, warnings: list[str]) -> list[str]:
     lines: list[str] = []
     try:
@@ -379,7 +395,59 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
 
     pypi_files_by_name: dict[str, list[dict]] = {}
     chaquo_files_by_name: dict[str, list[dict]] = {}
+    index_files_by_name: dict[str, list[dict]] = {}
     pypi_index_by_name: dict[str, object] = {}
+    index_specs = [str(item) for item in (request.get("index_urls") or []) if str(item).strip()]
+    reported_bad_indexes: set[str] = set()
+
+    def load_index_files(name: str) -> list[dict]:
+        if name in index_files_by_name:
+            return index_files_by_name[name]
+        files: list[dict] = []
+        for spec in index_specs:
+            if spec.startswith(("http://", "https://")):
+                base = spec.rstrip("/") + "/" + name + "/"
+                try:
+                    status, body = fetcher.get(base)
+                except RuntimeError as error:
+                    if spec not in reported_bad_indexes:
+                        warnings.append(f"custom index unreachable: {error}")
+                        reported_bad_indexes.add(spec)
+                    continue
+                if status != 200:
+                    continue
+                entries = parse_simple_index(body, base)
+            else:
+                page = Path(spec) / name / "index.html"
+                if not page.is_file():
+                    continue
+                try:
+                    entries = parse_simple_index(page.read_text(encoding="utf-8"), page.as_uri())
+                except OSError as error:
+                    warnings.append(f"cannot read custom index page {page}: {error}")
+                    continue
+            for filename, href in entries:
+                tags = parse_wheel_filename(filename)
+                if tags is None:
+                    continue
+                try:
+                    version = Version(tags["version"])
+                except InvalidVersion:
+                    continue
+                files.append(
+                    {
+                        "kind": "wheel",
+                        "version": version,
+                        "version_key": str(version),
+                        "filename": filename,
+                        "source": "index",
+                        "index_url": spec,
+                        "url": href,
+                        "tags": tags,
+                    }
+                )
+        index_files_by_name[name] = files
+        return files
 
     def get_pypi_index(name: str):
         if name not in pypi_index_by_name:
@@ -486,6 +554,7 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
                         "kind": "pure",
                         "wheels": [pure],
                         "source": pure["source"],
+                        "index_url": pure.get("index_url"),
                         "requires_dist": pure.get("requires_dist"),
                     },
                     None,
@@ -510,6 +579,9 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
                         "kind": "native",
                         "wheels": chosen,
                         "source": sources[0] if len(sources) == 1 else "mixed",
+                        "index_url": chosen[0].get("index_url")
+                        if len(sources) == 1 and sources[0] == "index"
+                        else None,
                         "requires_dist": chosen[0].get("requires_dist")
                         if all(wheel.get("requires_dist") is not None for wheel in chosen)
                         else None,
@@ -609,14 +681,20 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
             candidate, _ = select_from(local, specifier)
             if candidate is not None:
                 return candidate, None
+        # Project-configured indexes take priority over PyPI and Chaquopy.
+        index_files = load_index_files(name)
+        if index_files:
+            candidate, _ = select_from(index_files, specifier)
+            if candidate is not None:
+                return candidate, None
         pin = exact_pin(specifier)
         if pin is not None:
             pinned = load_pinned_pypi_files(name, pin)
             if pinned is not None:
-                candidate, _ = select_from(pinned, specifier)
+                candidate, _ = select_from(index_files + pinned, specifier)
                 if candidate is not None:
                     return candidate, None
-                combined = pinned + local + load_chaquo_files(name)
+                combined = pinned + index_files + local + load_chaquo_files(name)
                 return select_from(combined, specifier)
         pypi_files = load_pypi_files(name)
         candidate, _ = select_from(pypi_files, specifier)
@@ -624,7 +702,7 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
             return candidate, None
         # Pure-Python and PyPI-hosted Android wheels are checked first; only
         # then pay for the Chaquopy native wheel index lookup.
-        combined = pypi_files + local + load_chaquo_files(name)
+        combined = pypi_files + index_files + local + load_chaquo_files(name)
         return select_from(combined, specifier)
 
     def get_requires_dist(name: str, version_key: str, version) -> list[str] | None:
@@ -714,6 +792,7 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
                 "version": str(candidate["version"]),
                 "kind": candidate["kind"],
                 "source": candidate["source"],
+                "index_url": candidate.get("index_url"),
                 "wheels": [wheel["filename"] for wheel in candidate["wheels"]],
                 "required_by": list(chain),
                 "extras": set(req.extras),
@@ -744,8 +823,9 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
             record["extras"] |= new_extras
             expand(record, new_extras, chain + [f"{name} {record['version']}"])
 
-    packages = [
-        {
+    packages = []
+    for record in sorted(selected.values(), key=lambda item: item["name"]):
+        package = {
             "name": record["name"],
             "version": record["version"],
             "kind": record["kind"],
@@ -754,8 +834,9 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
             "required_by": record["required_by"],
             "extras": sorted(record["extras"]),
         }
-        for record in sorted(selected.values(), key=lambda item: item["name"])
-    ]
+        if record.get("index_url"):
+            package["index_url"] = record["index_url"]
+        packages.append(package)
     return {
         "ok": not problems,
         "target": {"python_version": target_py, "min_sdk": min_sdk, "abis": abis},

@@ -168,35 +168,58 @@ automatically; failures publish logs and artifacts.
 Goal: build native Android wheels from a recipe instead of one-off scripts,
 and resolve them from an index we control.
 
-- [ ] Design the recipe format (`recipes/<name>/recipe.toml` + patches):
+- [x] Design the recipe format (`recipes/<name>/recipe.toml` + patches):
       package source, build backend, native dependencies, target Pythons,
-      ABIs, minSdk, test import.
-- [ ] Implement `pymobile wheel build <recipe>`:
+      ABIs, minSdk, test import (`pymobile/wheel_recipes.py`).
+- [x] Implement `pymobile wheel build <recipe>`:
   - cross toolchain environment: NDK clang per target, target sysconfig
     shim (crossenv-style), `-Wl,-z,max-page-size=16384`, API level from
     `minSdk`;
-  - backends: setuptools C extensions, PyO3/maturin (generalize
-    `scripts/build-pyo3-wheel-android.sh`), CMake/Meson;
-  - dependency recipes for bundled system libraries (zlib, libjpeg-turbo,
-    libpng, libxml2, libxslt).
-- [ ] Define the Android wheel tag (`cp3XX-cp3XX-android_<api>_<abi>`) and a
+  - backends: setuptools C extensions, PyO3/maturin (replaced
+    `scripts/build-pyo3-wheel-android.sh`), CMake and autotools for
+    libraries; Meson is not implemented yet (no recipe needs it);
+  - dependency recipes for bundled system libraries: `zlib`,
+    `libjpeg-turbo`, `libxml2`, `libxslt`, `libyaml` (no `libpng` yet; not
+    required by the current recipes).
+- [x] Define the Android wheel tag (`cp3XX-cp3XX-android_<api>_<abi>`) and a
       `pymobile wheel verify` command (ABI, `PyInit_*`, page alignment,
-      `DT_NEEDED` check).
-- [ ] First recipes (priority order):
-  - [ ] `lxml`, `Pillow`, `PyYAML` for CPython 3.13 and 3.14, both ABIs.
-  - [ ] migrate `pydantic-core` and `orjson` onto generic recipes (replace
-        the two hand-written scripts; keep them as wrappers or delete).
+      `DT_NEEDED` check) with pure-Python ELF inspection (`pymobile/elf.py`).
+- [x] First recipes (priority order):
+  - [x] `lxml`, `Pillow`, `PyYAML` for CPython 3.13 and 3.14, both ABIs
+        (3.13 built against a CPython 3.13.16 source-built Android prefix;
+        3.14 against the official 3.14.8 Android prefix).
+  - [x] migrate `pydantic-core` and `orjson` onto generic recipes (the
+        hand-written scripts and their patch were deleted; CPython 3.14
+        wheels verified on both ABIs).
   - [ ] one CMake/Meson-based package such as `pandas` or `curl-cffi`
-        (timeboxed; G1 stretch item).
-- [ ] `pymobile wheel index`: generate a PEP 503 simple index with hashes
-      from a directory of wheels; publish to a static host (GitHub Pages or
-      release assets) from CI.
-- [ ] Config and preflight: `[python] index_url` (plus optional extra
-      indexes) consulted before PyPI/Chaquopy; `bundled_index` option;
-      report shows the index source per wheel.
-- [ ] CI job "wheel farm" builds selected recipes on a schedule and
-      publishes new versions to the index.
-- [ ] Docs: recipe authoring guide, index usage, G1 report.
+        (timeboxed; G1 stretch item) - not started.
+- [x] `pymobile wheel index`: generate a PEP 503 simple index with hashes
+      from a directory of wheels; CI publishes it as an artifact and can
+      deploy to GitHub Pages when `PYMOBILE_DEPLOY_PAGES=true`.
+- [x] Config and preflight: `[python] index_url` (plus `extra_index_urls`)
+      consulted before PyPI/Chaquopy; `bundled_index` option; report shows
+      the index source per wheel (`index <url>`).
+- [x] CI job "wheel farm" (`.github/workflows/wheel-farm.yml`) builds
+      selected recipes per ABI on a schedule or manual dispatch and
+      assembles the index artifact.
+- [ ] Docs: recipe authoring guide and index usage are in
+      `docs/wheel-recipes.md`; the G1 device-import report is still pending.
+
+Status (2026-12-30): recipe pipeline, `wheel build/verify/index` and index
+support in config/preflight/templates are implemented and covered by host
+tests (`tests/test_wheel.py`; offline suite 90 passed, 5 skipped). CPython
+3.14 wheels for `orjson`, `pydantic-core`, `lxml`, `pillow` and `pyyaml`
+were built and verified for `x86_64` and `arm64-v8a`; CPython 3.13 `lxml`,
+`pillow` and `pyyaml` were built and verified for both ABIs from a CPython
+3.13.16 source prefix. Preflight against local generated indexes reports
+`index <path>` for `pydantic-core`/`orjson` (`fastapi_v2`) and for
+`lxml`/`pillow`/`pyyaml` (`icrawler_core`, Python 3.13, `x86_64`).
+`pymobile bind --abis x86_64` on the `icrawler_core` copy with `index_url`
+installed `lxml 6.2.1`, `pillow 13.0.0` and `pyyaml 6.0.5` from the local
+index through Chaquopy pip and produced a 20.4 MB AAR. Still open before
+G1: a device/emulator import smoke test of that AAR and of a
+`fastapi_v2` AAR built from the index, the CMake/Meson stretch recipe, and
+a live CI run of `wheel-farm`.
 
 Exit (G1): `icrawler_core` on Python 3.13 and `fastapi_v2` on Python 3.14
 resolve all native wheels from the pymobile index, build, and pass import

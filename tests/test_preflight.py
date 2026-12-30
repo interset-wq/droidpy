@@ -208,6 +208,32 @@ class LivePreflightTests(unittest.TestCase):
         self.assertTrue(report["ok"], report)
         self.assertEqual(report["packages"], [])
 
+    def test_custom_index_supplies_native_wheel(self) -> None:
+        from pymobile.wheel import build_index
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wheels = root / "wheels"
+            wheels.mkdir()
+            wheel = ROOT / "examples" / "fastapi_v2" / "wheels" / "orjson-3.13.0-cp314-cp314-android_24_arm64_v8a.whl"
+            (wheels / wheel.name).write_bytes(wheel.read_bytes())
+            index = build_index(wheels, root / "index")
+            report = _run_worker_via_build_python(
+                EXAMPLE_FASTAPI,
+                {
+                    "requirements": ["orjson==3.13.0"],
+                    "python_version": "3.14",
+                    "abis": ["arm64-v8a"],
+                    "wheelhouse": None,
+                    "index_urls": [str(index)],
+                },
+            )
+            self.assertTrue(report["ok"], report)
+            packages = {item["name"]: item for item in report["packages"]}
+            self.assertEqual(packages["orjson"]["source"], "index")
+            self.assertEqual(packages["orjson"]["index_url"], str(index))
+            self.assertEqual(packages["orjson"]["wheels"], [wheel.name])
+
     def test_fastapi_v2_uses_local_pydantic_core_and_orjson_wheels(self) -> None:
         report = _run_worker_via_build_python(EXAMPLE_FASTAPI_V2)
         self.assertTrue(report["ok"], report)

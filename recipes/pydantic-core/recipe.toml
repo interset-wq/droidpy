@@ -1,0 +1,11 @@
+# pydantic-core: Rust/PyO3 validation core for pydantic v2, built with maturin.
+[recipe]
+name = "pydantic-core"
+version = "2.50.5"
+kind = "python"
+source = "pypi"
+build-backend = "maturin"
+python-versions = ["3.14"]
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+test-import = "pydantic_core"

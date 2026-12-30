@@ -1,0 +1,222 @@
+# Android wheel recipes and the pymobile wheel index
+
+`pymobile wheel` builds native and pure Python wheels for the Android targets
+supported by `pymobile.toml` (`arm64-v8a`, `x86_64`, `minSdk 24+`, CPython
+3.13 / 3.14) from declarative recipes, verifies them, and turns them into a
+PEP 503 simple index.
+
+```bash
+# Build every wheel a recipe declares (Python major.minor x ABI)
+python3 -m pymobile wheel build orjson
+
+# Restrict to one Python version / ABI (one ABI at a time when memory is tight)
+python3 -m pymobile wheel build lxml --python 3.14 --abis x86_64
+
+# Verify tags, ELF architecture, 16 KB page alignment, PyInit symbols and
+# dynamic dependencies
+python3 -m pymobile wheel verify dist/wheels/lxml-6.2.1-cp314-cp314-android_24_x86_64.whl \
+  --python 3.14 --abis x86_64
+
+# Generate a PEP 503 simple index (wheels at the index root, project pages in
+# <name>/index.html)
+python3 -m pymobile wheel index dist/wheels --output index/simple
+
+# Build one native library recipe only and print its sysroot prefix
+python3 -m pymobile wheel build libxml2 --abis x86_64
+```
+
+By default wheels are written to `dist/wheels` and build state lives in
+`~/.cache/pymobile/wheel-build` (override with `--work-dir` or
+`PYMOBILE_WHEEL_WORK`). Recipes are resolved by directory name under
+`recipes/`, or by passing a path to a recipe directory / `recipe.toml`
+(`--recipes-dir` or `PYMOBILE_RECIPES_DIR` overrides the root).
+
+## Recipe format
+
+Every recipe is a `recipe.toml` inside a directory:
+
+```toml
+[recipe]
+name = "orjson"              # distribution name (PyPI name for source = "pypi")
+version = "3.13.0"
+kind = "python"              # "python" (wheel) or "library" (native static library)
+source = "pypi"              # "pypi", an http(s) URL, or a local path relative to the recipe dir
+# sha256 = "..."             # required/optional integrity check for URL/download sources
+build-backend = "maturin"    # python: maturin | setuptools; library: cmake | autotools
+python-versions = ["3.14"]  # python recipes only: 3.13 / 3.14
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24                 # also the android_<min-sdk>_<abi> wheel platform tag
+deps = []                    # library recipe names built into the sysroot first
+patches = ["patches/fix.py"] # Python scripts run as: python patch.py <source dir>
+build-requires = ["setuptools>=68", "wheel"]
+build-args = []              # extra arguments for maturin / pip wheel / autotools configure
+cmake-args = []              # library recipes only
+test-import = "orjson"       # recorded for device import tests
+
+[env]                        # optional extra environment variables for the build
+FOO_ROOT = "{dep:zlib}"      # {dep:<name>} -> dependency prefix, {prefix} -> own prefix
+```
+
+Field notes:
+
+- `source = "pypi"` fetches the release JSON for `name == version` and uses the
+  `.tar.gz` (or `.zip`) sdist; set `PYMOBILE_PYPI_PACKAGES_MIRROR` to rewrite
+  `files.pythonhosted.org` URLs to a mirror.
+- Patch scripts receive the extracted source directory as `sys.argv[1]` and are
+  applied to a fresh copy per Python version + ABI build.
+- Library recipes build static libraries/headers into
+  `<work>/sysroots/<abi>-api<min-sdk>/<name>-<version>/` and prune `*.so*` from
+  the install prefix so Python wheels link the libraries in. `cmake-args` and
+  `[env]` values can reference `{prefix}` and `{dep:<recipe>}`.
+- `test-import` is metadata for device-side smoke tests; `wheel verify` checks
+  the artifact structure, not the import.
+
+## Build backends
+
+| Backend | Used by | What it does |
+| --- | --- | --- |
+| `cmake` | libraries | NDK toolchain file, `ANDROID_ABI`, `ANDROID_PLATFORM=android-<min-sdk>`, `BUILD_SHARED_LIBS=OFF`, `CMAKE_POSITION_INDEPENDENT_CODE=ON`, installs into the sysroot, prunes shared objects |
+| `autotools` | libraries | `./configure --host=<triplet> --prefix=<sysroot> --enable-static --disable-shared` + `make install` (release tarballs with an existing `configure` script) |
+| `maturin` | Rust/PyO3 wheels | `uvx maturin build --release --target <rust triple> --strip` with `PYO3_CROSS*`, Cargo linker config and Rust target setup; `Cargo` uses the rsproxy mirror by default |
+| `setuptools` | C/C++ extension wheels | Host venv for the same Python major.minor (`uv venv --seed`), target sysconfig shim, `pip wheel --no-build-isolation --no-deps` |
+
+The setuptools backend cross-compiles with the target's own sysconfig data:
+
+1. CPython 3.14 uses the official python.org Android embeddable prefix
+   (`python-3.14.8-<triplet>.tar.gz`, headers + `libpython3.14.so` + sysconfig
+   data), downloaded and cached once into `<work>/pythons/`.
+2. `prepare_target_shim` rewrites the target sysconfig data paths to the cached
+   prefix and current NDK, and drops a `sitecustomize.py` that points
+   `sysconfig.get_paths()` at the target and reports
+   `sysconfig.get_platform() == android_<min-sdk>_<abi>`.
+3. The build runs the host Python with that shim, `CC/CXX/AR/RANLIB/NM/STRIP`
+   set to the NDK tools (`<triplet><min-sdk>-clang`), dependency `-I/-L` flags,
+   `PKG_CONFIG_PATH` pointing at dependency `.pc` files, and an `LDSHARED`
+   that links extensions against `libpython`, `-lm` and `-ldl` with
+   `-Wl,-z,max-page-size=16384` (16 KB page support).
+
+CPython 3.13 does not have an official Android release tarball yet. Build a
+3.13 prefix from source and expose it either through the environment variable
+`PYMOBILE_PYTHON_PREFIX_3_13` or by placing it at
+`<work>/pythons/cpython-3.13-<triplet>/prefix` (for example
+`cpython-3.13-x86_64-linux-android/prefix`). The prefix must contain
+`include/python3.13/Python.h`, `lib/libpython3.13.so` and
+`lib/python3.13/_sysconfigdata__android_<triplet>.py`.
+
+The prefix used for the verified 3.13 wheels was built like this (CPython
+3.13.16, NDK 28.2.13676358, API 24; about 10 minutes per ABI after the build
+Python is ready):
+
+```bash
+curl -4 -LO https://www.python.org/ftp/python/3.13.16/Python-3.13.16.tar.xz
+tar xJf Python-3.13.16.tar.xz
+cd Python-3.13.16
+# The 3.13 Android scripts pin NDK 27.3; this work used the installed NDK 28.2.
+sed -i 's/^ndk_version=.*/ndk_version=28.2.13676358/' Android/android-env.sh
+export ANDROID_HOME=/path/to/android-sdk ANDROID_API_LEVEL=24
+./Android/android.py build build
+./Android/android.py build x86_64-linux-android
+./Android/android.py build aarch64-linux-android
+# Then link each prefix into the wheel builder cache:
+ln -s "$PWD/cross-build/x86_64-linux-android/prefix" \
+  ~/.cache/pymobile/wheel-build/pythons/cpython-3.13-x86_64-linux-android/prefix
+ln -s "$PWD/cross-build/aarch64-linux-android/prefix" \
+  ~/.cache/pymobile/wheel-build/pythons/cpython-3.13-aarch64-linux-android/prefix
+```
+
+`android.py` downloads prebuilt Android dependencies from GitHub releases; a
+transient `github.com` connection reset while fetching `xz-5.4.6-1` for
+`aarch64-linux-android` was retried manually without changing anything else.
+
+## Current recipes
+
+| Recipe | Version | Kind / backend | Python | Deps | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `orjson` | 3.13.0 | python / maturin | 3.14 | - | AVX512 cfg patch for cross builds |
+| `pydantic-core` | 2.50.5 | python / maturin | 3.14 | - | |
+| `lxml` | 6.2.1 | python / setuptools | 3.13, 3.14 | zlib, libxml2, libxslt | drops `-lrt` for Bionic; libxml2 built without iconv |
+| `pillow` | 13.0.0 | python / setuptools | 3.13, 3.14 | zlib, libjpeg-turbo | platform guessing and optional codecs disabled; JPEG + zlib enabled |
+| `pyyaml` | 6.0.5 | python / setuptools | 3.13, 3.14 | libyaml | builds the `_yaml` C extension |
+| `zlib` | 1.3.1 | library / cmake | - | - | |
+| `libxml2` | 2.13.5 | library / cmake | - | - | no iconv/ICU/zlib/lzma |
+| `libxslt` | 1.1.43 | library / cmake | - | libxml2 | profiler enabled (needed by lxml) |
+| `libjpeg-turbo` | 3.0.4 | library / cmake | - | - | static, SIMD and tools disabled |
+| `libyaml` | 0.2.5 | library / cmake | - | - | |
+
+## Verified builds (2026-12-30)
+
+Built from the recipes with `pymobile wheel build` on this machine (NDK
+28.2.13676358, official CPython 3.14.8 Android prefix for 3.14, CPython 3.13.16
+source build for 3.13) and accepted by `pymobile wheel verify`:
+
+| Recipe | CPython | ABI | Wheel | Size |
+| --- | --- | --- | --- | --- |
+| `orjson 3.13.0` | 3.14 | `x86_64`, `arm64-v8a` | `orjson-3.13.0-cp314-cp314-android_24_<abi>.whl` | 289 KB / 280 KB |
+| `pydantic-core 2.50.5` | 3.14 | `x86_64`, `arm64-v8a` | `pydantic_core-2.50.5-cp314-cp314-android_24_<abi>.whl` | 2.4 MB / 2.2 MB |
+| `lxml 6.2.1` | 3.14 | `x86_64`, `arm64-v8a` | `lxml-6.2.1-cp314-cp314-android_24_<abi>.whl` | 6.0 MB / 5.8 MB |
+| `pillow 13.0.0` | 3.14 | `x86_64`, `arm64-v8a` | `pillow-13.0.0-cp314-cp314-android_24_<abi>.whl` | 1.4 MB / 1.5 MB |
+| `pyyaml 6.0.5` | 3.14 | `x86_64`, `arm64-v8a` | `pyyaml-6.0.5-cp314-cp314-android_24_<abi>.whl` | 266 KB / 262 KB |
+| `lxml 6.2.1` | 3.13 | `x86_64`, `arm64-v8a` | `lxml-6.2.1-cp313-cp313-android_24_<abi>.whl` | 5.9 MB / 5.7 MB |
+| `pillow 13.0.0` | 3.13 | `x86_64`, `arm64-v8a` | `pillow-13.0.0-cp313-cp313-android_24_<abi>.whl` | 1.4 MB / 1.5 MB |
+| `pyyaml 6.0.5` | 3.13 | `x86_64`, `arm64-v8a` | `pyyaml-6.0.5-cp313-cp313-android_24_<abi>.whl` | 264 KB / 260 KB |
+
+All wheels report 16 KB-aligned `PT_LOAD` segments, an exported `PyInit_*`
+symbol, and only allowed `DT_NEEDED` entries (`libpython3.14.so`/`libpython3.13.so`,
+`libc.so`, `libm.so`, `libdl.so`, `libz.so`). The CPython 3.13 wheels were
+built against the source-built prefixes described above (`x86_64` and
+`aarch64`).
+
+A local index generated from these wheels resolved `fastapi_v2`'s
+`pydantic-core==2.50.5` and `orjson==3.13.0` as `native index <index-url>` in
+`pymobile preflight`, with no `wheelhouse` configured.
+
+Limitations found during the first builds:
+
+- `lxml`'s libxml2 has no iconv/ICU/zlib/lzma, so only its built-in encodings
+  are available; `lxml` 6.2.1 ships a `libxslt-1.1.43-backport1.patch` that its
+  own build applies or ignores depending on the build mode.
+- `Pillow` 13.0.0 builds only with JPEG and zlib (`platform-guessing=disable`
+  and all other codecs disabled); host pkg-config must be hidden
+  (`PKG_CONFIG=/bin/false`) or Linux development headers leak into the build.
+- `setuptools` cross-builds need `PKG_CONFIG_PATH` to point only at sysroot
+  `.pc` files and a linker line that includes `-lm`, `-ldl` and `-lpython3.x`.
+- `pyyaml`'s C extension build requires Cython in `build-requires`.
+- `libyaml` 0.2.5 needs `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` with CMake 4.x.
+
+## Custom wheel index
+
+`pymobile wheel index <wheels-dir> --output <dir>` copies wheels to the index
+root and writes:
+
+```
+<dir>/index.html                    # list of projects
+<dir>/<project>/index.html          # links to ../<wheel>#sha256=...
+<dir>/<wheel files>
+```
+
+Serve `<dir>` from any static file server (for example GitHub Pages at
+`https://<org>.github.io/<repo>/simple`). Projects opt in through
+`pymobile.toml`:
+
+```toml
+[python]
+requirements = ["icrawler==0.6.10"]
+index_url = "index/simple"                         # local dir or https URL
+extra_index_urls = ["https://example.com/simple/"] # more indexes
+bundled_index = true                               # also consult pymobile's shared index
+```
+
+- Local paths are resolved relative to the project directory and must exist.
+- `bundled_index = true` appends the shared index
+  `https://interset-wq.github.io/pymobile/simple/` (override with
+  `PYMOBILE_BUNDLED_INDEX_URL`).
+- Resolution order in preflight: local `.whl` files / wheelhouse, then the
+  configured indexes in order (`index_url`, `extra_index_urls`, bundled), then
+  PyPI, then the Chaquopy index. A wheel resolved from an index is reported as
+  `source = "index"` with its `index_url` (shown as `index <url>` in the report).
+- `pymobile bind` passes `--find-links <dir>` to Chaquopy pip for local
+  indexes and `--extra-index-url <url>` for HTTP indexes.
+- Index pages do not carry `Requires-Dist` metadata; preflight still reads
+  dependency metadata from PyPI for the selected version. A package that exists
+  only in a private index and not on PyPI cannot have its dependencies
+  resolved automatically yet.

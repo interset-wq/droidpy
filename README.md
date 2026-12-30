@@ -137,6 +137,9 @@ python_version = "3.14"     # Chaquopy supports 3.10–3.15
 requirements = ["requests==2.32.3"]      # pure-Python / native requirements for Chaquopy pip
 # requirements_file = "requirements.txt"  # optional: -r file
 # wheelhouse = "wheels"                  # optional: local wheel directory (pip --find-links)
+# index_url = "index/simple"             # optional: PEP 503 index (local dir or https URL) checked first
+# extra_index_urls = ["https://..."]     # optional: more indexes checked before PyPI/Chaquopy
+# bundled_index = true                   # optional: also consult pymobile's shared index
 ```
 
 Configuration is validated statically before `bind`: package directory, `__init__.py`, service functions declared in `[service]`, local wheel existence, wheelhouse existence, and ABI names.
@@ -170,7 +173,7 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
 
 ## Verified
 
-- Host unit tests: config parsing, local wheel / wheelhouse validation, bridge/template rendering, AAR inspection, preflight wheel compatibility / report formatting, and example service behavior (start, 401 auth, 201 create, 200 list, persistence across restart, idempotent stop). Default offline run: **67 passed, 4 skipped**. With `PYMOBILE_LIVE_TESTS=1`: **15 preflight tests pass**, including pinned FastAPI stack, latest FastAPI flagged for missing `pydantic-core`, and `examples/fastapi_v2` resolved through the wheelhouse.
+- Host unit tests: config parsing, local wheel / wheelhouse validation, bridge/template rendering, AAR inspection, preflight wheel compatibility / report formatting, and example service behavior (start, 401 auth, 201 create, 200 list, persistence across restart, idempotent stop). Default offline run: **90 passed, 5 skipped**. With `PYMOBILE_LIVE_TESTS=1`: **16 preflight tests pass**, including pinned FastAPI stack, latest FastAPI flagged for missing `pydantic-core`, `examples/fastapi_v2` resolved through the wheelhouse, and a local `pymobile wheel` index supplying a native wheel.
 - Build: `pymobile bind` with Chaquopy 17.2.0 + AGP 9.3.1 + Gradle 9.5.0 produces about 19 MB AAR for `arm64-v8a` + `x86_64` (stdlib example).
 - Pure-Python dependency: adding `requirements = ["idna==3.10"]` in a temp project built successfully; `assets/chaquopy/requirements-common.imy` grew from 22 B to about 103 KB.
 - Native wheels built from source for CPython 3.14 / Android:
@@ -201,7 +204,13 @@ Internally the first call runs `Python.start(new AndroidPlatform(context.getAppl
   - Persistence: after `am force-stop` and relaunch, saved images are still listed in the Collection tab (two-image collection during the first pass; the Baidu-saved image on the final build).
   - Tests: 67 host tests pass (4 network-gated skipped), `flutter analyze` is clean, 7 Flutter tests pass.
 
-Not yet verified: Android versions/OEM ROMs beyond the two targets above; PocketTube and PicPocket on `x86_64`; pinch-to-zoom gestures by an automated test (implemented with `InteractiveViewer`); third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp`, `certifi` and `icrawler` (`lxml`, `Pillow`, `PyYAML` are exercised through icrawler on device; pure-Python `idna` was only checked at build time).
+- Native wheel pipeline + index (2026-12-30, host build; no device run of these wheels yet):
+  - `pymobile wheel build` built 16 wheels from `recipes/`: `orjson 3.13.0` and `pydantic-core 2.50.5` (CPython 3.14, maturin), `lxml 6.2.1`, `pillow 13.0.0` and `pyyaml 6.0.5` (CPython 3.14 and 3.13, setuptools) for `x86_64` and `arm64-v8a`, against static `zlib`, `libxml2`, `libxslt`, `libjpeg-turbo` and `libyaml` built by CMake library recipes. All pass `pymobile wheel verify` (tags, ELF machine, 16 KB pages, `PyInit_*`, allowed `DT_NEEDED`).
+  - `pymobile wheel index` turned them into a local PEP 503 index; `pymobile preflight` on a copy of `examples/fastapi_v2` without a wheelhouse reported `pydantic-core` and `orjson` as `native index <path>`, and `examples/icrawler_core` on Python 3.13 reported `lxml 6.2.1`, `pillow 13.0.0` and `pyyaml 6.0.5` as `native index <path>` for both ABIs.
+  - `pymobile bind --abis x86_64` on the `icrawler_core` copy with `index_url` invoking Chaquopy pip installed `lxml 6.2.1`, `pillow 13.0.0` and `pyyaml 6.0.5` from the local index and produced a 20.4 MB AAR; that AAR has not been run on a device/emulator yet.
+  - Tests: offline suite 90 passed, 5 skipped; live preflight suite 16 tests pass. Details and recipe reference: [`docs/wheel-recipes.md`](docs/wheel-recipes.md). CI: `.github/workflows/wheel-farm.yml` was added; it has not been exercised on GitHub yet.
+
+Not yet verified: a device/emulator import and functional test built from the `pymobile wheel` index wheels (the existing app verifications above still use the wheels committed in `examples/fastapi_v2/wheels` or Chaquopy-index wheels); full functional flows of PocketTube/PicPocket on `x86_64` (launch, `/health` 200 and UI hierarchy were checked manually; see ROADMAP M1 notes); Android versions/OEM ROMs beyond the two targets above; pinch-to-zoom gestures by an automated test (implemented with `InteractiveViewer`); third-party `requirements` imports beyond `pydantic-core`, `orjson`, `yt-dlp`, `certifi` and `icrawler` (`lxml`, `Pillow`, `PyYAML` are exercised through icrawler on device; pure-Python `idna` was only checked at build time).
 
 ## Dependency preflight
 
@@ -241,7 +250,7 @@ Implementation notes:
 What can be guaranteed depends on whether the package contains native extensions:
 
 - **Pure-Python packages** (`py3-none-any` or pure wheel on PyPI): install and package normally; still worth a device import smoke test per package.
-- **Native packages**: usable only when an Android wheel exists in the [Chaquopy package index](https://chaquo.com/pypi-13.1/) **or the project provides a locally built `.whl`** via `wheelhouse`/`requirements`. Chaquopy 17 pip is `--only-binary` and never builds from source. The Chaquopy index currently has about 133 packages (`aiohttp`, `cryptography`, `numpy`, `pillow`, ...) and no `pydantic-core` or `orjson`.
+- **Native packages**: usable when an Android wheel comes from a configured `pymobile wheel` index, the [Chaquopy package index](https://chaquo.com/pypi-13.1/), or a local `.whl`/`wheelhouse`. Chaquopy 17 pip is `--only-binary` and never builds from source. The Chaquopy index currently has about 133 packages (`aiohttp`, `cryptography`, `numpy`, `pillow`, ...) and no `pydantic-core` or `orjson`; the pymobile recipes in `recipes/` cover `orjson`, `pydantic-core`, `lxml`, `Pillow` and `PyYAML`.
 
 ### FastAPI results
 
@@ -253,55 +262,41 @@ What can be guaranteed depends on whether the package contains native extensions
 
 pydantic v1 is in maintenance mode; new projects should follow `examples/fastapi_v2`. The local `pydantic-core`/`orjson` wheels currently cover `arm64-v8a` + `x86_64` on CPython 3.14 only.
 
-### Local wheels and native recipes (pydantic-core, orjson)
+### Native wheels: recipes and the `pymobile wheel` index
 
-Recommended: use a wheelhouse so pip and preflight pick the right ABI automatically:
-
-```toml
-[python]
-wheelhouse = "wheels"
-requirements = [
-    "fastapi==0.170.2",
-    "pydantic==2.14.4",
-    "orjson==3.13.0",
-    "uvicorn==0.58.0",
-]
-```
-
-Individual wheels can also be listed directly in `requirements` (path relative to project root or absolute).
-
-Build recipes (generic script: [`scripts/build-pyo3-wheel-android.sh`](scripts/build-pyo3-wheel-android.sh); `build-pydantic-core-android.sh` and `build-orjson-android.sh` are thin wrappers):
-
-- Source: PyPI sdist of a PyO3/maturin package (`pydantic-core==2.50.5`, `orjson==3.13.0`)
-- Target: CPython 3.14 / `aarch64-linux-android` and `x86_64-linux-android`, API 24 (wheel tags `android_24_arm64_v8a`, `android_24_x86_64`)
-- Python headers/libs: official **Python 3.14.8 Android embeddable package** (`prefix/include/python3.14`, `prefix/lib/libpython3.14.so`), which is the same build as Chaquopy's 3.14.8 runtime
-- Toolchain: Rust 1.100.1 + `rustup target add` via `rsproxy.cn`; NDK 28.2.13676358 `aarch64-linux-android24-clang` / `x86_64-linux-android24-clang`; maturin 1.17.3 via `uvx` with USTC PyPI mirror; crates via `rsproxy.cn` sparse index
-- Cross env: `PYO3_CROSS=1`, `PYO3_CROSS_PYTHON_VERSION=3.14`, `PYO3_CROSS_PYTHON_IMPLEMENTATION=CPython`, `PYO3_CROSS_LIB_DIR=<prefix>/lib`, release build with thin LTO to limit memory; `CC_<target>` / `CXX_<target>` / `AR_<target>` exported for crates using `cc-rs`
-- Outputs in `examples/fastapi_v2/wheels/`:
-  - `pydantic_core-2.50.5-cp314-cp314-android_24_arm64_v8a.whl` (2.3 MB, `_pydantic_core.cpython-314-aarch64-linux-android.so` 5.5 MB)
-  - `pydantic_core-2.50.5-cp314-cp314-android_24_x86_64.whl` (2.5 MB)
-  - `orjson-3.13.0-cp314-cp314-android_24_arm64_v8a.whl` (about 287 KB)
-  - `orjson-3.13.0-cp314-cp314-android_24_x86_64.whl` (about 295 KB)
-  - All export `PyInit_*`, depend on `libpython3.14.so`, `libdl.so`, `libm.so`, `libc.so`
-- Build time on this 4-core machine: pydantic-core about 3m44s (arm64) and 3m22s (x86_64); orjson about 17s per ABI after crates are cached
-- orjson specifics: C dependency compiled with `cc-rs`; `orjson 3.13.0`'s `build.rs` picks AVX512 using the **host** `#[cfg(target_arch = "x86_64")]`, which breaks cross builds to aarch64; [`scripts/patches/orjson-build-rs.py`](scripts/patches/orjson-build-rs.py) replaces it with a runtime check of `CARGO_CFG_TARGET_ARCH` / `CARGO_CFG_TARGET_OS` (idempotent)
-
-Regenerate (all ABIs by default; override `ABIS=arm64-v8a` etc.):
+Native dependencies are built from declarative recipes in [`recipes/`](recipes/) with `pymobile wheel`; the old standalone PyO3 shell scripts were replaced by these recipes. Recipe format, backends, CPython prefix setup and index rules are documented in [`docs/wheel-recipes.md`](docs/wheel-recipes.md).
 
 ```bash
-ANDROID_HOME=/path/to/android-sdk ./scripts/build-pydantic-core-android.sh
-ANDROID_HOME=/path/to/android-sdk ./scripts/build-orjson-android.sh
-# generic form:
-./scripts/build-pyo3-wheel-android.sh <pypi-name> <version> [dest-dir]
+python3 -m pymobile wheel build lxml --python 3.14 --abis x86_64
+python3 -m pymobile wheel verify dist/wheels/lxml-*.whl --python 3.14 --abis x86_64
+python3 -m pymobile wheel index dist/wheels --output index/simple
 ```
 
-The scripts use fast mirrors by default (`PYTHON_MIRROR`, `RUSTUP_DIST_SERVER`, `PYPI_MIRROR`, `PYPI_PACKAGES_MIRROR` can be overridden) and reuse `WORK_DIR` (default `/tmp/pymobile-pyo3-build`).
+What the pipeline provides:
+
+- **Library recipes** build static C libraries with CMake (or autotools) per ABI into a sysroot and prune shared objects so wheels link them in: `zlib 1.3.1`, `libxml2 2.13.5` (iconv/ICU/zlib/lzma disabled), `libxslt 1.1.43` (profiler enabled for lxml), `libjpeg-turbo 3.0.4`, `libyaml 0.2.5`.
+- **Python recipes** build wheels with `maturin` (Rust/PyO3: `orjson 3.13.0`, `pydantic-core 2.50.5`) or `setuptools` (C/C++ extensions: `lxml 6.2.1`, `pillow 13.0.0`, `pyyaml 6.0.5`) using a target sysconfig shim, NDK clang and `-Wl,-z,max-page-size=16384`. CPython 3.14 uses the official python.org Android embeddable prefix; CPython 3.13 uses a prefix built from the CPython 3.13 source tree (`Android/android.py`, NDK 28.2, API 24).
+- **`pymobile wheel verify`** checks wheel tags against Python / ABI / minSdk, ELF machine type, 16 KB page alignment, exported `PyInit_*` symbols and allowed `DT_NEEDED` libraries (system libraries plus `libpython`).
+- **PEP 503 index**: `pymobile wheel index` writes `index.html`, `<project>/index.html` and copies wheels to the index root with `#sha256=` links. Projects use it through `[python] index_url`, `extra_index_urls` and `bundled_index = true`. Preflight checks local `.whl`/wheelhouse first, then configured indexes, then PyPI, then the Chaquopy index, and shows `index <url>` as the source; `bind` passes local indexes to Chaquopy pip as `--find-links` and HTTP indexes as `--extra-index-url`.
+- **CI wheel farm**: [`.github/workflows/wheel-farm.yml`](.github/workflows/wheel-farm.yml) builds and verifies selected recipes per ABI (weekly schedule or manual dispatch), assembles the index artifact and can deploy it to GitHub Pages when the repository variable `PYMOBILE_DEPLOY_PAGES` is `true`.
+
+Verified on 2026-12-30 from the recipes on this machine (`x86_64` + `arm64-v8a`): all five Python wheels build for CPython 3.14 and pass `wheel verify`; `lxml`, `pillow` and `pyyaml` also build for CPython 3.13 (against a CPython 3.13.16 prefix built from source) on both ABIs.
+
+| Package | Wheel size `x86_64` / `arm64-v8a` | Native dependencies in `.so` |
+| --- | --- | --- |
+| `orjson 3.13.0` | 289 KB / 280 KB | `libpython3.14.so`, `libdl.so`, `libc.so` |
+| `pydantic-core 2.50.5` | 2.4 MB / 2.2 MB | `libpython3.14.so`, `libm.so`, `libdl.so`, `libc.so` |
+| `lxml 6.2.1` | 6.0 MB / 5.8 MB | `libpython3.14.so`, `libz.so`, `libm.so`, `libdl.so`, `libc.so` (libxml2/libxslt static) |
+| `pillow 13.0.0` | 1.4 MB / 1.5 MB | `libpython3.14.so`, `libz.so`, `libm.so`, `libdl.so`, `libc.so` (libjpeg-turbo static) |
+| `pyyaml 6.0.5` | 266 KB / 262 KB | `libpython3.14.so`, `libm.so`, `libdl.so`, `libc.so` (libyaml static) |
+
+CPython 3.13 wheel sizes: `lxml` 5.9 MB (`x86_64`) / 5.7 MB (`arm64-v8a`), `pillow` 1.4 MB / 1.5 MB, `pyyaml` 264 KB / 260 KB. Known limits of the first recipes: `lxml`'s libxml2 is built without iconv, so only its built-in encodings (UTF-8/UTF-16/ISO-8859-1/ASCII) are available; Pillow is built with JPEG and zlib only (no WebP/TIFF/Freetype/AVIF); CPython 3.13 wheels need a locally built CPython 3.13 Android prefix (built by `pymobile` itself only in M6).
 
 ### Common libraries cheat sheet (based on dependency type)
 
 - Expected to work (pure Python; verify per package on device): `flask`, `requests`, `httpx`, `starlette`, `uvicorn` (base), `jinja2`, `SQLAlchemy` (pure-Python mode), `Django` (pure Python + stdlib `sqlite3`).
 - Chaquopy index native wheels (visible in the repo; version/ABI match must be tested): `numpy`, `pillow`, `cryptography`, `aiohttp`. For CPython 3.13 the index also has `lxml`, `Pillow` and `PyYAML` wheels, which is why `icrawler_core` targets Python 3.13; the index currently publishes those three only up to `cp313`.
-- Solved via local recipes: `pydantic-core 2.50.5` and `orjson 3.13.0` (`arm64-v8a` + `x86_64`, CPython 3.14), enabling latest `pydantic 2.x` / `fastapi 0.170.2`.
+- Built by `pymobile wheel` recipes: `pydantic-core 2.50.5`, `orjson 3.13.0`, `lxml 6.2.1`, `Pillow 13.0.0`, `PyYAML 6.0.5` (`arm64-v8a` + `x86_64`; CPython 3.14; CPython 3.13 for lxml/Pillow/PyYAML).
 - Still unavailable without a recipe: `curl-cffi`, `pandas`, `torch`, `tensorflow`, and anything depending on subprocesses / a JS runtime (for example yt-dlp's full YouTube support).
 
 ## yt-dlp and the PocketTube app
@@ -368,8 +363,8 @@ requirements = ["icrawler==0.6.10"]
 
 ## Scope and limitations
 
-- **Android only; guaranteed scope is pure Python + stdlib plus explicitly provided local wheels.** `sqlite3`, `ssl`, `ctypes` and other CPython stdlib C modules come from the Chaquopy runtime and are verified (`sqlite3`/`http.server`). Third-party native packages must hit a Chaquopy wheel or be supplied via `wheelhouse`/local `.whl`.
-- **Local wheels must match the target**: Python major.minor, ABI and `min_sdk` must match `[android]`; existing local wheels cover `cp314` + `arm64-v8a`/`x86_64` + API 24+, and rely on `libpython3.14.so` from Chaquopy's 3.14 runtime. Only two packages are hand-built so far (`pydantic-core`, `orjson`); `icrawler_core` instead uses Chaquopy-index native wheels for Python 3.13 (`lxml`, `Pillow`, `PyYAML`).
+- **Android only; guaranteed scope is pure Python + stdlib plus native wheels from recipes, configured indexes, Chaquopy's index, or local `.whl` files.** `sqlite3`, `ssl`, `ctypes` and other CPython stdlib C modules come from the Chaquopy runtime and are verified (`sqlite3`/`http.server`). Third-party native packages need an Android wheel from one of those sources; Chaquopy pip itself never builds from source.
+- **Native wheels must match the target**: Python major.minor, ABI and `min_sdk` must match `[android]`; wheels built by `pymobile wheel` target API 24 and rely on `libpython3.14.so` (or `libpython3.13.so` for 3.13). The recipe pipeline currently covers `pydantic-core`, `orjson`, `lxml`, `Pillow` and `PyYAML`; `icrawler_core` still resolves its native wheels from the Chaquopy index in the checked-in config.
 - **No iOS**: needs `Python-Apple-support` + Swift bridge + `.so` → signed framework post-processing, plus in-process adapters (no subprocess, JavaScriptCore, certifi). Planned for a later version.
 - **One Chaquopy module per app**: Chaquopy allows only one module per app to apply its plugin; ensure the consumer app does not apply it elsewhere.
 - **Size floor**: stdlib + CPython + OpenSSL/SQLite runtime means roughly 10+ MB per ABI; heavy local wheels add more (fastapi_v2 dual-ABI AAR is 26.3 MB). Not comparable to a 2 MB Go hello world; single-ABI plus stdlib trimming helps.
@@ -388,6 +383,9 @@ pymobile/
 │   ├── android.py        # build pipeline, Gradle invocation, AAR inspection
 │   ├── preflight.py      # preflight orchestration and report rendering
 │   ├── _preflight_worker.py  # dependency resolver worker (runs under build Python)
+│   ├── wheel.py          # wheel build (maturin/setuptools), native library builds, verify, index
+│   ├── wheel_recipes.py  # recipe.toml loading and validation
+│   ├── elf.py            # minimal ELF64 inspector for wheel verification
 │   └── templates/gradle-wrapper/   # Gradle 9.5.0 wrapper (from the standard distribution)
 ├── examples/qilv_core/   # acceptance example: qilv-style pure-Python service core
 ├── examples/fastapi_core/ # FastAPI with pydantic v1 (pure Python, Python 3.13)
@@ -396,10 +394,10 @@ pymobile/
 ├── examples/icrawler_core/ # icrawler image search core (Bing/Baidu, Python 3.13 + Chaquopy native wheels)
 ├── apps/pockettube/      # Flutter Android app consuming the ytdlp_core AAR
 ├── apps/picpocket/       # Flutter Android app consuming the icrawler_core AAR
-├── scripts/build-pyo3-wheel-android.sh     # generic PyO3/maturin Android wheel builder
-├── scripts/build-pydantic-core-android.sh  # pydantic-core wrapper
-├── scripts/build-orjson-android.sh         # orjson wrapper
-├── scripts/patches/orjson-build-rs.py      # orjson cross-compile patch (AVX512 cfg)
+├── recipes/              # wheel recipes: orjson, pydantic-core, lxml, pillow, pyyaml + C libraries
+├── docs/wheel-recipes.md # recipe format, backends, CPython prefix setup, index rules
+├── scripts/ci-emulator-smoke.sh  # local/CI single-command x86_64 emulator smoke test
+├── .github/workflows/    # tests, preflight-live, build-aar, emulator-smoke, wheel-farm
 ├── tests/
 │   ├── test_config.py
 │   ├── test_bridge.py
@@ -408,6 +406,7 @@ pymobile/
 │   ├── test_service_host.py
 │   ├── test_ytdlp_core.py # format classification + ytdlp_core HTTP service (fake yt-dlp)
 │   ├── test_icrawler_core.py # validation + icrawler_core HTTP service (fake icrawler)
+│   ├── test_wheel.py     # recipes, index, wheel verify, CLI, config index options
 │   └── android-consumer/ # minimal Android app consuming an AAR (device/emulator verification)
 ├── pyproject.toml
 ├── ROADMAP.md            # milestones, schedule, gates, and exit criteria

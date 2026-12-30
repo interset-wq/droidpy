@@ -1,0 +1,10 @@
+# libyaml: static YAML parser used by PyYAML's C extension.
+[recipe]
+name = "libyaml"
+version = "0.2.5"
+kind = "library"
+source = "https://codeload.github.com/yaml/libyaml/tar.gz/refs/tags/0.2.5"
+build-backend = "cmake"
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+cmake-args = ["-DBUILD_TESTING=OFF", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"]

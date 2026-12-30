@@ -1,0 +1,10 @@
+# zlib: static compression library used by Pillow and libxml2/lxml.
+[recipe]
+name = "zlib"
+version = "1.3.1"
+kind = "library"
+source = "https://codeload.github.com/madler/zlib/tar.gz/refs/tags/v1.3.1"
+build-backend = "cmake"
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+cmake-args = ["-DZLIB_BUILD_EXAMPLES=OFF", "-DZLIB_BUILD_TESTING=OFF"]

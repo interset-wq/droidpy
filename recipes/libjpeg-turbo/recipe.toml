@@ -1,0 +1,16 @@
+# libjpeg-turbo: static JPEG codec used by Pillow.
+[recipe]
+name = "libjpeg-turbo"
+version = "3.0.4"
+kind = "library"
+source = "https://codeload.github.com/libjpeg-turbo/libjpeg-turbo/tar.gz/refs/tags/3.0.4"
+build-backend = "cmake"
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+cmake-args = [
+  "-DENABLE_SHARED=OFF",
+  "-DENABLE_STATIC=ON",
+  "-DWITH_SIMD=OFF",
+  "-DWITH_TURBOJPEG=OFF",
+  "-DWITH_TOOLS=OFF",
+]

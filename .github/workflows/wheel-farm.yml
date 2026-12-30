@@ -1,0 +1,124 @@
+name: wheel-farm
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipes:
+        description: Space-separated recipe names
+        default: "orjson pydantic-core lxml pillow pyyaml"
+      python-versions:
+        description: Comma-separated Python major.minor versions
+        default: "3.14"
+  schedule:
+    - cron: "43 2 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: wheels (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [x86_64, arm64-v8a]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358"
+      - name: Install Rust Android targets and uv
+        env:
+          RUSTUP_DIST_SERVER: https://rsproxy.cn
+          RUSTUP_UPDATE_ROOT: https://rsproxy.cn/rustup
+        run: |
+          rustup target add x86_64-linux-android aarch64-linux-android
+          python -m pip install --quiet uv
+      - name: Build and verify wheels
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          ABIS: ${{ matrix.abi }}
+          PY_VERSIONS: ${{ inputs.python-versions || '3.14' }}
+          RECIPES: ${{ inputs.recipes || 'orjson pydantic-core lxml pillow pyyaml' }}
+          PYMOBILE_PYTHON_PREFIX_3_13: ${{ vars.PYMOBILE_PYTHON_PREFIX_3_13 }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/wheels
+          for py in ${PY_VERSIONS//,/ }; do
+            for recipe in $RECIPES; do
+              if python - "$recipe" "$py" "$ABIS" <<'PY'
+          import sys
+          from pymobile.wheel_recipes import find_recipe
+          recipe = find_recipe(sys.argv[1])
+          ok = sys.argv[2] in recipe.python_versions and sys.argv[3] in recipe.abis
+          raise SystemExit(0 if ok else 1)
+          PY
+              then
+                python -m pymobile wheel build "$recipe" --python "$py" --abis "$ABIS" -o dist/wheels
+              else
+                echo "Skipping $recipe for Python $py on $ABIS (not declared by the recipe)"
+              fi
+            done
+          done
+          for wheel in dist/wheels/*.whl; do
+            py_tag=$(basename "$wheel" | cut -d- -f3)
+            py="${py_tag#cp}"
+            python -m pymobile wheel verify "$wheel" --python "${py:0:1}.${py:1}" --abis "$ABIS"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-${{ matrix.abi }}
+          path: dist/wheels/*.whl
+          if-no-files-found: error
+
+  publish:
+    name: wheel index
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wheels-*
+          path: wheels
+          merge-multiple: true
+      - name: Generate PEP 503 index
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m pymobile wheel index wheels --output index/simple
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-index
+          path: index/simple
+          if-no-files-found: error
+
+  deploy-pages:
+    name: deploy index to GitHub Pages
+    needs: publish
+    if: vars.PYMOBILE_DEPLOY_PAGES == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel-index
+          path: index/simple
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: index/simple
+      - id: deployment
+        uses: actions/deploy-pages@v5

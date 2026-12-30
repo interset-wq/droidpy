@@ -50,6 +50,7 @@ def run_preflight(config: ProjectConfig) -> dict:
             {"path": str(wheel), "filename": wheel.name} for wheel in config.local_wheels
         ],
         "wheelhouse": str(config.wheelhouse_dir) if config.wheelhouse_dir else None,
+        "index_urls": list(config.index_urls),
         "python_version": config.android.python_version,
         "min_sdk": config.android.min_sdk,
         "abis": list(config.android.abis),
@@ -112,10 +113,13 @@ def format_report(report: dict) -> str:
         for item in packages:
             extras = item.get("extras") or []
             extras_label = f"[{','.join(extras)}]" if extras else ""
+            source = item["source"]
+            if source == "index" and item.get("index_url"):
+                source = f"index {item['index_url']}"
             lines.append(
                 f"  ok      {item['name']:<{name_width}}  "
                 f"{str(item['version']):<{version_width}}  "
-                f"{item['kind']:<6}  {item['source']}{extras_label}"
+                f"{item['kind']:<6}  {source}{extras_label}"
             )
 
     problems = report.get("problems") or []

@@ -8,6 +8,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 CONFIG_FILENAME = "pymobile.toml"
+#: Default PEP 503 index consulted when ``[python] bundled_index = true``.
+DEFAULT_BUNDLED_INDEX_URL = "https://interset-wq.github.io/pymobile/simple/"
 SUPPORTED_PYTHON_VERSIONS = ("3.10", "3.11", "3.12", "3.13", "3.14", "3.15")
 #: Chaquopy 17 only ships 64-bit runtimes for Python 3.12 and newer.
 SUPPORTED_ABIS = ("arm64-v8a", "x86_64")
@@ -53,6 +55,9 @@ class ProjectConfig:
     wheelhouse: str | None
     service: ServiceConfig
     android: AndroidConfig
+    index_url: str | None = None
+    extra_index_urls: tuple[str, ...] = ()
+    bundled_index: bool = False
 
     @property
     def python_root(self) -> Path:
@@ -94,6 +99,23 @@ class ProjectConfig:
         if not path.is_absolute():
             path = self.root / path
         return path.resolve()
+
+    @property
+    def index_urls(self) -> tuple[str, ...]:
+        """PEP 503 indexes consulted before PyPI/Chaquopy (URLs or local paths)."""
+        urls: list[str] = []
+        if self.index_url:
+            urls.append(self.index_url)
+        for url in self.extra_index_urls:
+            if url not in urls:
+                urls.append(url)
+        if self.bundled_index:
+            import os
+
+            bundled = os.environ.get("PYMOBILE_BUNDLED_INDEX_URL", DEFAULT_BUNDLED_INDEX_URL)
+            if bundled and bundled not in urls:
+                urls.append(bundled)
+        return tuple(urls)
 
     def with_abis(self, abis: tuple[str, ...] | None) -> "ProjectConfig":
         if not abis:
@@ -202,6 +224,32 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
         if not wheelhouse_path.is_dir():
             raise ConfigError(f"[python] wheelhouse directory not found: {wheelhouse_path}")
 
+    def _index_value(value: object, key: str) -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise ConfigError(f"[python] {key} must be a non-empty string")
+        item = value.strip()
+        if item.startswith(("http://", "https://")):
+            return item.rstrip("/")
+        path = Path(item).expanduser()
+        if not path.is_absolute():
+            path = root / path
+        path = path.resolve()
+        if not path.is_dir():
+            raise ConfigError(f"[python] {key} directory not found: {path}")
+        return str(path)
+
+    raw_index_url = python_table.get("index_url")
+    index_url = _index_value(raw_index_url, "index_url") if raw_index_url is not None else None
+    raw_extra_indexes = python_table.get("extra_index_urls", [])
+    if not isinstance(raw_extra_indexes, list):
+        raise ConfigError("[python] extra_index_urls must be a list of strings")
+    extra_index_urls = tuple(
+        _index_value(item, "extra_index_urls") for item in raw_extra_indexes
+    )
+    bundled_index = python_table.get("bundled_index", False)
+    if not isinstance(bundled_index, bool):
+        raise ConfigError("[python] bundled_index must be a boolean")
+
     service_table = _require_table(data, "service", optional=True)
     service = ServiceConfig(
         start=_optional_identifier(service_table, "start", "service") or "start",
@@ -262,6 +310,9 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
         requirements_file=requirements_file,
         wheelhouse=wheelhouse,
         service=service,
+        index_url=index_url,
+        extra_index_urls=extra_index_urls,
+        bundled_index=bundled_index,
         android=AndroidConfig(
             namespace=namespace,
             java_class=java_class,
