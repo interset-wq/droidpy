@@ -199,6 +199,26 @@ zstandard compression, logging `DROIDPY_TEST_RESULT: PASS` on both. The
 example resolves them through `[python] bundled_index = true` without a local
 wheelhouse.
 
+### cffi addition (2026-12-31)
+
+`libffi 3.8.3` is built as a static library from its release tarball with the
+`autotools` backend (the GitHub source tree does not ship `configure`).
+`cffi 2.1.1` finds it through `pkg-config` and links `libffi.a` into
+`_cffi_backend`; no extra shared library is added to the wheel.
+
+| Recipe | CPython | ABI | Wheel | Size |
+| --- | --- | --- | --- | --- |
+| `cffi 2.1.1` | 3.14 | `x86_64`, `arm64-v8a` | `cffi-2.1.1-cp314-cp314-android_24_<abi>.whl` | 225,051 B / 219,322 B |
+
+Both wheels were accepted by `droidpy wheel verify`; their `_cffi_backend`
+extension only needs `libc.so`, `libm.so`, `libdl.so` and `libpython3.14.so`.
+The updated `examples/aiohttp_core` + `tests/aiohttp-consumer` probe imports
+`cffi`, calls `abs`/`strlen` from `libc.so` through `ffi.dlopen` and allocates
+an `int[]` buffer; it passed on the arm64 Huawei DIO-AN00 (Android 12, AAR
+12,754,312 B / APK 14,363,298 B) and the `x86_64` `notes_test` emulator (API
+36, AAR 13,371,674 B / APK 15,045,349 B) with `cffi=2.1.1` in
+`AIOHTTP_PROBE_RESULT` and `DROIDPY_TEST_RESULT: PASS`.
+
 A local index generated from these wheels resolved `fastapi_v2`'s
 `pydantic-core==2.50.5` and `orjson==3.13.0` as `native index <index-url>` in
 `droidpy preflight`, with no `wheelhouse` configured.
@@ -283,5 +303,6 @@ CPython 3.14 was added later for `trafilatura_core`.
   with a decoded image; the `x86_64` build ran through PicPocket on the
   emulator and served search images.
 
-The public GitHub Pages deployment of the generated index has not been run
-yet; `DROIDPY_DEPLOY_PAGES=true` enables that job once Pages is configured.
+The `wheel-farm` workflow now publishes the index to GitHub Pages at
+`https://interset-wq.github.io/droidpy/simple/` when `DROIDPY_DEPLOY_PAGES=true`
+(verified 2026-12-31: project pages, `licenses.json` and `NOTICE` are served).

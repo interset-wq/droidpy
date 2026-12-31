@@ -72,8 +72,24 @@ async def _probe_async() -> str:
     if restored != PAYLOAD or len(compressed) >= len(PAYLOAD):
         raise RuntimeError("zstandard probe failed")
 
+    import cffi
+
+    ffi = cffi.FFI()
+    ffi.cdef(
+        """
+        int abs(int value);
+        size_t strlen(const char *text);
+        """
+    )
+    libc = ffi.dlopen("libc.so")
+    if libc.abs(-7) != 7 or libc.strlen(b"android") != 7:
+        raise RuntimeError("cffi probe failed")
+    scratch = ffi.new("int[]", [3, 4, 5])
+    if list(scratch) != [3, 4, 5]:
+        raise RuntimeError("cffi allocation probe failed")
+
     return (
-        "aiohttp=%s multidict=%s yarl=%s frozenlist=%s propcache=%s zstandard=%s"
+        "aiohttp=%s multidict=%s yarl=%s frozenlist=%s propcache=%s zstandard=%s cffi=%s"
         % (
             aiohttp.__version__,
             multidict.__version__,
@@ -81,6 +97,7 @@ async def _probe_async() -> str:
             frozenlist.__version__,
             propcache.__version__,
             zstandard.__version__,
+            cffi.__version__,
         )
     )
 

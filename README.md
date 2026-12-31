@@ -15,8 +15,8 @@ bridge, and a self-hosted runtime.
   [`PicPocket`](apps/picpocket).
 - [`trafilatura_core`](examples/trafilatura_core) + Kotlin Compose app
   [`ReadLater`](apps/readlater).
-- [`aiohttp_core`](examples/aiohttp_core): `aiohttp` + `zstandard` resolved
-  from the bundled Android wheel index.
+- [`aiohttp_core`](examples/aiohttp_core): `aiohttp` + `zstandard` + `cffi`
+  resolved from the bundled Android wheel index.
 
 ## Requirements
 
@@ -181,7 +181,7 @@ layout with POMs, properties and checksums. See
 | [`apps/picpocket`](apps/picpocket) | Expo/React Native app consuming `icrawler_core` |
 | [`apps/readlater`](apps/readlater) | Kotlin Compose app consuming `trafilatura_core` typed bindings |
 | [`tests/dual-core-consumer`](tests/dual-core-consumer) | One runtime + two feature AARs |
-| [`tests/aiohttp-consumer`](tests/aiohttp-consumer) | aiohttp/multidict/yarl/frozenlist/propcache/zstandard probe app |
+| [`tests/aiohttp-consumer`](tests/aiohttp-consumer) | aiohttp/multidict/yarl/frozenlist/propcache/zstandard/cffi probe app |
 
 Native wheels come from local `.whl` files, a `wheelhouse`, a configured PEP
 503 index, or PyPI. `droidpy wheel build|verify|index` implements the recipes
@@ -203,14 +203,24 @@ Current M7 state (2026-12-30); full logs and historical results are in
   `trafilatura_core` (typed `ReadClient`, offline HTML and a real URL fetch),
   and shared-runtime `dual-core-consumer` all pass.
 - x86_64 emulator (API 29 and 36): `hello_core` consumer smoke,
-  `dual-core-consumer` (shared runtime + `fastapi_v2`), and the
+  `dual-core-consumer` (shared runtime + `fastapi_v2`), `aiohttp_core`, and the
   `icrawler_core` consumer pass; PocketTube and PicPocket release APKs boot and
   complete a local MP4 download / Bing `cat` search on both API levels. On
   API 36, the ReadLater release APK also passes offline sample extraction
   through the typed `ReadClient` (first extraction ~93 s under software
   emulation).
 - Self-hosted index path verified by binding `fastapi_v2` with only a local
-  PEP 503 `index_url`.
+  PEP 503 `index_url`; the public GitHub Pages index
+  `https://interset-wq.github.io/droidpy/simple/` is deployed by `wheel-farm`.
+- Native wheel recipes: `orjson`, `pydantic-core`, `lxml`, `pillow`, `pyyaml`,
+  `regex`, `aiohttp 3.14.5`, `frozenlist 1.8.0`, `multidict 7.3.0`,
+  `propcache 0.5.4`, `yarl 1.25.1`, `zstandard 0.26.0` and `cffi 2.1.1` build
+  for CPython 3.14 on both ABIs; `libffi 3.8.3` is built as a static library.
+  On arm64 the `aiohttp_core` AAR is 12,754,312 B with debug consumer APK
+  14,363,298 B (x86_64: 13,371,674 B / 15,045,349 B), and both ABIs log
+  `AIOHTTP_PROBE_RESULT: aiohttp=3.14.5 multidict=7.3.0 yarl=1.25.1
+  frozenlist=1.8.0 propcache=0.5.4 zstandard=0.26.0 cffi=2.1.1` plus
+  `DROIDPY_TEST_RESULT: PASS`.
 - M6.5 release APKs (non-debuggable, 0.2.0 AARs) on the arm64 device:
   - PocketTube 20.6 MB (R8 minified): analyzes a local MP4, streams live
     progress/speed/ETA, keeps downloading in the background with the

@@ -16,12 +16,20 @@ versions of the examples and apps are independent of the tool version.
   needs the `ConfigParser`/`importlib.resources` workaround for trafilatura's
   `settings.cfg`.
 - Native wheel recipes for CPython 3.14 (`aiohttp 3.14.5`, `frozenlist 1.8.0`,
-  `multidict 7.3.0`, `propcache 0.5.4`, `yarl 1.25.1`, `zstandard 0.26.0`)
-  plus the `examples/aiohttp_core` bundled-index example and
-  `tests/aiohttp-consumer`.
+  `multidict 7.3.0`, `propcache 0.5.4`, `yarl 1.25.1`, `zstandard 0.26.0`,
+  `cffi 2.1.1`) plus a static `libffi 3.8.3` library recipe, the
+  `examples/aiohttp_core` bundled-index example and `tests/aiohttp-consumer`;
+  the probe also calls `libc.so` through `cffi` and passes on both ABIs.
 - `droidpy wheel index` now writes `licenses.json` and `NOTICE` from wheel
   metadata and rejects GPL/AGPL wheels; `wheel-farm` auto-discovers recipes and
   deploys the index to GitHub Pages (`DROIDPY_DEPLOY_PAGES=true`).
+
+### Fixed
+
+- `scripts/ci-wheel-farm.sh` now passes discovered recipe paths (not recipe
+  display names) to `find_recipe`, so recipes whose name casing differs from
+  their directory (such as `PyYAML` in `recipes/pyyaml`) are built instead of
+  skipped, and unknown recipe names fail with a clear error.
 
 ## [0.2.0] - 2026-12-31
 

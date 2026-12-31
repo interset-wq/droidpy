@@ -1,6 +1,6 @@
-# aiohttp + zstandard acceptance core: verifies the bundled Android wheel index
-# (frozenlist, multidict, propcache, yarl, aiohttp, zstandard) on device and
-# emulator without a local wheelhouse.
+# aiohttp + zstandard + cffi acceptance core: verifies the bundled Android wheel
+# index (frozenlist, multidict, propcache, yarl, aiohttp, zstandard, cffi) on
+# device and emulator without a local wheelhouse.
 
 [package]
 name = "aiohttp_core"
@@ -31,4 +31,5 @@ bundled_index = true
 requirements = [
     "aiohttp==3.14.5",
     "zstandard==0.26.0",
+    "cffi==2.1.1",
 ]

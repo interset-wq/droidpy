@@ -105,6 +105,16 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(libxslt.deps, ("libxml2",))
         self.assertTrue(any("{dep:libxml2}" in arg for arg in libxslt.cmake_args))
 
+        libffi = load_recipe(ROOT / "recipes" / "libffi")
+        self.assertEqual(libffi.kind, "library")
+        self.assertEqual(libffi.build_backend, "autotools")
+        self.assertEqual(libffi.python_versions, ())
+
+        cffi = load_recipe(ROOT / "recipes" / "cffi")
+        self.assertEqual(cffi.version, "2.1.1")
+        self.assertEqual(cffi.deps, ("libffi",))
+        self.assertEqual(cffi.test_import, "cffi")
+
         new_wheels = {
             "aiohttp": "3.14.5",
             "frozenlist": "1.8.0",

@@ -1,0 +1,13 @@
+# cffi: C FFI bindings backed by a statically linked libffi.
+[recipe]
+name = "cffi"
+version = "2.1.1"
+kind = "python"
+source = "pypi"
+build-backend = "setuptools"
+python-versions = ["3.14"]
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+deps = ["libffi"]
+build-requires = ["setuptools>=68", "wheel", "pycparser"]
+test-import = "cffi"

@@ -133,7 +133,9 @@ regression tests pass; verified on arm64 device and x86_64 emulator.
     - [x] `zstandard 0.26.0`, `aiohttp 3.14.5`, `multidict 7.3.0`,
       `frozenlist 1.8.0`, `propcache 0.5.4`, `yarl 1.25.1` built and verified
       on arm64 device and x86_64 emulator;
-    - [ ] `cffi` (needs a static libffi library recipe);
+    - [x] `libffi 3.8.3` static library recipe and `cffi 2.1.1` built for both
+      ABIs, accepted by `droidpy wheel verify`, and exercised through the
+      `aiohttp_core` probe on arm64 device and x86_64 emulator;
     - [ ] `cryptography` (Rust + static OpenSSL recipe deps);
   - tier 2 (only after tier 1 is verified): `numpy` (with an explicit BLAS
     decision), `greenlet`, and any library requested by users.

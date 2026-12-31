@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
                         && result.contains("frozenlist=1.8.0")
                         && result.contains("propcache=0.5.4")
                         && result.contains("zstandard=0.26.0")
+                        && result.contains("cffi=2.1.1")
                         && "0.1.0".equals(AiohttpCore.version());
                 Log.i(TAG, "AIOHTTP_PROBE_RESULT: " + result);
                 Log.i(TAG, "DROIDPY_AIOHTTP_RESULT: " + (ok ? "PASS" : "FAIL"));

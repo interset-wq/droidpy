@@ -73,7 +73,7 @@ root = Path("recipes")
 for path in sorted(root.glob("*/recipe.toml")):
     recipe = load_recipe(path)
     if recipe.kind == "python" and version in recipe.python_versions and abi in recipe.abis:
-        print(recipe.name)
+        print(path.parent)
 PY
   )
 fi
@@ -86,26 +86,35 @@ fi
 mkdir -p "$OUT"
 built=0
 for recipe in "${RECIPES[@]}"; do
-  if "$PYTHON_BIN" - "$recipe" "$PYTHON_VERSION" "$ABI" <<'PY'
+  set +e
+  "$PYTHON_BIN" - "$recipe" "$PYTHON_VERSION" "$ABI" <<'PY'
 import sys
-from droidpy.wheel_recipes import find_recipe
+from droidpy.wheel_recipes import RecipeError, find_recipe
 
-recipe = find_recipe(sys.argv[1])
+try:
+    loaded = find_recipe(sys.argv[1])
+except RecipeError as error:
+    print(f"error: {error}", file=sys.stderr)
+    raise SystemExit(2)
 ok = (
-    recipe.kind == "python"
-    and sys.argv[2] in recipe.python_versions
-    and sys.argv[3] in recipe.abis
+    loaded.kind == "python"
+    and sys.argv[2] in loaded.python_versions
+    and sys.argv[3] in loaded.abis
 )
 raise SystemExit(0 if ok else 1)
 PY
-  then
-    echo "==> Building $recipe (Python $PYTHON_VERSION, $ABI)"
-    "$PYTHON_BIN" -m droidpy wheel build "$recipe" \
-      --python "$PYTHON_VERSION" --abis "$ABI" -o "$OUT"
-    built=$((built + 1))
-  else
+  status=$?
+  set -e
+  if [ "$status" -eq 2 ]; then
+    exit 2
+  elif [ "$status" -ne 0 ]; then
     echo "==> Skipping $recipe for Python $PYTHON_VERSION on $ABI (not declared)"
+    continue
   fi
+  echo "==> Building $recipe (Python $PYTHON_VERSION, $ABI)"
+  "$PYTHON_BIN" -m droidpy wheel build "$recipe" \
+    --python "$PYTHON_VERSION" --abis "$ABI" -o "$OUT"
+  built=$((built + 1))
 done
 
 if [ "$built" -eq 0 ]; then
