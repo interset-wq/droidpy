@@ -192,7 +192,7 @@ Recipe details and the package compat list are in
 
 ## Verified
 
-Current M7 state (2026-12-30); full logs and historical results are in
+Current state (2026-12-31); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
 - Offline test suite: 172 passed, 5 skipped. Live preflight: 16 passed.
@@ -211,7 +211,10 @@ Current M7 state (2026-12-30); full logs and historical results are in
   emulation).
 - Self-hosted index path verified by binding `fastapi_v2` with only a local
   PEP 503 `index_url`; the public GitHub Pages index
-  `https://interset-wq.github.io/droidpy/simple/` is deployed by `wheel-farm`.
+  `https://interset-wq.github.io/droidpy/simple/` (13 projects, including
+  `cffi` and `pyyaml`) is deployed by `wheel-farm`, and a clean-cache
+  `preflight` + `bind` of `aiohttp_core` resolved all seven native wheels from
+  it with no local override or wheelhouse.
 - Native wheel recipes: `orjson`, `pydantic-core`, `lxml`, `pillow`, `pyyaml`,
   `regex`, `aiohttp 3.14.5`, `frozenlist 1.8.0`, `multidict 7.3.0`,
   `propcache 0.5.4`, `yarl 1.25.1`, `zstandard 0.26.0` and `cffi 2.1.1` build

@@ -305,4 +305,10 @@ CPython 3.14 was added later for `trafilatura_core`.
 
 The `wheel-farm` workflow now publishes the index to GitHub Pages at
 `https://interset-wq.github.io/droidpy/simple/` when `DROIDPY_DEPLOY_PAGES=true`
-(verified 2026-12-31: project pages, `licenses.json` and `NOTICE` are served).
+(verified 2026-12-31: 13 projects including `pyyaml`, `cffi`, `aiohttp` and
+`zstandard`, plus `licenses.json` and `NOTICE`). A clean-cache
+`droidpy preflight -p examples/aiohttp_core --abis arm64-v8a` (local preflight
+cache removed, no `DROIDPY_BUNDLED_INDEX_URL` override, no wheelhouse) resolved
+`aiohttp`, `cffi`, `frozenlist`, `multidict`, `propcache`, `yarl` and
+`zstandard` from that public index, and the following `droidpy bind` built the
+AAR successfully.

@@ -142,11 +142,13 @@ regression tests pass; verified on arm64 device and x86_64 emulator.
 - [x] Extend `scripts`/workflows so `wheel-farm` builds all recipes for
       CPython 3.14 on `x86_64` and `arm64-v8a` sequentially and uploads
       wheels per ABI (`scripts/ci-wheel-farm.sh`, `max-parallel: 1`).
-- [ ] Publish the generated PEP 503 index to GitHub Pages (Pages enabled,
-      workflow enabled via `DROIDPY_DEPLOY_PAGES=true`), keep
-      `bundled_index = true` in `fastapi_v2`/new examples, and verify a
-      clean-cache `droidpy preflight` + `bind` resolves native wheels from
-      that index with no local wheelhouse.
+- [x] Publish the generated PEP 503 index to GitHub Pages (Pages enabled,
+      `DROIDPY_DEPLOY_PAGES=true`; 13 projects live at
+      `https://interset-wq.github.io/droidpy/simple/`), keep
+      `bundled_index = true` in `fastapi_v2`/new examples, and verified a
+      clean-cache `droidpy preflight` + `bind` resolves seven native wheels
+      (`aiohttp`, `cffi`, `frozenlist`, `multidict`, `propcache`, `yarl`,
+      `zstandard`) from that index with no local wheelhouse.
 - [x] Add license/NOTICE entries automatically from the index build and keep
       GPL/AGPL rejection (`licenses.json` + `NOTICE` in the index).
 
@@ -290,8 +292,8 @@ build notes, SBOM/checksums, and no known P0/P1 compatibility blockers.
   approval (`publish.yml` publishes on release publication).
 - **CI runners**: self-hosted arm64 device and KVM runners must be registered
   outside the repository; until then workflows skip cleanly.
-- **GitHub Pages**: publishing the bundled wheel index requires Pages to be
-  enabled for the repository.
+- **GitHub Pages**: enabled with GitHub Actions publishing; `wheel-farm`
+  deploys the index under `/simple/` when `DROIDPY_DEPLOY_PAGES=true`.
 - **Default wheel mode**: stays `zip` until `extract` mode is verified on both
   ABIs; switching the default later is a separate decision with startup/storage
   measurements.
