@@ -26,6 +26,7 @@ from .android import (
 )
 from .appcheck import inspect_app
 from .bindings import BindingError, generate_bindings
+from .checksums import ChecksumError, verify_sha256sums, write_sha256sums
 from .config import ConfigError, load_config, parse_abis
 from .preflight import format_report, run_preflight
 from .publish import DEFAULT_GROUP_ID, PublishError, publish_artifact
@@ -419,6 +420,32 @@ def _cmd_wheel_index(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_checksums(args: argparse.Namespace) -> int:
+    try:
+        if args.verify:
+            if args.files:
+                print("error: --verify does not accept positional files", file=sys.stderr)
+                return 2
+            failures = verify_sha256sums(args.verify, base=args.base)
+        else:
+            if not args.files:
+                print("error: no files to checksum (or pass --verify FILE)", file=sys.stderr)
+                return 2
+            output = write_sha256sums(args.files, args.output, base=args.base)
+    except ChecksumError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.verify:
+        if failures:
+            for failure in failures:
+                print(f"FAILED {failure}", file=sys.stderr)
+            return 1
+        print(f"OK {args.verify}")
+        return 0
+    print(output)
+    return 0
+
+
 def _cmd_publish(args: argparse.Namespace) -> int:
     try:
         result = publish_artifact(
@@ -603,6 +630,27 @@ def build_parser() -> argparse.ArgumentParser:
     wheel_index.add_argument("--output", "-o", required=True)
     wheel_index.add_argument("--base-url", help="public base URL where the index root is served")
     wheel_index.set_defaults(func=_cmd_wheel_index)
+
+    checksums = subparsers.add_parser(
+        "checksums", help="write or verify SHA256SUMS for release artifacts"
+    )
+    checksums.add_argument("files", nargs="*", help="artifact files to checksum")
+    checksums.add_argument(
+        "-o",
+        "--output",
+        default="SHA256SUMS",
+        help="output checksum file (default: SHA256SUMS)",
+    )
+    checksums.add_argument(
+        "--verify",
+        metavar="FILE",
+        help="verify an existing SHA256SUMS file instead of writing one",
+    )
+    checksums.add_argument(
+        "--base",
+        help="base directory for relative entries (default: output/checksum directory)",
+    )
+    checksums.set_defaults(func=_cmd_checksums)
 
     publish = subparsers.add_parser(
         "publish", help="publish an AAR and generated POM to a Maven repository"

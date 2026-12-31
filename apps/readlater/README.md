@@ -64,10 +64,13 @@ Build outputs:
 
 - `app/build/outputs/apk/release/app-release.apk`
 - `app/build/outputs/apk/debug/app-debug.apk`
+- `dist/app-release.apk` and `dist/SHA256SUMS` for release builds
 
 The app module uses `packaging.jniLibs.useLegacyPackaging = true` so the
 droidpy loader finds Python extension modules in `nativeLibraryDir`, and
-filters `abiFilters` to the selected ABI.
+filters `abiFilters` to the selected ABI. Release builds use `DROIDPY_RELEASE_*`
+signing variables when provided and otherwise fall back to the debug key; see
+[docs/release.md](../../docs/release.md).
 
 ## Verified
 

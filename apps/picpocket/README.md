@@ -98,8 +98,10 @@ The build script:
    `org.gradle.workers.max=2`, `android.enableMinifyInReleaseBuilds=false`) so
    builds fit an 8 GB machine and do not inherit a global `-Xmx4g` setting.
 5. Runs `./gradlew :app:assembleRelease -PreactNativeArchitectures=<abi>` in
-   `android/` with the same JVM flags; release builds use the debug keystore
-   for this demo.
+   `android/` with the same JVM flags. Release builds honor `DROIDPY_RELEASE_*`
+   signing variables (fallback: debug keystore for this demo); the config
+   plugin injects the hook and the script copies the APK to `dist/` with
+   `dist/SHA256SUMS`. See [docs/release.md](../../docs/release.md).
 
 The local Expo module is discovered automatically via
 `modules/icrawler/expo-module.config.json` and `modules/icrawler/android/build.gradle`.

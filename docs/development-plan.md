@@ -356,10 +356,33 @@ exhausted on hardware.
 
 ## P4 - Release engineering, CI, performance and v1.0
 
-- [ ] **Reproducibility and signing**: document deterministic AAR inputs,
+- [x] **Reproducibility and signing**: document deterministic AAR inputs,
       verify two clean builds produce identical AAR/APK hashes where
       feasible, add app signing-config hooks for real release keys, and
       include `SHA256SUMS` for release artifacts.
+      - [x] AARs are rewritten deterministically (sorted entries, fixed
+        timestamps/permissions, normalized nested `classes.jar`) including
+        runtime/feature metadata entries; `scripts/verify-reproducible.sh`
+        compares two clean builds.
+      - [x] App signing hooks in the Compose scaffold and
+        ReadLater/PocketTube/PicPocket read `DROIDPY_RELEASE_KEYSTORE`,
+        `DROIDPY_RELEASE_KEYSTORE_PASSWORD`, `DROIDPY_RELEASE_KEY_ALIAS` and
+        `DROIDPY_RELEASE_KEY_PASSWORD` (env, Gradle properties or root
+        `keystore.properties`) with debug fallback and clear incomplete-config
+        errors; the hook was verified with a temporary certificate.
+      - [x] `droidpy checksums` writes/verifies `SHA256SUMS`; the scaffold and
+        ReadLater release scripts and the `build-aar` CI job use it.
+      - Verified 2026-12-31: two clean `hello_core` AAR builds were
+        bit-identical on both ABIs (`arm64-v8a`
+        `0ea944a79f456694cde2ceb152a54f27ea37d2063a230e38f5ad9fadef11e3b8`,
+        `x86_64`
+        `52b0fdfd3ba619b58020cb76d64f07c7414d0ca1416d3e37e245b9a1d51073f6`);
+        two clean `tests/android-consumer` debug APK builds were bit-identical
+        (`10,974,262 B`, `464ed3c0dc9eb9d697fca0d1a9af0f3963b1a374673c6e06f3d03f5ce7adbfc2`);
+        ReadLater arm64 release APK signed with the test keystore
+        (`20,836,921 B`) verified with `apksigner` and its `dist/SHA256SUMS`
+        verified with `droidpy checksums --verify`; offline suite: 199 passed,
+        5 skipped.
 - [ ] **Supply chain**: generate SBOM (SPDX or CycloneDX) and license/NOTICE
       summaries from the selected wheels per artifact; add an offline CVE
       check to the release checklist or CI.

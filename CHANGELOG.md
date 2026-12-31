@@ -96,6 +96,20 @@ versions of the examples and apps are independent of the tool version.
   rejects collisions when two features bundle the same original library name.
   `droidpy wheel verify` accepts bundled libraries referenced by DT_NEEDED.
 
+- Release engineering for reproducible artifacts and signing:
+  AARs emitted by `droidpy bind`/`runtime build` and stamped shared-runtime
+  feature AARs are rewritten with sorted entries, fixed timestamps/permissions
+  and normalized nested `classes.jar`, making two clean builds bit-identical;
+  app signing hooks read `DROIDPY_RELEASE_KEYSTORE`,
+  `DROIDPY_RELEASE_KEYSTORE_PASSWORD`, `DROIDPY_RELEASE_KEY_ALIAS` and
+  `DROIDPY_RELEASE_KEY_PASSWORD` (environment, Gradle properties or root
+  `keystore.properties`) with debug-key fallback for demos, added to the
+  Compose scaffold and the ReadLater/PocketTube/PicPocket apps; new
+  `droidpy checksums` command writes/verifies `SHA256SUMS` for AAR/APK
+  artifacts (used by the scaffold/ReadLater release scripts and the
+  `build-aar` CI job); `scripts/verify-reproducible.sh` compares two clean
+  `hello_core` AAR builds. Verified arm64-v8a AAR and consumer debug APK
+  hashes were bit-identical across clean builds.
 - Background execution and recovery hardening for Android 14+/15:
   generated `DroidpyForegroundService` and runtime `DroidpyPlatformService`
   catch rejected `startForeground` calls, handle both `Service.onTimeout`

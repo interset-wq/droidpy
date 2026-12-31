@@ -49,6 +49,14 @@ class ScaffoldTests(unittest.TestCase):
             gradle = (root / "app" / "build.gradle.kts").read_text()
             self.assertIn("useLegacyPackaging = true", gradle)
             self.assertIn("hello-demo-0.1.0-android.aar", gradle)
+            self.assertIn("import java.util.Properties", gradle)
+            self.assertIn("DROIDPY_RELEASE_KEYSTORE", gradle)
+            self.assertIn('rootProject.file("keystore.properties")', gradle)
+            self.assertIn('signingConfigs.getByName("release")', gradle)
+            self.assertIn('signingConfigs.getByName("debug")', gradle)
+            build_script = (root / "scripts" / "build-android.sh").read_text()
+            self.assertIn("droidpy checksums", build_script)
+            self.assertIn("SHA256SUMS", build_script)
             activity = (
                 root
                 / "app"

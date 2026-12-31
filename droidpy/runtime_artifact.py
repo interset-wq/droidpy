@@ -18,6 +18,7 @@ RUNTIME_ARTIFACT_ID = "droidpy-runtime"
 RUNTIME_ENGINE = "droidpy"
 FEATURE_ASSET_PREFIX = "droidpy/cores"
 META_PREFIX = "META-INF/droidpy"
+ZIP_FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 
 
 class RuntimeArtifactError(Exception):
@@ -66,17 +67,88 @@ def render_runtime_host_java(python_version: str) -> str:
     )
 
 
-def _write_embedded_json(aar: Path, entry_name: str, payload: dict) -> None:
+def _deterministic_info(
+    name: str, *, is_dir: bool = False, compress_type: int = zipfile.ZIP_DEFLATED
+) -> zipfile.ZipInfo:
+    info = zipfile.ZipInfo(name, ZIP_FIXED_TIME)
+    info.create_system = 3
+    info.compress_type = zipfile.ZIP_STORED if is_dir else compress_type
+    if is_dir:
+        info.external_attr = (0o040755 << 16) | 0x10
+    else:
+        info.external_attr = 0o100644 << 16
+    return info
+
+
+def _build_deterministic_zip(entries: dict[str, tuple[bytes, bool]]) -> bytes:
     buffer = io.BytesIO()
-    with zipfile.ZipFile(aar, "r") as source, zipfile.ZipFile(
-        buffer, "w", compression=zipfile.ZIP_DEFLATED
-    ) as target:
-        for info in source.infolist():
-            if info.filename == entry_name:
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as target:
+        for name in sorted(entries):
+            data, is_dir = entries[name]
+            target.writestr(
+                _deterministic_info(
+                    name,
+                    is_dir=is_dir,
+                    compress_type=zipfile.ZIP_STORED if is_dir else zipfile.ZIP_DEFLATED,
+                ),
+                data,
+            )
+    return buffer.getvalue()
+
+
+def _normalize_nested_jar(data: bytes) -> bytes:
+    """Rewrite a nested jar (classes.jar) with fixed metadata and sorted entries."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries: dict[str, tuple[bytes, bool]] = {}
+            for info in archive.infolist():
+                if info.is_dir():
+                    entries[info.filename] = (b"", True)
+                else:
+                    entries[info.filename] = (archive.read(info.filename), False)
+    except zipfile.BadZipFile:
+        return data
+    return _build_deterministic_zip(entries)
+
+
+def rewrite_deterministic_aar(
+    source: Path,
+    destination: Path,
+    *,
+    extra_entries: dict[str, bytes] | None = None,
+    remove_entries: set[str] | None = None,
+) -> None:
+    """Rewrite an AAR with sorted entries, fixed timestamps and normalized classes.jar."""
+    if not source.is_file():
+        raise RuntimeArtifactError(f"AAR not found: {source}")
+    remove = remove_entries or set()
+    extra = extra_entries or {}
+    entries: dict[str, tuple[bytes, bool]] = {}
+    with zipfile.ZipFile(source) as archive:
+        for info in archive.infolist():
+            name = info.filename
+            if name in remove or name in extra:
                 continue
-            target.writestr(info, source.read(info.filename))
-        target.writestr(entry_name, json.dumps(payload, indent=2, sort_keys=True) + "\n")
-    aar.write_bytes(buffer.getvalue())
+            if info.is_dir():
+                entries[name] = (b"", True)
+                continue
+            data = archive.read(name)
+            if name == "classes.jar":
+                data = _normalize_nested_jar(data)
+            entries[name] = (data, False)
+    for name, data in extra.items():
+        entries[name] = (data, False)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temp = destination.with_name(destination.name + ".tmp")
+    temp.write_bytes(_build_deterministic_zip(entries))
+    temp.replace(destination)
+
+
+def _write_embedded_json(aar: Path, entry_name: str, payload: dict) -> None:
+    extra = {
+        entry_name: (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    }
+    rewrite_deterministic_aar(aar, aar, extra_entries=extra, remove_entries={entry_name})
 
 
 def build_runtime_aar(
@@ -183,18 +255,17 @@ def stamp_feature_aar(
     )
     if embedded_metadata:
         embedded.update(embedded_metadata)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(full_aar) as source, zipfile.ZipFile(
-        destination, "w", compression=zipfile.ZIP_DEFLATED
-    ) as target:
-        for info in source.infolist():
-            if info.filename == f"{META_PREFIX}/feature.json":
-                continue
-            target.writestr(info, source.read(info.filename))
-        target.writestr(
-            f"{META_PREFIX}/feature.json",
-            json.dumps(embedded, indent=2, sort_keys=True) + "\n",
-        )
+    extra = {
+        f"{META_PREFIX}/feature.json": (
+            json.dumps(embedded, indent=2, sort_keys=True) + "\n"
+        ).encode("utf-8")
+    }
+    rewrite_deterministic_aar(
+        full_aar,
+        destination,
+        extra_entries=extra,
+        remove_entries={f"{META_PREFIX}/feature.json"},
+    )
     return embedded
 
 
@@ -215,6 +286,7 @@ __all__ = [
     "feature_metadata",
     "load_runtime_metadata",
     "render_runtime_host_java",
+    "rewrite_deterministic_aar",
     "runtime_aar_name",
     "runtime_classifier",
     "stamp_feature_aar",

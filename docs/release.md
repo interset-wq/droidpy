@@ -40,7 +40,9 @@ version.
 5. Run the arm64 device and x86_64 emulator smoke workflows against the release
    commit (`device-smoke` and `emulator-smoke` via `workflow_dispatch`) and
    confirm both are green; the nightly `device-smoke` schedule covers the
-   week before tagging.
+   week before tagging. Verify `SHA256SUMS` for the release artifacts
+   (`python3 -m droidpy checksums --verify dist/SHA256SUMS`) and compare two
+   clean AAR builds with `scripts/verify-reproducible.sh` where applicable.
 6. Commit the release, tag it `v<version>` (for example `v0.2.0`), and push
    the tag.
 7. Create a GitHub release from the tag. The `publish` workflow checks that the
@@ -74,6 +76,20 @@ as a separate CI artifact; the publish job verifies it before uploading to
 PyPI. Use `droidpy inspect dist/<artifact>.aar` to print the AAR summary and
 check its metadata.
 
+For AAR/APK artifacts and local app releases use the `droidpy checksums`
+command (standard `sha256sum` format with sorted relative entries):
+
+```bash
+droidpy checksums dist/core-0.1.0-android.aar dist/app-release.apk \
+  -o dist/SHA256SUMS
+droidpy checksums --verify dist/SHA256SUMS
+```
+
+`--base DIR` resolves entries relative to another directory. The scaffolded
+and ReadLater release scripts copy the release APK into `dist/`, write
+`dist/SHA256SUMS` containing the AAR and APK hashes, and print its path; the
+`build-aar` CI job writes `SHA256SUMS` for each uploaded `hello_core` AAR.
+
 ## Signing hooks
 
 - **PyPI**: Trusted Publishing (OIDC); configure the PyPI project's trusted
@@ -81,9 +97,40 @@ check its metadata.
 - **Maven artifacts**: `droidpy publish --gpg-key KEY_ID` adds detached
   `.asc` signatures alongside the AAR, POM, module metadata and checksums.
 - **Consumer apps**: droidpy AARs are unsigned libraries. Android application
-  signing stays in the consuming app's Gradle configuration (for example a
-  release keystore loaded from environment variables or a local properties
-  file); no signing secrets belong in this repository.
+  signing stays in the consuming app's Gradle configuration; no signing
+  secrets belong in this repository. The scaffolded Compose template and the
+  ReadLater and PocketTube app modules include this hook directly; PicPocket
+  gets the same hook from `plugins/withPicPocketAndroid.js` during Expo
+  prebuild:
+
+```kotlin
+// Release builds use DROIDPY_RELEASE_KEYSTORE and the other DROIDPY_RELEASE_*
+// values when provided (environment, -P Gradle property, or root
+// keystore.properties); otherwise they fall back to the debug key for demos.
+```
+
+  The four values are `DROIDPY_RELEASE_KEYSTORE` (path relative to the root
+  project or absolute), `DROIDPY_RELEASE_KEYSTORE_PASSWORD`,
+  `DROIDPY_RELEASE_KEY_ALIAS` and `DROIDPY_RELEASE_KEY_PASSWORD`. If only
+  some are set, configuration fails with a clear `Incomplete release signing
+  configuration` error instead of silently signing with the debug key.
+  Example for a local test keystore (never commit the keystore or passwords):
+
+  ```bash
+  keytool -genkeypair -keystore /tmp/opencode/release.jks \
+    -storepass testpass -keypass testpass -alias release \
+    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Droidpy Test"
+  DROIDPY_RELEASE_KEYSTORE=/tmp/opencode/release.jks \
+  DROIDPY_RELEASE_KEYSTORE_PASSWORD=testpass \
+  DROIDPY_RELEASE_KEY_ALIAS=release \
+  DROIDPY_RELEASE_KEY_PASSWORD=testpass \
+    apps/readlater/scripts/build-android.sh arm64 release
+  ```
+
+  Verify the signing certificate with
+  `$ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs <apk>`.
+  The PocketTube and PicPocket release scripts also copy the release APK to
+  `apps/<app>/dist/app-release.apk` and write `dist/SHA256SUMS`.
 
 ## Release-build verification
 
@@ -101,14 +148,53 @@ identified by Python version, ABI and a content hash; the manifest records
 each wheel's filename and SHA-256, and `droidpy wheel verify` checks wheel
 tags, ELF ABI, 16 KB page alignment and dynamic dependencies.
 
-The AAR itself is produced by Gradle/AGP and is not yet guaranteed to be
-bit-for-bit reproducible: archive ordering and timestamps from Gradle, AAPT
-and ZIP packaging can change the final `.aar` hash. Treat the metadata JSON
-(payload id, wheel digests, package licenses) as the reproducibility record
-for the Python payload and compare AAR contents with `droidpy inspect` when
-investigating differences. Building on a fresh cache with the same AGP,
-Gradle, NDK and CMake versions and the same wheel inputs is the supported
-reproduction procedure.
+Deterministic inputs:
+
+- stdlib, app, feature and wheel ZIPs use fixed 1980-01-01 timestamps, Unix
+  file modes, 0644 permissions and sorted entry names (`droidpy/payload.py`);
+- after Gradle/AGP produces an AAR, droidpy rewrites the AAR with sorted
+  entries, fixed timestamps/permissions and a normalized nested
+  `classes.jar` (`rewrite_deterministic_aar`), including when embedding
+  `META-INF/droidpy/runtime.json` or `META-INF/droidpy/feature.json`;
+- the toolchain, build-machine Python path, wheel digests, payload ids and
+  licenses stay in the metadata JSON sidecar, not in the AAR;
+- app APKs built from the same inputs with AGP/Android build tools are
+  reproducible when signing inputs and build tools are unchanged (verified
+  below for the debug-signed consumer APK; release signing keys and any
+  timestamping in custom signing tools are outside droidpy's control).
+
+Verification script for a clean AAR comparison:
+
+```bash
+./scripts/verify-reproducible.sh arm64-v8a   # builds hello_core twice
+./scripts/verify-reproducible.sh x86_64
+```
+
+Verified on 2026-12-31 in this checkout with `hello_core` (Python 3.14.8,
+AGP 9.3.1, Gradle 9.5.0, NDK 28.2.13676358, CMake 3.22.1):
+
+- two clean `arm64-v8a` AAR builds were bit-identical:
+  `sha256=0ea944a79f456694cde2ceb152a54f27ea37d2063a230e38f5ad9fadef11e3b8`;
+- two clean `x86_64` AAR builds were bit-identical:
+  `sha256=52b0fdfd3ba619b58020cb76d64f07c7414d0ca1416d3e37e245b9a1d51073f6`;
+- two clean `tests/android-consumer` debug APK builds (same `arm64-v8a` AAR
+  input, `./gradlew :app:assembleDebug` after deleting `app/build`) were
+  bit-identical: size `10,974,262 B`,
+  `sha256=464ed3c0dc9eb9d697fca0d1a9af0f3963b1a374673c6e06f3d03f5ce7adbfc2`;
+- the signing hook was verified on a ReadLater `arm64-v8a` release APK with a
+  temporary keystore and `apksigner verify --print-certs` (certificate
+  CN=Droidpy Test, not the Android debug certificate, size `20,836,921 B`);
+  the script wrote `dist/SHA256SUMS` and
+  `droidpy checksums --verify apps/readlater/dist/SHA256SUMS` returned OK;
+  an incomplete signing configuration failed with
+  `Incomplete release signing configuration; missing:
+  DROIDPY_RELEASE_KEYSTORE_PASSWORD, DROIDPY_RELEASE_KEY_ALIAS,
+  DROIDPY_RELEASE_KEY_PASSWORD`.
+
+Reproduce on a fresh cache with the same AGP, Gradle, NDK and CMake versions,
+the same CPython prefix and the same wheel inputs. App signing keys, the
+build-machine Python path in the metadata JSON, and host toolchain differences
+outside the pinned versions can still change those sidecars or APK signatures.
 
 ## Hotfix releases
 

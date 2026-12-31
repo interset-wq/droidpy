@@ -32,6 +32,7 @@ from .runtime_artifact import (
     core_asset_path,
     core_id_for,
     render_runtime_host_java,
+    rewrite_deterministic_aar,
     runtime_aar_name,
     runtime_classifier,
     stamp_feature_aar,
@@ -776,7 +777,7 @@ def build_android(
         except RuntimeArtifactError as exc:
             raise BuildError(str(exc)) from exc
     else:
-        shutil.copy2(built_aar, destination)
+        rewrite_deterministic_aar(built_aar, destination)
 
     inspection = inspect_aar(destination, expected_class=config.class_file)
     if not inspection["bridge_class_found"]:

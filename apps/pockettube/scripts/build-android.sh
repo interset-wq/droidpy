@@ -38,4 +38,13 @@ cd "$APP_DIR"
 flutter pub get
 flutter build apk --release --target-platform "$FLUTTER_PLATFORM"
 
-echo "APK: $APP_DIR/build/app/outputs/flutter-apk/app-release.apk"
+APK="$APP_DIR/build/app/outputs/flutter-apk/app-release.apk"
+echo "APK: $APK"
+
+mkdir -p "$APP_DIR/dist"
+cp "$APK" "$APP_DIR/dist/app-release.apk"
+PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m droidpy checksums \
+  "$REPO_ROOT/examples/ytdlp_core/dist/ytdlp_core-0.1.0-android.aar" \
+  "$APP_DIR/dist/app-release.apk" \
+  -o "$APP_DIR/dist/SHA256SUMS"
+echo "Checksums: $APP_DIR/dist/SHA256SUMS"

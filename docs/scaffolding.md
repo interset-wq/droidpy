@@ -60,6 +60,14 @@ The script runs `droidpy bind -p . --abis <abi>`, copies
 `droidpy inspect --app . --abi <abi>`, then builds
 `:app:assembleRelease` or `:app:assembleDebug` with `-Pabi=<abi>`. Gradle
 writes `local.properties` from `ANDROID_HOME`/`ANDROID_SDK_ROOT` when needed.
+For release builds the script copies the APK to `dist/app-release.apk` and
+writes `dist/SHA256SUMS` for the AAR and APK (`droidpy checksums`).
+
+Release signing uses real key material when the four `DROIDPY_RELEASE_*`
+variables are provided (environment, `-P` Gradle property or root
+`keystore.properties`); otherwise release builds fall back to the debug key
+for demos. See [release.md](release.md) for the signing hook and `keytool`
+recipe.
 
 ## Generated API and threading
 

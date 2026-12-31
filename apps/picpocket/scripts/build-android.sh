@@ -47,4 +47,13 @@ cd "$APP_DIR/android"
   -Dkotlin.daemon.jvmargs="-Xmx768m -XX:MaxMetaspaceSize=384m" \
   --no-daemon --console=plain
 
-echo "APK: $APP_DIR/android/app/build/outputs/apk/release/app-release.apk"
+APK="$APP_DIR/android/app/build/outputs/apk/release/app-release.apk"
+echo "APK: $APK"
+
+mkdir -p "$APP_DIR/dist"
+cp "$APK" "$APP_DIR/dist/app-release.apk"
+PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m droidpy checksums \
+  "$REPO_ROOT/examples/icrawler_core/dist/icrawler_core-0.1.0-android.aar" \
+  "$APP_DIR/dist/app-release.apk" \
+  -o "$APP_DIR/dist/SHA256SUMS"
+echo "Checksums: $APP_DIR/dist/SHA256SUMS"

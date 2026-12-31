@@ -43,6 +43,10 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: python -m droidpy bind -p examples/hello_core --abis ${{ matrix.abi }}
+      - name: Generate checksums
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m droidpy checksums examples/hello_core/dist/hello_core-0.1.0-android.aar -o examples/hello_core/dist/SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
           name: hello_core-aar-${{ matrix.abi }}

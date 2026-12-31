@@ -58,4 +58,15 @@ echo "==> Building ReadLater APK ($VARIANT, $ABI)"
 cd "$APP_DIR"
 ./gradlew ":app:$TASK" -Pabi="$ABI" --no-daemon --console=plain
 
-echo "APK: $APP_DIR/app/build/outputs/apk/$VARIANT/$APK_NAME"
+APK="$APP_DIR/app/build/outputs/apk/$VARIANT/$APK_NAME"
+echo "APK: $APK"
+
+if [ "$VARIANT" = "release" ]; then
+  mkdir -p "$APP_DIR/dist"
+  cp "$APK" "$APP_DIR/dist/$APK_NAME"
+  PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m droidpy checksums \
+    "$REPO_ROOT/examples/trafilatura_core/dist/trafilatura_core-0.1.0-android.aar" \
+    "$APP_DIR/dist/$APK_NAME" \
+    -o "$APP_DIR/dist/SHA256SUMS"
+  echo "Checksums: $APP_DIR/dist/SHA256SUMS"
+fi

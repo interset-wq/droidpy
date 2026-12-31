@@ -19,6 +19,7 @@ from droidpy.runtime_artifact import (  # noqa: E402
     feature_metadata,
     load_runtime_metadata,
     render_runtime_host_java,
+    rewrite_deterministic_aar,
     runtime_aar_name,
     runtime_classifier,
     stamp_feature_aar,
@@ -112,6 +113,42 @@ class RuntimeArtifactTests(unittest.TestCase):
                 descriptor = json.loads(archive.read("META-INF/droidpy/feature.json"))
                 self.assertEqual(descriptor["runtime_version"], "0.1.0")
                 self.assertEqual(descriptor["kind"], "feature")
+
+    def test_rewrite_deterministic_aar_is_bit_identical(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            nested = _zip_bytes({"B.class": b"b", "A.class": b"a"})
+            outputs = []
+            for index, order in enumerate((
+                ["z.txt", "classes.jar", "a.txt"],
+                ["a.txt", "z.txt", "classes.jar"],
+            )):
+                source = root / f"source-{index}.aar"
+                with zipfile.ZipFile(source, "w") as archive:
+                    for item in order:
+                        info = zipfile.ZipInfo(item, (2026, 1, 1 + index, 12, 0, 0))
+                        info.compress_type = zipfile.ZIP_DEFLATED if item != "a.txt" else zipfile.ZIP_STORED
+                        info.external_attr = 0o600 << 16
+                        data = nested if item == "classes.jar" else item.encode("ascii")
+                        archive.writestr(info, data)
+                destination = root / f"normalized-{index}.aar"
+                rewrite_deterministic_aar(
+                    source,
+                    destination,
+                    extra_entries={"META-INF/droidpy/feature.json": b"{}\n"},
+                )
+                outputs.append(destination.read_bytes())
+            self.assertEqual(outputs[0], outputs[1])
+            normalized = root / "normalized-0.aar"
+            with zipfile.ZipFile(normalized) as archive:
+                names = archive.namelist()
+                self.assertEqual(names, sorted(names))
+                for info in archive.infolist():
+                    self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
+                with zipfile.ZipFile(__import__("io").BytesIO(archive.read("classes.jar"))) as jar:
+                    self.assertEqual(jar.namelist(), ["A.class", "B.class"])
+                    for info in jar.infolist():
+                        self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
 
     def test_payload_installer_supports_wheel_files_modes(self):
         source = (ROOT / "droidpy" / "runtime" / "android" / "java" /

@@ -66,7 +66,7 @@ The script:
 2. Copies `ytdlp_core-0.1.0-android.aar` into `android/app/libs/` (gitignored).
 3. Runs `flutter pub get` and `flutter build apk --release --target-platform android-arm64|android-x64`.
 
-`android/app/build.gradle.kts` derives `androidAbi` from Flutter's `target-platform` property, applies it to `abiFilters` and `packaging.jniLibs.excludes`, and enables `useLegacyPackaging = true` so the droidpy runtime's native modules are extracted to `nativeLibraryDir`. The library manifest merges `INTERNET` plus the generated extras manifest (`DroidpyFileProvider`, `DroidpyForegroundService`, foreground-service/notification permissions); the app manifest only adds `usesCleartextTraffic="true"` for the loopback API. No per-app `FileProvider`, `file_paths.xml` or `androidx.core` dependency remains.
+`android/app/build.gradle.kts` derives `androidAbi` from Flutter's `target-platform` property, applies it to `abiFilters` and `packaging.jniLibs.excludes`, enables `useLegacyPackaging = true` so the droidpy runtime's native modules are extracted to `nativeLibraryDir`, and honors `DROIDPY_RELEASE_*` signing variables (falling back to the debug key for demos; see [docs/release.md](../../docs/release.md)). Release builds copy the APK to `dist/app-release.apk` with `dist/SHA256SUMS`. The library manifest merges `INTERNET` plus the generated extras manifest (`DroidpyFileProvider`, `DroidpyForegroundService`, foreground-service/notification permissions); the app manifest only adds `usesCleartextTraffic="true"` for the loopback API. No per-app `FileProvider`, `file_paths.xml` or `androidx.core` dependency remains.
 
 ### Tests
 
