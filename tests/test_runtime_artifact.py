@@ -330,6 +330,12 @@ class BuildMetadataTests(unittest.TestCase):
             self.assertEqual(result.metadata["runtime_engine"], "droidpy")
             self.assertIsNotNone(result.metadata["runtime_version"])
             self.assertEqual(result.metadata["payloads"][0]["payload_id"], "cp314-arm64-v8a-test")
+            sbom_path = root / "dist" / "hello_core-0.1.0-android.cdx.json"
+            notice_path = root / "dist" / "hello_core-0.1.0-android.NOTICE"
+            self.assertTrue(sbom_path.is_file())
+            self.assertTrue(notice_path.is_file())
+            self.assertEqual(json.loads(sbom_path.read_text(encoding="utf-8"))["bomFormat"], "CycloneDX")
+            self.assertIn("hello_core 0.1.0 NOTICE", notice_path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

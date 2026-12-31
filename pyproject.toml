@@ -23,7 +23,7 @@ droidpy = "droidpy.cli:main"
 include = ["droidpy*"]
 
 [tool.setuptools.package-data]
-droidpy = ["templates/gradle-wrapper/*", "templates/gradle-wrapper/gradle/wrapper/*"]
+droidpy = ["templates/gradle-wrapper/*", "templates/gradle-wrapper/gradle/wrapper/*", "advisories.json"]
 "droidpy.runtime" = [
     "*.py",
     "android/c/*",

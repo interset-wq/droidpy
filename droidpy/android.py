@@ -38,6 +38,7 @@ from .runtime_artifact import (
     stamp_feature_aar,
     validate_runtime_for,
 )
+from .supply_chain import write_supply_chain
 from .templates import (
     render_bridge_java,
     render_consumer_rules,
@@ -684,6 +685,7 @@ def build_runtime_artifact(
     metadata_path.write_text(
         json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+    write_supply_chain(metadata, metadata_path)
     return aar, metadata_path, metadata
 
 
@@ -868,4 +870,5 @@ def build_android(
     metadata_path.write_text(
         json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+    write_supply_chain(metadata, metadata_path)
     return BuildResult(aar=destination, metadata_path=metadata_path, metadata=metadata, workspace=workspace)

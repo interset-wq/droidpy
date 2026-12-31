@@ -383,9 +383,26 @@ exhausted on hardware.
         (`20,836,921 B`) verified with `apksigner` and its `dist/SHA256SUMS`
         verified with `droidpy checksums --verify`; offline suite: 199 passed,
         5 skipped.
-- [ ] **Supply chain**: generate SBOM (SPDX or CycloneDX) and license/NOTICE
+- [x] **Supply chain**: generate SBOM (SPDX or CycloneDX) and license/NOTICE
       summaries from the selected wheels per artifact; add an offline CVE
       check to the release checklist or CI.
+      - [x] `droidpy bind`/`runtime build` write deterministic CycloneDX 1.5
+        `<stem>.cdx.json` SBOMs and `<stem>.NOTICE` license summaries from
+        artifact metadata and selected wheel hashes; `droidpy sbom` regenerates
+        them for existing artifacts.
+      - [x] `droidpy audit <artifact> [--advisory-db FILE]` matches selected
+        wheel versions against the bundled starter `droidpy/advisories.json`
+        or a local export; `build-aar` runs it in CI and the release checklist
+        requires refreshing the offline advisory database and auditing release
+        artifacts.
+      - Verified 2026-12-31: SBOM/NOTICE generated for the existing
+        `trafilatura_core`, `aiohttp_core`, `icrawler_core`, `ytdlp_core` and
+        `hello_core` artifacts; trafilatura SBOM has 14 components with
+        deterministic serial; `droidpy audit` reported 13/13/14/2/0 packages
+        checked and no matches against the 4 starter advisories; unit tests
+        cover deterministic SBOM serials, wheel hash properties, NOTICE
+        summaries, version matching, synthetic vulnerable versions, invalid
+        databases and CLI exit codes; offline suite: 203 passed, 5 skipped.
 - [ ] **CI matrix**: compile at least one example app per UI stack (Flutter,
       Expo, Kotlin Compose) in CI with hosted toolchains where possible;
       keep device/emulator smoke as self-hosted gates and expand them to the

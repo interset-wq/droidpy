@@ -96,6 +96,16 @@ versions of the examples and apps are independent of the tool version.
   rejects collisions when two features bundle the same original library name.
   `droidpy wheel verify` accepts bundled libraries referenced by DT_NEEDED.
 
+- Supply-chain artifacts: every `droidpy bind`/`runtime build` now writes a
+  deterministic CycloneDX 1.5 SBOM (`<stem>.cdx.json`) and license/NOTICE
+  summary (`<stem>.NOTICE`) beside the metadata sidecar from the selected
+  wheels, including wheel SHA-256 properties and runtime components. Added
+  `droidpy sbom` (regenerate SBOM/NOTICE for existing artifacts) and
+  `droidpy audit` (offline advisory matching against the bundled starter
+  `droidpy/advisories.json` or `--advisory-db FILE`); the `build-aar` CI job
+  audits each built AAR. Verified on the existing trafilatura/aiohttp/
+  icrawler/ytdlp/hello artifacts (no advisory matches; CycloneDX SBOM and
+  NOTICE generated).
 - Release engineering for reproducible artifacts and signing:
   AARs emitted by `droidpy bind`/`runtime build` and stamped shared-runtime
   feature AARs are rewritten with sorted entries, fixed timestamps/permissions

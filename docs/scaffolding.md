@@ -61,7 +61,9 @@ The script runs `droidpy bind -p . --abis <abi>`, copies
 `:app:assembleRelease` or `:app:assembleDebug` with `-Pabi=<abi>`. Gradle
 writes `local.properties` from `ANDROID_HOME`/`ANDROID_SDK_ROOT` when needed.
 For release builds the script copies the APK to `dist/app-release.apk` and
-writes `dist/SHA256SUMS` for the AAR and APK (`droidpy checksums`).
+writes `dist/SHA256SUMS` for the AAR and APK (`droidpy checksums`). Each
+`droidpy bind` also writes `dist/<artifact>.cdx.json` (CycloneDX SBOM) and
+`dist/<artifact>.NOTICE` (license summary) next to the artifact metadata.
 
 Release signing uses real key material when the four `DROIDPY_RELEASE_*`
 variables are provided (environment, `-P` Gradle property or root

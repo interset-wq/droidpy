@@ -41,8 +41,11 @@ version.
    commit (`device-smoke` and `emulator-smoke` via `workflow_dispatch`) and
    confirm both are green; the nightly `device-smoke` schedule covers the
    week before tagging. Verify `SHA256SUMS` for the release artifacts
-   (`python3 -m droidpy checksums --verify dist/SHA256SUMS`) and compare two
-   clean AAR builds with `scripts/verify-reproducible.sh` where applicable.
+   (`python3 -m droidpy checksums --verify dist/SHA256SUMS`), audit every
+   release AAR/APK metadata sidecar with `droidpy audit` against the refreshed
+   offline advisory database, review the generated `.cdx.json`/`.NOTICE`
+   summaries, and compare two clean AAR builds with
+   `scripts/verify-reproducible.sh` where applicable.
 6. Commit the release, tag it `v<version>` (for example `v0.2.0`), and push
    the tag.
 7. Create a GitHub release from the tag. The `publish` workflow checks that the
@@ -66,6 +69,40 @@ version.
   runner with an authorized `arm64-v8a` device attached; it runs nightly, on
   `workflow_dispatch`, and on release publication, and skips with a notice
   when no arm64 device is present.
+
+## Supply chain artifacts
+
+Every successful `droidpy bind` or `droidpy runtime build` writes two extra
+files next to the metadata sidecar, generated from the selected wheels recorded
+in that metadata:
+
+- `<artifact-stem>.cdx.json`: deterministic CycloneDX 1.5 SBOM with the
+  artifact component/hash, CPython component, every third-party wheel package
+  with license and wheel SHA-256 properties, and a dependency edge from the
+  artifact to its components; the serial number is derived from the artifact
+  identity and hash so rebuilding identical inputs produces an identical SBOM.
+- `<artifact-stem>.NOTICE`: plain-text license summary with artifact/hash,
+  payload ids, runtime components (CPython, OpenSSL, SQLite, zlib, expat,
+  bzip2, XZ, Zstandard) and each selected wheel's version, license, license
+  classifiers and SHA-256.
+
+For existing artifacts, regenerate or inspect them with:
+
+```bash
+droidpy sbom dist/core-0.1.0-android.aar
+# writes dist/core-0.1.0-android.cdx.json and .NOTICE
+droidpy sbom dist/core-0.1.0-android.json -o out/core.cdx.json --notice out/core.NOTICE
+```
+
+`droidpy audit <artifact.aar|metadata.json> [--advisory-db FILE] [--json]`
+checks the selected wheel versions against an offline advisory list. The
+bundled `droidpy/advisories.json` is a small starter list (currently known
+historical issues for urllib3, requests, PyYAML and cryptography) and is not a
+complete CVE feed: refresh it or point `--advisory-db` at a local export from
+your vulnerability scanner/OSV mirror before release. The command exits
+non-zero on a match; `build-aar` runs it for both `hello_core` ABIs. The
+artifact-specific SBOM/NOTICE files and `SHA256SUMS` are uploaded with the
+release artifacts.
 
 ## Artifact checksums
 

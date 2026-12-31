@@ -37,6 +37,14 @@ from .runtime_artifact import (
     runtime_classifier,
 )
 from .scaffold import scaffold_project
+from .supply_chain import (
+    SupplyChainError,
+    audit_artifact,
+    load_artifact_metadata,
+    render_cyclonedx_sbom,
+    render_notice,
+    supply_chain_paths,
+)
 from .wheel import build_index, build_recipe, verify_wheel
 from .wheel_recipes import RecipeError, find_recipe
 
@@ -163,6 +171,9 @@ def _cmd_bind(args: argparse.Namespace) -> int:
     except BindingError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    except SupplyChainError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     except RuntimeArtifactError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -171,9 +182,12 @@ def _cmd_bind(args: argparse.Namespace) -> int:
         return 1
     metadata = result.metadata
     print()
+    sbom_path, notice_path = supply_chain_paths(result.metadata_path)
     print(f"Built {config.name} {config.version} for Android")
     print(f"  AAR       : {result.aar}")
     print(f"  Metadata  : {result.metadata_path}")
+    print(f"  SBOM      : {sbom_path}")
+    print(f"  NOTICE    : {notice_path}")
     print(f"  Size      : {_format_size(metadata['size_bytes'])}")
     print(f"  ABIs      : {', '.join(metadata['abis']) or '(none detected)'}")
     print(f"  Python    : {metadata['python_version']} (build: {metadata['build_python']})")
@@ -446,6 +460,66 @@ def _cmd_checksums(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sbom(args: argparse.Namespace) -> int:
+    try:
+        metadata, metadata_path, _ = load_artifact_metadata(args.artifact)
+    except SupplyChainError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    default_sbom, default_notice = supply_chain_paths(metadata_path)
+    sbom_path = Path(args.output).expanduser() if args.output else default_sbom
+    if args.notice:
+        notice_path = Path(args.notice).expanduser()
+    elif args.output:
+        stem = sbom_path.name
+        if stem.endswith(".cdx.json"):
+            stem = stem[: -len(".cdx.json")]
+        else:
+            stem = sbom_path.stem
+        notice_path = sbom_path.with_name(stem + ".NOTICE")
+    else:
+        notice_path = default_notice
+    sbom_path.parent.mkdir(parents=True, exist_ok=True)
+    notice_path.parent.mkdir(parents=True, exist_ok=True)
+    sbom_path.write_text(
+        json.dumps(render_cyclonedx_sbom(metadata), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    notice_path.write_text(render_notice(metadata), encoding="utf-8")
+    print(f"SBOM: {sbom_path}")
+    print(f"NOTICE: {notice_path}")
+    return 0
+
+
+def _cmd_audit(args: argparse.Namespace) -> int:
+    try:
+        result = audit_artifact(args.artifact, args.advisory_db)
+    except SupplyChainError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        print(
+            f"Audited {result['name']} {result['version']}: "
+            f"{result['packages']} package(s), "
+            f"{result['advisoryDbEntries']} offline advisory entries"
+        )
+        for finding in result["findings"]:
+            print(
+                f"  {finding['id']}  {finding['package']} {finding['version']} "
+                f"(affected {finding['affected']}, fixed {finding['fixed']}): "
+                f"{finding['summary']}"
+            )
+    if result["findings"]:
+        if not args.json:
+            print(f"FAILED: {len(result['findings'])} advisory match(es)", file=sys.stderr)
+        return 1
+    if not args.json:
+        print("OK: no offline advisories matched")
+    return 0
+
+
 def _cmd_publish(args: argparse.Namespace) -> int:
     try:
         result = publish_artifact(
@@ -492,9 +566,12 @@ def _cmd_runtime_build(args: argparse.Namespace) -> int:
     except (RuntimeArtifactError, BuildError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    sbom_path, notice_path = supply_chain_paths(metadata_path)
     print(f"Built shared droidpy runtime {metadata['runtime_version']}")
     print(f"  AAR        : {aar}")
     print(f"  Metadata   : {metadata_path}")
+    print(f"  SBOM       : {sbom_path}")
+    print(f"  NOTICE     : {notice_path}")
     print(f"  Size       : {_format_size(metadata['size_bytes'])}")
     print(f"  Classifier : {metadata['classifier']}")
     print(f"  Python     : {metadata['python_version']} (build: {metadata['build_python']})")
@@ -651,6 +728,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="base directory for relative entries (default: output/checksum directory)",
     )
     checksums.set_defaults(func=_cmd_checksums)
+
+    sbom = subparsers.add_parser(
+        "sbom", help="generate a CycloneDX SBOM and NOTICE summary for an artifact"
+    )
+    sbom.add_argument("artifact", help="AAR file or metadata JSON sidecar")
+    sbom.add_argument("-o", "--output", help="SBOM output path (default: next to metadata)")
+    sbom.add_argument("--notice", help="NOTICE output path (default: next to SBOM)")
+    sbom.set_defaults(func=_cmd_sbom)
+
+    audit = subparsers.add_parser(
+        "audit", help="check artifact wheels against an offline advisory database"
+    )
+    audit.add_argument("artifact", help="AAR file or metadata JSON sidecar")
+    audit.add_argument(
+        "--advisory-db",
+        help="offline advisory JSON file (default: bundled droidpy/advisories.json)",
+    )
+    audit.add_argument("--json", action="store_true", help="print JSON results")
+    audit.set_defaults(func=_cmd_audit)
 
     publish = subparsers.add_parser(
         "publish", help="publish an AAR and generated POM to a Maven repository"

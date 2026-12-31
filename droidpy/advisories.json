@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-31",
+  "notes": "Starter offline advisory list for droidpy's own release checks. It is not an exhaustive vulnerability feed; update it or pass --advisory-db with a local export from your scanner/OSV mirror before release.",
+  "advisories": [
+    {
+      "id": "CVE-2024-37891",
+      "package": "urllib3",
+      "affected": "<2.2.2",
+      "fixed": "2.2.2",
+      "summary": "Proxy-Authorization header leak on cross-origin redirects",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-37891"
+    },
+    {
+      "id": "CVE-2024-35195",
+      "package": "requests",
+      "affected": "<2.32.0",
+      "fixed": "2.32.0",
+      "summary": "verify=False session setting reused after the first request",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-35195"
+    },
+    {
+      "id": "CVE-2020-14343",
+      "package": "PyYAML",
+      "affected": "<5.4",
+      "fixed": "5.4",
+      "summary": "Unsafe YAML deserialization can execute arbitrary code",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-14343"
+    },
+    {
+      "id": "CVE-2023-49083",
+      "package": "cryptography",
+      "affected": "<41.0.7",
+      "fixed": "41.0.7",
+      "summary": "NULL dereference when loading PKCS#7 certificates",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-49083"
+    }
+  ]
+}
