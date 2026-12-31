@@ -236,8 +236,11 @@ Current state (2026-12-31); full logs and historical results are in
 
 - Offline test suite: 205 passed, 5 skipped. Live preflight: 16 passed.
 - PyPI: `droidpy` 1.0.0 released 2026-12-31 via the GitHub release /
-  `publish` flow; the previous 0.2.0 release (wheel SHA-256
-  `7811d3b64544...`, sdist `b1bbb29fc9ed...`) was published the same day.
+  `publish` flow (wheel SHA-256
+  `3599f47334255a678d8de9f5bcbefc145131abb3264c71355fecc0455ee8532b`,
+  sdist `4da8b58d417d9468646b519a7f1e2706de6fe98a6a77bf1cdbbf66ba56da7ae6`);
+  the previous 0.2.0 release (wheel SHA-256 `7811d3b64544...`, sdist
+  `b1bbb29fc9ed...`) was published earlier the same day.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,
   extras, HTTP), `fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`,
   `trafilatura_core` (typed `ReadClient`, offline HTML and a real URL fetch),
