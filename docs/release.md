@@ -63,6 +63,9 @@ version.
 
 ## CI runners
 
+- `app-builds` runs on GitHub-hosted runners and compiles one single-ABI
+  (`x86_64`) release APK per UI stack: PocketTube (Flutter), PicPocket (Expo)
+  and ReadLater (Kotlin Compose), verifying checksums and offline advisories.
 - `emulator-smoke`: set `DROIDPY_EMULATOR_RUNNER_JSON` to a self-hosted Linux
   runner with KVM; hosted runners skip the emulator steps with a notice.
 - `device-smoke`: set `DROIDPY_DEVICE_RUNNER_JSON` to a self-hosted Linux

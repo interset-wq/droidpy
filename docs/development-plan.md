@@ -403,18 +403,39 @@ exhausted on hardware.
         cover deterministic SBOM serials, wheel hash properties, NOTICE
         summaries, version matching, synthetic vulnerable versions, invalid
         databases and CLI exit codes; offline suite: 203 passed, 5 skipped.
-- [ ] **CI matrix**: compile at least one example app per UI stack (Flutter,
-      Expo, Kotlin Compose) in CI with hosted toolchains where possible;
-      keep device/emulator smoke as self-hosted gates and expand them to the
-      new examples.
+- [x] **CI matrix**: compile at least one example app per UI stack (Flutter,
+      Expo, Kotlin Compose) in hosted CI.
+      - [x] Added `.github/workflows/app-builds.yml`: three hosted jobs build
+        single-ABI `x86_64` release APKs through the existing scripts for
+        PocketTube/Flutter (`ytdlp_core`), PicPocket/Expo/React Native
+        (`icrawler_core`) and ReadLater/Kotlin Compose (`trafilatura_core`),
+        verify each app `SHA256SUMS` with `droidpy checksums --verify`, run
+        `droidpy audit` on the corresponding AAR, and upload the APK plus
+        checksums. ReadLater uses setup-python 3.14/JDK 17/Android SDK 36/NDK
+        28.2.13676358; PocketTube adds Flutter 3.50.1; PicPocket adds Node 24
+        and Yarn cache and regenerates the Android project with Expo prebuild
+        from a clean checkout.
+      - Verified 2026-12-31 locally on `x86_64` release builds: ReadLater
+        21,258,257 B APK, PocketTube 21,086,042 B APK, PicPocket 29,376,726 B
+        APK (from a removed `android/` directory); all three `SHA256SUMS`
+        verified and all three AARs audited with no advisory matches. Hosted
+        GitHub Actions run `52939027409` passed all three jobs (ReadLater
+        2m55s, PocketTube 4m48s, PicPocket 7m28s).
+- [ ] **Self-hosted app smoke**: keep the device/emulator smoke workflows as
+      self-hosted gates and expand them from the `hello_core` consumer to the
+      app examples. Blocked on registering `DROIDPY_DEVICE_RUNNER_JSON` and
+      `DROIDPY_EMULATOR_RUNNER_JSON` runners; the app flows remain covered by
+      the local verification matrix and are part of the P4.5 gate below.
 - [ ] **Performance**: record cold/warm start, payload extraction, bridge
       call and AAR size for new examples; optimize the startup hot path
       (payload copy, optional stdlib trimming) without regressing correctness;
       update `docs/benchmarks.md`.
 - [ ] **v1.0 readiness gate**: all examples and apps build and pass their
       verified flows on the arm64 device and x86_64 emulator API 29/36 as
-      applicable; docs reflect verified vs unverified; release checklist and
-      changelog complete; tag v1.0.0 only with explicit user approval.
+      applicable; expand the self-hosted device/emulator smoke workflows to
+      the app examples and run them; docs reflect verified vs unverified;
+      release checklist and changelog complete; tag v1.0.0 only with explicit
+      user approval.
 
 Exit: v1.0.0 released with a green verification matrix, reproducible-enough
 build notes, SBOM/checksums, and no known P0/P1 compatibility blockers.

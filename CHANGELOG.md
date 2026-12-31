@@ -7,6 +7,12 @@ versions of the examples and apps are independent of the tool version.
 
 ### Added
 
+- Hosted CI app-build matrix (`.github/workflows/app-builds.yml`): compiles
+  single-ABI `x86_64` release APKs for all three UI stacks with the existing
+  droidpy build scripts -- PocketTube (Flutter/ytdlp_core), PicPocket
+  (Expo/React Native/icrawler_core) and ReadLater (Kotlin Compose/
+  trafilatura_core) -- then verifies each `SHA256SUMS` file and audits the
+  corresponding AAR against the offline advisory database.
 - Kotlin-first typed bindings via `[bind] language = "java" | "kotlin" |
   "both"` (default `"java"`). `kotlin` emits Kotlin `object` clients with
   `suspend fun <name>Await(...)` wrappers alongside `CompletableFuture`

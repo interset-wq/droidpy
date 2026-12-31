@@ -226,7 +226,7 @@ Flet reuse notes and the package compat list are in
 Current state (2026-12-31); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
-- Offline test suite: 193 passed, 5 skipped. Live preflight: 16 passed.
+- Offline test suite: 203 passed, 5 skipped. Live preflight: 16 passed.
 - PyPI: `droidpy` 0.2.0 published 2026-12-31 (wheel SHA-256
   `7811d3b64544...`, sdist `b1bbb29fc9ed...`) via the `publish` workflow.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,
@@ -343,8 +343,8 @@ recipes/        # native wheel recipes + C libraries
 docs/           # bindings, background-work, platform, shared-runtime,
                 # wheel-recipes, migration, release, troubleshooting, benchmarks
 tests/          # unit tests + android-consumer + dual-core-consumer
-.github/workflows/  # tests, preflight-live, build-aar, emulator-smoke,
-                    # wheel-farm, publish
+.github/workflows/  # tests, preflight-live, build-aar, app-builds,
+                    # emulator-smoke, device-smoke, wheel-farm, publish
 ```
 
 Pipeline: `droidpy.toml` + `src/<module>/` -> `droidpy bind` ->
@@ -358,9 +358,12 @@ python3 -m unittest discover -s tests     # offline suite
 ./scripts/ci-emulator-smoke.sh --avd notes_test --abi x86_64
 ```
 
-CI workflows: `tests` (host tests on 3.12/3.14, CJK check, Flutter, Expo),
-`preflight-live` (network tests), `build-aar` (`hello_core` single-ABI builds),
-`emulator-smoke` (skipped on runners without KVM; set
+CI workflows: `tests` (host tests on 3.12/3.14, CJK check, Flutter unit/analyze
+checks, Expo typecheck), `preflight-live` (network tests), `build-aar`
+(`hello_core` single-ABI builds), `app-builds` (single-ABI x86_64 release APK
+builds for PocketTube/Flutter, PicPocket/Expo and ReadLater/Kotlin Compose with
+checksum and offline-advisory verification), `emulator-smoke` (skipped on
+runners without KVM; set
 `DROIDPY_EMULATOR_RUNNER_JSON` for a self-hosted KVM runner),
 `device-smoke` (nightly and release-gate arm64 device check; set
 `DROIDPY_DEVICE_RUNNER_JSON` for a self-hosted runner with a device),
