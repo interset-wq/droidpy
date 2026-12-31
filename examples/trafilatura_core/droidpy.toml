@@ -32,6 +32,7 @@ compile_sdk = 36
 python_version = "3.14"
 
 [python]
+wheel_files = "extract"
 wheelhouse = "wheels"
 requirements = [
   "trafilatura==2.4.0",

@@ -113,6 +113,14 @@ class RuntimeArtifactTests(unittest.TestCase):
                 self.assertEqual(descriptor["runtime_version"], "0.1.0")
                 self.assertEqual(descriptor["kind"], "feature")
 
+    def test_payload_installer_supports_wheel_files_modes(self):
+        source = (ROOT / "droidpy" / "runtime" / "android" / "java" /
+                  "io" / "github" / "intersetwq" / "droidpy" / "runtime" /
+                  "DroidpyPayload.java").read_text(encoding="utf-8")
+        self.assertIn("wheel_files", source)
+        self.assertIn(".wheel_files", source)
+        self.assertIn("Unsupported wheel_files mode", source)
+
     def test_shared_codegen_uses_runtime_host(self):
         config = load_config(ROOT / "examples" / "hello_core")
         info = {

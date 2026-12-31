@@ -23,7 +23,10 @@ the extractor is pure Python apart from `lxml`.
     built from the repository recipe `recipes/regex` (with a `clock_gettime`
     patch for Android API 24).
 - Other dependencies are pure-Python wheels resolved from PyPI by
-  `droidpy bind`.
+  `droidpy bind`. The project opts into `[python] wheel_files = "extract"`,
+  so those wheels are unpacked into the payload's `site-packages` directory
+  on first start and `trafilatura` can read its data files from the
+  filesystem.
 
 ## Build
 
@@ -84,10 +87,10 @@ bad URL (`ftp:`, missing host, control characters) or oversized input ->
   included, images and links disabled, and metadata from
   `trafilatura.extract_metadata`.
 - trafilatura reads `settings.cfg` from `Path(__file__).parent` at import
-  time, which fails when a pure wheel is imported from a zip archive on
-  `sys.path` (the droidpy runtime layout). The core loads `settings.cfg`
-  with `importlib.resources` into a `ConfigParser` and passes it explicitly to
-  `extract()`/`fetch_url()`.
+  time. Earlier examples worked around the zip-import layout by loading the
+  file with `importlib.resources` into a `ConfigParser`; with
+  `[python] wheel_files = "extract"` the pure wheels live on the filesystem
+  and the core calls `trafilatura` unmodified.
 - `trafilatura` is imported lazily, so host unit tests use a fake module and
   service startup stays cheap.
 
@@ -105,8 +108,16 @@ Verified on 2026-12-30 with the 0.2.0 self-hosted runtime (CPython 3.14.8):
   sample HTML into `The Quiet Craft of Reading on Paper` / Maya Linwood /
   Field Notes / `['reading', 'notebooks']` / 1,959 chars of Markdown,
   including when trafilatura was imported directly from its `.whl` zip.
-- Self-contained AAR sizes: `arm64-v8a` 20,232,540 B (19.29 MiB),
-  `x86_64` 20,867,995 B (19.90 MiB).
+- Self-contained AAR sizes (P1.1 extracted mode): `arm64-v8a` 20,233,638 B
+  (19.30 MiB), `x86_64` 20,869,118 B (19.90 MiB).
+- Extracted pure-wheel mode (2026-12-31): on the arm64 device and `x86_64`
+  API 36 emulator, the runtime unpacked all 14 wheels into
+  `payloads/<id>/site-packages` (7,353,756 B / 7,353,742 B), trafilatura
+  imported unmodified, and ReadLater's offline sample passed with
+  `READLATER_SAMPLE_RESULT: PASS title=The Quiet Craft of Reading on Paper
+  chars=1959`. First-start extraction took 699 ms on arm64 and 31.9 s on the
+  software-emulated x86_64 emulator (warm reuse 0 ms / 128 ms). The earlier
+  `ConfigParser`/`importlib.resources` workaround is no longer needed.
 
 ## Tests
 

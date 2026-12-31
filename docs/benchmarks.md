@@ -12,7 +12,8 @@ Measurement targets:
 - Emulator: `notes_test` AVD, Android 16 / API 36, `x86_64`, software
   emulation (`swiftshader_indirect`) unless noted.
 - Toolchain: droidpy 0.1.0-era `main` at M6.5 (2026-12-30), Python 3.14.8
-  unless a 3.13 build is listed.
+  unless a 3.13 build is listed; P1.1 measurements use the 0.2.0-era `main`
+  on 2026-12-31.
 
 ## Self-contained AAR sizes (M6.5)
 
@@ -28,6 +29,41 @@ Measurement targets:
 `fastapi_v2` measured 15,653,350 B with the same inputs resolved only through
 the local PEP 503 index. The size floor is dominated by CPython plus OpenSSL
 and SQLite; bundled native wheels add the rest.
+
+## Pure-wheel extraction mode (P1.1, 2026-12-31)
+
+`[python] wheel_files = "extract"` unpacks all 14 payload wheels (app wheel,
+`lxml`/`regex` native wheels plus the pure-Python dependencies) into the
+payload's `site-packages` directory on first start. These are the measured
+costs for the updated `trafilatura_core` / ReadLater release builds:
+
+| Metric | arm64 device | `x86_64` emulator |
+| --- | --- | --- |
+| Extracted wheels | 14 | 14 |
+| `site-packages` size | 7,353,756 B (7.01 MiB) | 7,353,742 B (7.01 MiB) |
+| Payload copy/verify, fresh start | 63 ms | 249 ms |
+| Python initialization, fresh start | 1,455 ms | 71,504 ms |
+| Extraction inside fresh initialization | 699 ms | 31,904 ms |
+| Python initialization, warm start (reused tree) | 817 ms | 16,288 ms |
+| Extraction on warm start | 0 ms | 128 ms |
+| Offline sample extraction (`ReadClient.extractHtml`) | PASS, 1,959 chars | PASS, 1,959 chars |
+| Self-contained AAR (`trafilatura_core`) | 20,233,638 B (19.30 MiB) | 20,869,118 B (19.90 MiB) |
+| Release APK (ReadLater) | 26,642,161 B (25.41 MiB) | 27,277,881 B (26.02 MiB) |
+
+Notes:
+
+- Timings are wall-clock differences between the `DroidpyBridge` payload log
+  line and the `Python initialized` log line on the same process; software
+  emulation is noisy (the emulator's warm payload verify was 368 ms versus
+  249 ms cold).
+- The first emulator `ReadLater` sample tap took about 27 s after warm
+  initialization; the app's extraction timeout remains 300 s. The arm64
+  offline sample completed normally after the tap.
+- `site-packages` is private app storage in addition to the copied payload
+  wheels; the compressed AAR/APK sizes stay essentially unchanged because the
+  same wheels are packaged and simply unpacked once at runtime. Stale payload
+  directories are deleted on upgrade, so extracted storage is bounded by the
+  current payload.
 
 ## Shared runtime sizes (M6.5)
 
@@ -90,7 +126,7 @@ small-machine Gradle settings used for the 8 GB build host.
 
 ## Test and CI timings
 
-- Offline host suite at M7 (trafilatura example added): 158 passed, 5 skipped (~25 s locally); at M6.5: 140 passed, 5 skipped (~18 s locally).
+- Offline host suite at P1.1 (2026-12-31): 165 passed, 5 skipped (~27 s locally); at M7: 158 passed, 5 skipped (~25 s locally); at M6.5: 140 passed, 5 skipped (~18 s locally).
 - Live preflight suite: 16 passed.
 - Local x86_64 emulator boot in earlier M1 checks: about 80 s.
 

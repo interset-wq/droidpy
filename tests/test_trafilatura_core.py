@@ -44,6 +44,7 @@ class FakeTrafilatura:
     metadata_error = False
     calls: list[dict] = []
     fetch_calls: list[str] = []
+    fetch_config: list[object] = []
 
     @classmethod
     def extract(cls, html: str, **kwargs):
@@ -68,6 +69,7 @@ class FakeTrafilatura:
     @classmethod
     def fetch_url(cls, url: str, config=None):
         cls.fetch_calls.append(url)
+        cls.fetch_config.append(config)
         return cls.fetch_result
 
 
@@ -99,12 +101,12 @@ class FakeTrafilaturaServiceTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self._real = service._trafilatura
         service._trafilatura = fake_module
-        service._trafilatura_config.cache_clear()
         FakeTrafilatura.text = "# Demo\n\nHello article"
         FakeTrafilatura.fetch_result = SAMPLE_HTML
         FakeTrafilatura.metadata_error = False
         FakeTrafilatura.calls = []
         FakeTrafilatura.fetch_calls = []
+        FakeTrafilatura.fetch_config = []
         self.token = "secret-token"
         self.port = service.start(self.tmp.name, self.token)
         self.base = f"http://127.0.0.1:{self.port}"
@@ -158,6 +160,7 @@ class FakeTrafilaturaServiceTests(unittest.TestCase):
         self.assertFalse(call["include_images"])
         self.assertFalse(call["include_links"])
         self.assertFalse(call["favor_recall"])
+        self.assertNotIn("config", call)
 
     def test_extract_html_mode_does_not_fetch(self):
         status, payload = request(
@@ -169,6 +172,7 @@ class FakeTrafilaturaServiceTests(unittest.TestCase):
         self.assertEqual(status, 200, payload)
         self.assertEqual(payload["article"]["title"], "Demo title")
         self.assertEqual(FakeTrafilatura.fetch_calls, [])
+        self.assertNotIn("config", FakeTrafilatura.fetch_config)
 
     def test_invalid_input_and_json(self):
         cases = [

@@ -82,7 +82,17 @@ python_version = "3.14"
 requirements = ["requests==2.32.3"]
 # wheelhouse = "wheels"               # local Android wheels
 # index_url = "index/simple"          # PEP 503 index (dir or URL)
+# wheel_files = "zip"                 # "zip" (default) or "extract"
 ```
+
+`[python] wheel_files` controls how pure-Python wheels are imported. The
+default `zip` keeps `.whl` archives on `sys.path`; `extract` atomically unpacks
+them on first start into the versioned payload directory
+(`filesDir/droidpy/payloads/<payload_id>/site-packages`), so libraries that
+read package data with `Path(__file__)` or `configparser.read()` work
+unmodified. Upgrades remove stale payload directories; see
+[docs/troubleshooting.md](docs/troubleshooting.md) and
+[docs/benchmarks.md](docs/benchmarks.md).
 
 Full options for typed bindings, extras, and the platform layer are in
 [docs/bindings.md](docs/bindings.md), [docs/background-work.md](docs/background-work.md),
@@ -182,7 +192,7 @@ Recipe details and the package compat list are in
 Current M7 state (2026-12-30); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
-- Offline test suite: 158 passed, 5 skipped. Live preflight: 16 passed.
+- Offline test suite: 165 passed, 5 skipped. Live preflight: 16 passed.
 - PyPI: `droidpy` 0.2.0 published 2026-12-31 (wheel SHA-256
   `7811d3b64544...`, sdist `b1bbb29fc9ed...`) via the `publish` workflow.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,
@@ -246,10 +256,11 @@ Not yet verified:
 - CPython 3.13 needs an external prefix; 3.14 downloads automatically.
 - Runtime constraints: no subprocesses, limited `multiprocessing`, no console,
   GIL, private app storage as `HOME`, bundled certifi CA set. Pure-Python
-  wheels are imported from zip archives on `sys.path`; package data must be
-  read through `importlib.resources` (see
-  `examples/trafilatura_core` for a library that reads its `settings.cfg`
-  through a configparser path).
+  wheels are imported from zip archives by default, so package data must be
+  read through `importlib.resources`; opt into `[python] wheel_files =
+  "extract"` to unpack them on first start and read data through filesystem
+  paths (see `examples/trafilatura_core` and
+  [docs/troubleshooting.md](docs/troubleshooting.md)).
 - GPL/AGPL dependencies are rejected. License inventory: [`NOTICE`](NOTICE).
 - `droidpy` 0.2.0 is published on PyPI (`pip install droidpy`, 2026-12-31);
   the earlier 0.1.0 release predates M5/M6.5 and used the legacy distribution

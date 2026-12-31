@@ -10,10 +10,7 @@ from __future__ import annotations
 import json
 import sys
 import threading
-from configparser import ConfigParser
-from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from importlib import resources
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -114,28 +111,6 @@ def _trafilatura_version() -> str:
         return ""
 
 
-@lru_cache(maxsize=1)
-def _trafilatura_config() -> ConfigParser | None:
-    """Load trafilatura's settings.cfg from a zipped pure-Python wheel.
-
-    The droidpy runtime imports pure wheels directly from .whl archives on
-    sys.path. trafilatura's import-time ``config.read(Path(__file__).parent /
-    "settings.cfg")`` cannot open a path inside a zip, so pass a ConfigParser
-    built with importlib.resources explicitly to extract()/fetch_url().
-    """
-    try:
-        text = resources.files("trafilatura").joinpath("settings.cfg").read_text(
-            encoding="utf-8"
-        )
-    except Exception:
-        return None
-    config = ConfigParser()
-    config.read_string(text)
-    if not config.has_option("DEFAULT", "MIN_EXTRACTED_SIZE"):
-        return None
-    return config
-
-
 def _optional_text(value: object) -> str | None:
     if value is None:
         return None
@@ -208,9 +183,6 @@ def _extract_document(html: str, url: str | None) -> Article:
         "include_links": False,
         "favor_recall": False,
     }
-    config = _trafilatura_config()
-    if config is not None:
-        options["config"] = config
     try:
         text = trafilatura.extract(html, **options)
     except Exception as error:
@@ -247,12 +219,8 @@ def extract(url: str) -> Article:
     """Download a URL with trafilatura and extract its main article."""
     clean_url = _validate_url(url)
     trafilatura = _trafilatura()
-    config = _trafilatura_config()
     try:
-        if config is not None:
-            html = trafilatura.fetch_url(clean_url, config=config)
-        else:
-            html = trafilatura.fetch_url(clean_url)
+        html = trafilatura.fetch_url(clean_url)
     except Exception as error:
         raise RuntimeError(f"could not download the page: {error}") from error
     if not isinstance(html, str) or not html.strip():

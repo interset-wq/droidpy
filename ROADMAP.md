@@ -657,6 +657,14 @@ one week before tagging.
 
 ## Post-0.2.0 development plan
 
+- P1.1 pure-wheel extraction (`[python] wheel_files = "extract"`) verified on
+  2026-12-31: `trafilatura_core` runs trafilatura unmodified from an extracted
+  `site-packages` tree (14 wheels, 7,353,756 B arm64 / 7,353,742 B x86_64);
+  arm64 fresh initialization 1,455 ms (699 ms extraction), warm 817 ms (0 ms);
+  `x86_64` emulator fresh 71.5 s (31.9 s extraction), warm 16.3 s; ReadLater
+  offline sample passed on both with `chars=1959`; offline suite 165 passed,
+  5 skipped.
+
 The follow-up work beyond the current M7 state (wheel package-data
 compatibility, more recipes and a published index, Kotlin-first bindings,
 platform extras, release engineering and the v1.0 gate) is tracked in

@@ -3,6 +3,19 @@
 All notable changes to `droidpy` are documented here. Artifact
 versions of the examples and apps are independent of the tool version.
 
+## [Unreleased]
+
+### Added
+
+- Opt-in pure-wheel extraction via `[python] wheel_files = "extract"` (the
+  default remains `"zip"`). The payload manifest records the mode, payload ids
+  include it, and the runtime atomically unpacks wheels into a versioned
+  `site-packages` directory with reuse and cleanup so libraries that read
+  package data through filesystem paths work unmodified.
+- `examples/trafilatura_core` now uses extracted pure wheels and no longer
+  needs the `ConfigParser`/`importlib.resources` workaround for trafilatura's
+  `settings.cfg`.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

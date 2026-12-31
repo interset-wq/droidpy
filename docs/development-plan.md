@@ -1,7 +1,8 @@
 # droidpy development plan (post-0.2.0)
 
-Status: draft, 2026-12-30. Scope: from the current `main` (tool version 0.2.0,
-unreleased) to a 1.0 release and the first post-1.0 compatibility track.
+Status: draft, 2026-12-31. Scope: from the current `main` (tool version 0.2.0,
+released on PyPI 2026-12-31) to a 1.0 release and the first post-1.0
+compatibility track.
 
 This plan assumes the existing architecture and constraints stay in place:
 one self-hosted CPython runtime per app, 64-bit ABIs (`arm64-v8a`, `x86_64`),
@@ -9,7 +10,7 @@ one self-hosted CPython runtime per app, 64-bit ABIs (`arm64-v8a`, `x86_64`),
 sources, and the M6/M7 verification standard (offline tests, real AAR/app
 builds, arm64 device and x86_64 emulator checks).
 
-## Baseline (2026-12-30)
+## Baseline (2026-12-31)
 
 - Tool version: 0.2.0 released on PyPI 2026-12-31 (the earlier 0.1.0
   release used the legacy distribution name).
@@ -20,11 +21,12 @@ builds, arm64 device and x86_64 emulator checks).
 - Native wheel recipes: `orjson`, `pydantic-core`, `lxml`, `pillow`, `pyyaml`,
   `regex` (plus `zlib`, `libxml2`, `libxslt`, `libjpeg-turbo`, `libyaml`
   library recipes).
-- Offline suite: 158 passed, 5 skipped. Live preflight: 16 passed.
+- Offline suite: 165 passed, 5 skipped. Live preflight: 16 passed.
 - Known gaps:
-  - pure-Python wheels are imported from `.whl` zip files, so libraries that
-    read package data with `Path(__file__)` or `configparser.read()` need
-    explicit workarounds (`trafilatura_core` does this for `settings.cfg`);
+  - pure-Python wheels are imported from `.whl` zip files by default, so
+    libraries that read package data with `Path(__file__)` or
+    `configparser.read()` need explicit workarounds unless the project opts
+    into `[python] wheel_files = "extract"` (P1.1, now verified);
   - `DROIDPY_DEVICE_RUNNER_JSON` and `DROIDPY_EMULATOR_RUNNER_JSON` are not
     configured, so the self-hosted smoke workflows still skip;
   - generated bindings are Java only (usable from Kotlin, but not Kotlin-first);
@@ -58,7 +60,7 @@ External dependencies are called out per task.
 - [x] Commit and push `trafilatura_core`, `readlater`, `recipes/regex`, tests
       and documentation (arm64 device and x86_64 API 36 emulator checks
       passed; 300 s app extraction timeout for the slow software emulator).
-- [ ] Finalize `CHANGELOG.md` 0.2.0 date, run the release checklist in
+- [x] Finalize `CHANGELOG.md` 0.2.0 date, run the release checklist in
       `docs/release.md`, and verify the release artifacts locally.
 - [x] Configure the PyPI Trusted Publisher for the new `droidpy` distribution
       project (the earlier 0.1.0 release used the legacy name).
@@ -71,8 +73,9 @@ External dependencies are called out per task.
       (arm64 device) and `DROIDPY_EMULATOR_RUNNER_JSON` (KVM x86_64), so
       `device-smoke` and the API 29 + 36 `emulator-smoke` matrix actually run
       in CI. Owner: external CI/runner setup.
-- [ ] Add a `readlater`/`trafilatura_core` build job or document a manual
-      release-gate command so the Compose example cannot regress unnoticed.
+- [x] Add a `readlater`/`trafilatura_core` build script and document the
+      manual release-gate command (`apps/readlater/scripts/build-android.sh`);
+      a hosted CI job for the Compose example is still open.
 
 Exit: `v0.2.0` is published (with approval), CI smoke workflows run instead
 of skipping, and the tree is clean and green.
@@ -86,24 +89,36 @@ reads through `os.path`/`Path`/`configparser.read()` fail inside a zip even
 though `importlib.resources` works. This affects real libraries beyond
 trafilatura.
 
-- [ ] Add an opt-in configuration mode, for example
-      `[python] wheel_files = "extract"` (default stays `"zip"` until
-      verified):
+- [x] Add an opt-in configuration mode `[python] wheel_files = "zip"` or
+      `"extract"` (default stays `"zip"`):
   - on first start, extract pure-Python wheels into a versioned directory
-    under `filesDir/droidpy/<payload_id>/site-packages` atomically (temp
-    directory + rename), or reuse the extracted tree when the payload id
-    matches;
+    under `filesDir/droidpy/payloads/<payload_id>/site-packages` atomically
+    (temp directory + rename), or reuse the extracted tree when the payload
+    id matches;
   - add the extracted directory to `sys.path` instead of the `.whl` paths;
   - delete stale payload directories on upgrade or provide a cleanup bound;
   - keep the existing zip path as default/fallback and support shared-runtime
     feature AARs in both modes.
-- [ ] Add runtime unit tests for both modes; add device/emulator checks with
-      `trafilatura_core` using the extracted mode without the explicit
-      `ConfigParser` workaround, and with at least one other package that
-      reads data files.
-- [ ] Document startup/storage costs in `docs/benchmarks.md`, the config
+- [x] Add runtime unit tests for both modes, reuse/stale-temp cleanup, unsafe
+      wheel rejection, and loader top-level pure-import safety. Device/emulator
+      checks use `trafilatura_core` in extracted mode without the explicit
+      `ConfigParser` workaround; the host loader check also covers a synthetic
+      wheel that reads `Path(__file__)` package data and a real `pytz` zoneinfo
+      check from an extracted tree.
+- [x] Document startup/storage costs in `docs/benchmarks.md`, the config
       option in `README.md`/`docs/troubleshooting.md`, and update
       `CHANGELOG.md`.
+- Verified 2026-12-31 on the arm64 device and `x86_64` API 36 emulator:
+  - 14 wheels extracted into `site-packages` (7,353,756 B arm64 /
+    7,353,742 B x86_64); arm64 fresh initialization 1,455 ms (699 ms
+    extraction) and warm initialization 817 ms with 0 ms extraction;
+  - x86_64 software-emulated fresh initialization 71.5 s (31.9 s
+    extraction), warm initialization 16.3 s (128 ms extraction);
+  - ReadLater offline sample passed on both (`READLATER_SAMPLE_RESULT: PASS
+    title=The Quiet Craft of Reading on Paper chars=1959`) with unmodified
+    trafilatura; offline suite 165 passed, 5 skipped.
+  - Default `wheel_files = "zip"` regression: rebuilt `hello_core` and the
+    arm64 consumer smoke passed (`DROIDPY_TEST_RESULT: PASS`).
 
 Exit: with `wheel_files = "extract"`, trafilatura works unmodified and no
 package-data path/`configparser` workaround is required; default mode

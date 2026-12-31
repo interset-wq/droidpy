@@ -84,6 +84,7 @@ public final class DroidpyPayload {
         String assetDir;
         String stdlibName;
         String stdlibSha256;
+        String wheelFiles = "zip";
         final List<Wheel> wheels = new ArrayList<>();
     }
 
@@ -184,6 +185,9 @@ public final class DroidpyPayload {
                         new File(wheelsDir, wheel.name),
                         wheel.sha256);
             }
+            try (OutputStream out = new FileOutputStream(new File(tempDir, ".wheel_files"))) {
+                out.write((manifest.wheelFiles + "\n").getBytes(StandardCharsets.UTF_8));
+            }
             String stamp = "{\"format\":1,\"payload_id\":\"" + manifest.payloadId + "\"}\n";
             try (OutputStream out = new FileOutputStream(new File(tempDir, ".complete"))) {
                 out.write(stamp.getBytes(StandardCharsets.UTF_8));
@@ -229,6 +233,11 @@ public final class DroidpyPayload {
             JSONObject stdlib = json.getJSONObject("stdlib");
             manifest.stdlibName = requireSafeName(stdlib.getString("name"));
             manifest.stdlibSha256 = requireSha256(stdlib.getString("sha256"));
+            String wheelFiles = json.optString("wheel_files", "zip");
+            if (!"zip".equals(wheelFiles) && !"extract".equals(wheelFiles)) {
+                throw new IOException("Unsupported wheel_files mode: " + wheelFiles);
+            }
+            manifest.wheelFiles = wheelFiles;
             JSONArray wheels = json.optJSONArray("wheels");
             if (wheels != null) {
                 for (int i = 0; i < wheels.length(); i++) {
@@ -271,6 +280,10 @@ public final class DroidpyPayload {
             }
             File stdlib = new File(dir, manifest.stdlibName);
             if (!stdlib.isFile() || !manifest.stdlibSha256.equals(sha256File(stdlib))) {
+                return false;
+            }
+            File wheelMode = new File(dir, ".wheel_files");
+            if (!wheelMode.isFile() || !manifest.wheelFiles.equals(readFileText(wheelMode).trim())) {
                 return false;
             }
             File wheelsDir = new File(dir, "wheels");

@@ -87,6 +87,7 @@ class ProjectConfig:
     index_url: str | None = None
     extra_index_urls: tuple[str, ...] = ()
     bundled_index: bool = False
+    wheel_files: str = "zip"
     bind: BindConfig = field(default_factory=BindConfig)
 
     @property
@@ -283,6 +284,9 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
     bundled_index = python_table.get("bundled_index", False)
     if not isinstance(bundled_index, bool):
         raise ConfigError("[python] bundled_index must be a boolean")
+    wheel_files = python_table.get("wheel_files", "zip")
+    if wheel_files not in ("zip", "extract"):
+        raise ConfigError('[python] wheel_files must be "zip" or "extract"')
 
     bind_table = _require_table(data, "bind", optional=True)
     raw_exports = bind_table.get("exports", [])
@@ -391,6 +395,7 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
         index_url=index_url,
         extra_index_urls=extra_index_urls,
         bundled_index=bundled_index,
+        wheel_files=wheel_files,
         bind=BindConfig(exports=tuple(exports), client_class=bind_client_class),
         android=AndroidConfig(
             namespace=namespace,

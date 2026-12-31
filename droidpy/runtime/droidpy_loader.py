@@ -1,7 +1,8 @@
 """Runtime bootstrap loaded from the stdlib zip by ``DroidpyBridge``. Adds pure-Python
-wheel archives from the payload to ``sys.path`` and installs a meta-path
-finder that loads native extension modules from Android's nativeLibraryDir
-(Android 10+ blocks dlopen from writable app data).
+wheel archives (zip mode) or an extracted site-packages directory (extract
+mode) from the payload to ``sys.path`` and installs a meta-path finder that
+loads native extension modules from Android's nativeLibraryDir (Android 10+
+blocks dlopen from writable app data).
 """
 
 from __future__ import annotations
@@ -13,6 +14,9 @@ import sys
 
 
 NATIVE_PREFIX = "libdroidpy_ext_"
+WHEEL_MODE_MARKER = ".wheel_files"
+SITE_PACKAGES_DIR = "site-packages"
+SITE_PACKAGES_STAMP = ".droidpy-extracted"
 
 
 class DroidpyNativeFinder:
@@ -55,6 +59,110 @@ class DroidpyNativeFinder:
         return importlib.util.spec_from_file_location(fullname, candidate, loader=loader)
 
 
+def _wheel_mode(payload_dir: str) -> str:
+    marker = os.path.join(payload_dir, WHEEL_MODE_MARKER)
+    try:
+        with open(marker, "r", encoding="utf-8") as handle:
+            mode = handle.read().strip()
+    except FileNotFoundError:
+        return "zip"
+    except OSError as error:
+        raise RuntimeError("cannot read wheel mode marker %s: %s" % (marker, error))
+    if mode not in ("zip", "extract"):
+        raise RuntimeError("unsupported wheel_files mode %r in %s" % (mode, marker))
+    return mode
+
+
+def _remove_path(path: str) -> None:
+    import shutil
+
+    if os.path.islink(path) or os.path.isfile(path):
+        os.unlink(path)
+    elif os.path.isdir(path):
+        shutil.rmtree(path)
+
+
+def prepare_site_packages(payload_dir: str, wheel_paths: list[str]) -> tuple[str, bool, int]:
+    """Extract pure-wheel files into ``<payload_dir>/site-packages`` atomically.
+
+    Returns ``(path, reused, size_bytes)``. A complete tree is reused when its
+    marker exists; an interrupted temp tree is removed and rebuilt. Native
+    extension modules are skipped because they are loaded from
+    nativeLibraryDir, not from writable app storage.
+    """
+    target = os.path.join(payload_dir, SITE_PACKAGES_DIR)
+    marker = os.path.join(target, SITE_PACKAGES_STAMP)
+    temp = target + ".tmp"
+    if os.path.isdir(target) and os.path.isfile(marker):
+        if os.path.lexists(temp):
+            _remove_path(temp)
+        size = None
+        try:
+            with open(marker, "r", encoding="utf-8") as stamp:
+                for line in stamp:
+                    if line.startswith("bytes="):
+                        size = int(line[6:].strip())
+                        break
+        except (OSError, ValueError):
+            size = None
+        if size is None:
+            size = 0
+            for root, _dirs, files in os.walk(target):
+                for name in files:
+                    try:
+                        size += os.path.getsize(os.path.join(root, name))
+                    except OSError:
+                        pass
+        return target, True, size
+
+    import zipfile
+
+    if os.path.lexists(temp):
+        _remove_path(temp)
+    os.makedirs(temp)
+    size = 0
+    try:
+        for wheel_path in wheel_paths:
+            try:
+                archive = zipfile.ZipFile(wheel_path)
+            except (OSError, zipfile.BadZipFile) as error:
+                raise RuntimeError("cannot open wheel %s: %s" % (wheel_path, error))
+            with archive:
+                for info in archive.infolist():
+                    name = info.filename
+                    if name.endswith("/") or name.endswith(".so"):
+                        continue
+                    parts = name.split("/")
+                    if name.startswith("/") or any(part in ("", ".", "..") for part in parts):
+                        raise RuntimeError(
+                            "unsafe wheel entry %r in %s" % (name, wheel_path)
+                        )
+                    if "__pycache__" in parts or name.endswith((".pyc", ".pyo")):
+                        continue
+                    destination = os.path.join(temp, *parts)
+                    os.makedirs(os.path.dirname(destination), exist_ok=True)
+                    with archive.open(info) as source, open(destination, "wb") as output:
+                        while True:
+                            chunk = source.read(65536)
+                            if not chunk:
+                                break
+                            output.write(chunk)
+                            size += len(chunk)
+        with open(os.path.join(temp, SITE_PACKAGES_STAMP), "w", encoding="utf-8") as stamp:
+            stamp.write(
+                "format=1\nwheels=%d\nbytes=%d\n" % (len(wheel_paths), size)
+            )
+    except Exception:
+        if os.path.lexists(temp):
+            _remove_path(temp)
+        raise
+
+    if os.path.lexists(target):
+        _remove_path(target)
+    os.replace(temp, target)
+    return target, False, size
+
+
 def install(payload_dir: str, native_library_dir: str) -> str:
     # Register the native finder before importing sysconfig/tempfile and the
     # rest of the stdlib: some pure-Python modules import extension modules
@@ -86,8 +194,32 @@ def install(payload_dir: str, native_library_dir: str) -> str:
         for name in sorted(os.listdir(wheels_dir)):
             if name.endswith(".whl"):
                 wheel_paths.append(os.path.join(wheels_dir, name))
-    for wheel_path in wheel_paths:
-        if wheel_path not in sys.path:
-            sys.path.append(wheel_path)
+
+    mode = _wheel_mode(payload_dir)
+    extra = ""
+    if mode == "extract":
+        import time
+
+        start = time.monotonic()
+        site_packages, reused, size = prepare_site_packages(payload_dir, wheel_paths)
+        elapsed_ms = int((time.monotonic() - start) * 1000)
+        if site_packages not in sys.path:
+            sys.path.append(site_packages)
+        extra = " site_packages=%s reused=%s extract_ms=%d bytes=%d" % (
+            site_packages,
+            reused,
+            elapsed_ms,
+            size,
+        )
+    else:
+        for wheel_path in wheel_paths:
+            if wheel_path not in sys.path:
+                sys.path.append(wheel_path)
     sys.dont_write_bytecode = True
-    return "suffix=%s wheels=%d native=%s" % (finder.suffix, len(wheel_paths), native_library_dir)
+    return "suffix=%s wheel_files=%s wheels=%d native=%s%s" % (
+        finder.suffix,
+        mode,
+        len(wheel_paths),
+        native_library_dir,
+        extra,
+    )

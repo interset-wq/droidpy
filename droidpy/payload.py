@@ -102,6 +102,7 @@ class PayloadInfo:
     native_modules: list[str] = field(default_factory=list)
     licenses: list[dict] = field(default_factory=list)
     feature_asset: str = ""
+    wheel_files: str = "zip"
 
     def manifest_entry(self) -> dict:
         return {
@@ -110,6 +111,7 @@ class PayloadInfo:
             "asset_dir": self.asset_dir,
             "stdlib": {"name": "stdlib.zip", "sha256": self.stdlib_sha256},
             "wheels": self.wheels,
+            "wheel_files": self.wheel_files,
         }
 
 
@@ -491,8 +493,9 @@ def _package_wheel_pure(
         raise PayloadError(f"invalid wheel {wheel.path}: {error}") from error
 
 
-def _payload_hash(staging: Path) -> str:
+def _payload_hash(staging: Path, *, wheel_files: str = "zip") -> str:
     digest = hashlib.sha256()
+    digest.update(b"wheel_files=" + wheel_files.encode("utf-8") + b"\0")
     for path in sorted(p for p in staging.rglob("*") if p.is_file()):
         relative = path.relative_to(staging).as_posix()
         digest.update(relative.encode("utf-8"))
@@ -541,7 +544,9 @@ def prepare_runtime_payload(
     """Populate assets and jniLibs for one ABI and return build metadata."""
     assets_dir.mkdir(parents=True, exist_ok=True)
     jni_dir.mkdir(parents=True, exist_ok=True)
-    info = PayloadInfo(abi=abi, python_version=python_version)
+    info = PayloadInfo(
+        abi=abi, python_version=python_version, wheel_files=config.wheel_files
+    )
     wheels: list[ResolvedWheel] = []
     if include_app and report is not None:
         wheels = resolve_wheels(
@@ -603,7 +608,7 @@ def prepare_runtime_payload(
         {"name": path.name, "sha256": sha256_file(path)}
         for path in sorted(wheels_dir.glob("*.whl"))
     ]
-    digest = _payload_hash(staging)
+    digest = _payload_hash(staging, wheel_files=config.wheel_files)
     cp = "cp" + python_version.replace(".", "")
     payload_id = f"{cp}-{abi}-{digest[:12]}"
     info.payload_id = payload_id

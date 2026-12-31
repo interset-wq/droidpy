@@ -184,6 +184,30 @@ class ConfigTests(unittest.TestCase):
             self.assertIn("wheelhouse directory not found", str(ctx.exception))
 
 
+    def test_wheel_files_mode_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src" / "pkg").mkdir(parents=True)
+            (root / "src" / "pkg" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1'\n",
+                encoding="utf-8",
+            )
+            base = '[package]\nname = "pkg"\nversion = "1"\nmodule = "pkg"\n'
+            (root / "droidpy.toml").write_text(base, encoding="utf-8")
+            self.assertEqual(load_config(root).wheel_files, "zip")
+            (root / "droidpy.toml").write_text(
+                base + '[python]\nwheel_files = "extract"\n', encoding="utf-8"
+            )
+            self.assertEqual(load_config(root).wheel_files, "extract")
+            (root / "droidpy.toml").write_text(
+                base + '[python]\nwheel_files = "unpack"\n', encoding="utf-8"
+            )
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(root)
+            self.assertIn("wheel_files", str(ctx.exception))
+
     def test_bind_config_validation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

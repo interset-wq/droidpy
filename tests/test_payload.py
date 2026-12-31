@@ -203,6 +203,7 @@ class PayloadTests(unittest.TestCase):
             manifest = json.loads((assets / "droidpy" / "manifest.json").read_text())
             self.assertEqual(manifest["format"], 2)
             self.assertEqual(manifest["payloads"][0]["abi"], "arm64-v8a")
+            self.assertEqual(manifest["payloads"][0]["wheel_files"], "zip")
             self.assertEqual(len(manifest["payloads"][0]["wheels"]), 2)  # app + idna
             self.assertTrue((assets / "droidpy" / info.payload_id / "stdlib.zip").is_file())
             self.assertTrue(
@@ -222,6 +223,123 @@ class PayloadTests(unittest.TestCase):
             self.assertIn("droidpy_loader.py", names)
             self.assertIn("_droidpy_runtime.py", names)
             self.assertNotIn("test/test_bad.py", names)
+
+    def test_payload_wheel_files_mode_and_shared_feature_zip(self):
+        def make_prefix(base: Path) -> Path:
+            prefix = base / "prefix"
+            (prefix / "include" / "python3.14").mkdir(parents=True)
+            (prefix / "include" / "python3.14" / "Python.h").write_text("", encoding="utf-8")
+            stdlib = prefix / "lib" / "python3.14"
+            (stdlib / "lib-dynload").mkdir(parents=True)
+            (stdlib / "os.py").write_text("", encoding="utf-8")
+            suffix = ".cpython-314-aarch64-linux-android.so"
+            (stdlib / "lib-dynload" / f"_ssl{suffix}").write_bytes(b"ssl")
+            for name in (
+                "libpython3.14.so",
+                "libpython3.so",
+                "libssl_python.so",
+                "libcrypto_python.so",
+                "libsqlite3_python.so",
+            ):
+                (prefix / "lib" / name).write_bytes(b"lib")
+            return prefix
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prefix = make_prefix(root)
+            project = root / "project"
+            (project / "src" / "demo").mkdir(parents=True)
+            (project / "src" / "demo" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1.0'\n",
+                encoding="utf-8",
+            )
+            (project / "droidpy.toml").write_text(
+                '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n'
+                '[python]\nwheel_files = "extract"\n',
+                encoding="utf-8",
+            )
+            extract_config = load_config(project)
+            idna = _pure_wheel(
+                root / "idna-3.10-py3-none-any.whl",
+                "idna",
+                "3.10",
+                {"idna/__init__.py": b"VALUE = 1\n", "idna/data.txt": b"data"},
+            )
+            report = {
+                "ok": True,
+                "packages": [
+                    {
+                        "name": "idna",
+                        "version": "3.10",
+                        "kind": "pure",
+                        "downloads": [
+                            {
+                                "filename": idna.name,
+                                "path": str(idna),
+                                "sha256": hashlib.sha256(idna.read_bytes()).hexdigest(),
+                            }
+                        ],
+                    }
+                ],
+            }
+            # Build the same project with the default zip mode for comparison.
+            (project / "droidpy.toml").write_text(
+                '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n',
+                encoding="utf-8",
+            )
+            zip_config = load_config(project)
+            zip_assets = root / "zip-assets"
+            zip_info = prepare_runtime_payload(
+                zip_config,
+                abi="arm64-v8a",
+                python_version="3.14",
+                prefix=prefix,
+                report=report,
+                assets_dir=zip_assets,
+                jni_dir=root / "zip-jni",
+                cache_dir=root / "cache",
+            )
+            extract_assets = root / "extract-assets"
+            extract_info = prepare_runtime_payload(
+                extract_config,
+                abi="arm64-v8a",
+                python_version="3.14",
+                prefix=prefix,
+                report=report,
+                assets_dir=extract_assets,
+                jni_dir=root / "extract-jni",
+                cache_dir=root / "cache",
+            )
+            self.assertEqual(zip_info.wheel_files, "zip")
+            self.assertEqual(extract_info.wheel_files, "extract")
+            self.assertNotEqual(zip_info.payload_id, extract_info.payload_id)
+            for assets, info, expected in (
+                (zip_assets, zip_info, "zip"),
+                (extract_assets, extract_info, "extract"),
+            ):
+                manifest = json.loads((assets / "droidpy" / "manifest.json").read_text())
+                self.assertEqual(manifest["payloads"][0]["wheel_files"], expected)
+
+            feature_assets = root / "feature-assets"
+            feature_info = prepare_runtime_payload(
+                extract_config,
+                abi="arm64-v8a",
+                python_version="3.14",
+                prefix=prefix,
+                report=report,
+                assets_dir=feature_assets,
+                jni_dir=root / "feature-jni",
+                cache_dir=root / "cache",
+                shared_feature=True,
+            )
+            feature_zip = feature_assets / feature_info.feature_asset
+            with zipfile.ZipFile(feature_zip) as archive:
+                names = set(archive.namelist())
+            self.assertIn("idna/__init__.py", names)
+            self.assertIn("idna/data.txt", names)
+            self.assertIn("demo/__init__.py", names)
 
     def test_loader_finder_maps_lib_prefixed_native_modules(self):
         from droidpy.runtime.droidpy_loader import DroidpyNativeFinder

@@ -78,12 +78,29 @@ consumer rules from custom app ProGuard configurations.
 
 ### A pure-Python library cannot find its package data file
 
-Pure wheels are imported directly from `.whl` zip archives on `sys.path`.
-Package data reads via `open(Path(__file__).parent / "file")` or
+By default pure wheels are imported directly from `.whl` zip archives on
+`sys.path`. Package data reads via `open(Path(__file__).parent / "file")` or
 `configparser.read()` fail inside a zip, even though `importlib.resources`
-works. Read the resource with `importlib.resources.files(package)` and pass
-the parsed object explicitly (for example `trafilatura_core` loads
-trafilatura's `settings.cfg` into a `ConfigParser`).
+works. Either read the resource with `importlib.resources.files(package)` and
+pass the parsed object explicitly, or opt into extracted pure wheels:
+
+```toml
+[python]
+wheel_files = "extract"
+```
+
+With `extract`, first start after an install or upgrade atomically unpacks the
+payload wheels into a versioned
+`filesDir/droidpy/payloads/<payload_id>/site-packages` directory (temp tree +
+rename) and adds that directory to `sys.path` instead of the `.whl` archives.
+Complete trees are reused on later starts; interrupted temp trees are rebuilt
+and stale payload directories are removed by the existing payload cleanup.
+Native `.so` modules are skipped during extraction and still load from
+`nativeLibraryDir`. The trade-off is one-time extraction time and uncompressed
+wheel storage (~7.35 MB extracted `site-packages` for the `trafilatura_core` example); the default
+remains `"zip"`. Shared-runtime feature cores ship an `.imy` asset that
+`DroidpyRuntimeHost` already extracts, so their package data works in both
+modes.
 
 ### `No usable temporary directory` or temp-file failures
 
