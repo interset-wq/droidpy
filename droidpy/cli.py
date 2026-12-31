@@ -24,6 +24,7 @@ from .android import (
     find_android_sdk,
     inspect_aar,
 )
+from .appcheck import inspect_app
 from .bindings import BindingError, generate_bindings
 from .config import ConfigError, load_config, parse_abis
 from .preflight import format_report, run_preflight
@@ -34,6 +35,7 @@ from .runtime_artifact import (
     runtime_aar_name,
     runtime_classifier,
 )
+from .scaffold import scaffold_project
 from .wheel import build_index, build_recipe, verify_wheel
 from .wheel_recipes import RecipeError, find_recipe
 
@@ -205,6 +207,16 @@ def _cmd_preflight(args: argparse.Namespace) -> int:
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
+    if args.app and args.aar:
+        print("error: pass either an AAR or --app DIR, not both", file=sys.stderr)
+        return 2
+    if args.app:
+        report = inspect_app(args.app, abi=args.abi)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report["ok"] else 1
+    if not args.aar:
+        print("error: pass an AAR path or --app DIR", file=sys.stderr)
+        return 2
     expected_class = None
     metadata_path = Path(args.aar).with_suffix(".json")
     if metadata_path.is_file():
@@ -224,6 +236,24 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _cmd_new(args: argparse.Namespace) -> int:
+    root = scaffold_project(
+        args.name,
+        args.output,
+        template=args.template,
+        namespace=args.package,
+    )
+    print(f"Created {root}")
+    print()
+    print("Next steps:")
+    print(f"  cd {root}")
+    print("  ./scripts/build-android.sh arm64 release")
+    print("  ./scripts/build-android.sh x86_64 debug")
+    print()
+    print("The generated app calls the Kotlin bindings and shows runtime diagnostics.")
     return 0
 
 
@@ -304,6 +334,19 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
             )
         except BuildError as exc:
             ok &= _check("build Python", str(exc), False)
+
+    cwd = Path.cwd()
+    if (cwd / "app" / "build.gradle.kts").is_file() or (
+        cwd / "app" / "build.gradle"
+    ).is_file():
+        app_report = inspect_app(cwd)
+        failed = [item["name"] for item in app_report["checks"] if not item["ok"]]
+        detail = (
+            f"{cwd} ({len(app_report['checks'])} checks passed)"
+            if app_report["ok"]
+            else f"{cwd} (failed: {', '.join(failed)})"
+        )
+        ok &= _check("app integration", detail, app_report["ok"])
 
     print()
     print("Doctor result: " + ("ready" if ok else "some checks failed"))
@@ -480,9 +523,41 @@ def build_parser() -> argparse.ArgumentParser:
     preflight.add_argument("--json", action="store_true", help="print the raw JSON report")
     preflight.set_defaults(func=_cmd_preflight)
 
-    inspect = subparsers.add_parser("inspect", help="print a summary of a built AAR")
-    inspect.add_argument("aar")
+    inspect = subparsers.add_parser(
+        "inspect", help="print a built AAR summary or check Android app integration"
+    )
+    inspect.add_argument("aar", nargs="?", help="AAR path to summarize")
+    inspect.add_argument(
+        "--app",
+        metavar="DIR",
+        help="check an Android app project that embeds a droidpy AAR",
+    )
+    inspect.add_argument(
+        "--abi",
+        help="expected app ABI for --app checks (arm64-v8a or x86_64)",
+    )
     inspect.set_defaults(func=_cmd_inspect)
+
+    new = subparsers.add_parser(
+        "new", help="scaffold a droidpy core and Jetpack Compose Android app"
+    )
+    new.add_argument("name", help="project name (also the default output directory)")
+    new.add_argument(
+        "--template",
+        default="compose",
+        help="project template (default: compose)",
+    )
+    new.add_argument(
+        "--output",
+        "-o",
+        metavar="DIR",
+        help="project directory (default: ./<name>)",
+    )
+    new.add_argument(
+        "--package",
+        help="Android/Java namespace (default: com.example.<module>)",
+    )
+    new.set_defaults(func=_cmd_new)
 
     doctor = subparsers.add_parser("doctor", help="check the local build environment")
     doctor.set_defaults(func=_cmd_doctor)

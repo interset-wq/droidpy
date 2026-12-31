@@ -19,6 +19,9 @@ WHEEL_MODE_MARKER = ".wheel_files"
 SITE_PACKAGES_DIR = "site-packages"
 SITE_PACKAGES_STAMP = ".droidpy-extracted"
 
+_FINDER = None
+_STATE: dict = {}
+
 
 class DroidpyNativeFinder:
     """Find extension modules stored flat in nativeLibraryDir.
@@ -230,10 +233,12 @@ def prepare_site_packages(payload_dir: str, wheel_paths: list[str]) -> tuple[str
 
 
 def install(payload_dir: str, native_library_dir: str) -> str:
+    global _FINDER
     # Register the native finder before importing sysconfig/tempfile and the
     # rest of the stdlib: some pure-Python modules import extension modules
     # such as math, which only exist under their lib-prefixed filenames.
     finder = DroidpyNativeFinder(native_library_dir)
+    _FINDER = finder
     sys.meta_path.insert(0, finder)
     preloaded = finder.preload_dependencies()
 
@@ -264,25 +269,50 @@ def install(payload_dir: str, native_library_dir: str) -> str:
 
     mode = _wheel_mode(payload_dir)
     extra = ""
+    site_packages = ""
+    reused = False
+    extract_ms = 0
+    extracted_bytes = 0
     if mode == "extract":
         import time
 
         start = time.monotonic()
-        site_packages, reused, size = prepare_site_packages(payload_dir, wheel_paths)
-        elapsed_ms = int((time.monotonic() - start) * 1000)
+        site_packages, reused, extracted_bytes = prepare_site_packages(payload_dir, wheel_paths)
+        extract_ms = int((time.monotonic() - start) * 1000)
         if site_packages not in sys.path:
             sys.path.append(site_packages)
         extra = " site_packages=%s reused=%s extract_ms=%d bytes=%d" % (
             site_packages,
             reused,
-            elapsed_ms,
-            size,
+            extract_ms,
+            extracted_bytes,
         )
     else:
         for wheel_path in wheel_paths:
             if wheel_path not in sys.path:
                 sys.path.append(wheel_path)
     sys.dont_write_bytecode = True
+
+    _STATE.clear()
+    _STATE.update(
+        {
+            "payload_dir": payload_dir,
+            "native_library_dir": native_library_dir,
+            "wheel_files": mode,
+            "wheels": [os.path.basename(path) for path in wheel_paths],
+            "wheel_count": len(wheel_paths),
+            "native_modules_available": sorted(finder._modules),
+            "native_libraries_available": [
+                original for original, _path in finder.dependencies
+            ],
+            "native_libraries_preloaded": list(finder.loaded_libraries),
+            "native_dependencies_preloaded": preloaded,
+            "site_packages": site_packages,
+            "extract_reused": reused,
+            "extract_ms": extract_ms,
+            "extracted_bytes": extracted_bytes,
+        }
+    )
     return "suffix=%s wheel_files=%s wheels=%d native=%s preloaded=%d%s" % (
         finder.suffix,
         mode,
@@ -291,3 +321,29 @@ def install(payload_dir: str, native_library_dir: str) -> str:
         preloaded,
         extra,
     )
+
+
+def diagnostics() -> dict:
+    """Return a JSON-serializable snapshot of the installed runtime payload."""
+    finder = _FINDER
+    state = dict(_STATE)
+    if finder is not None:
+        state["suffix"] = finder.suffix
+        state["native_modules_available"] = sorted(finder._modules)
+        state["native_modules_loaded"] = sorted(set(finder.loaded))
+        state["native_libraries_available"] = [
+            original for original, _path in finder.dependencies
+        ]
+        state["native_libraries_preloaded"] = list(finder.loaded_libraries)
+        state["native_dependencies_preloaded"] = len(finder.loaded_libraries)
+    else:
+        state.setdefault("native_modules_available", [])
+        state["native_modules_loaded"] = []
+        state.setdefault("native_libraries_preloaded", [])
+    state["python_version"] = "%d.%d.%d" % sys.version_info[:3]
+    state["python_full_version"] = sys.version.split()[0]
+    state["python_implementation"] = getattr(sys.implementation, "name", "cpython")
+    state["python_executable"] = sys.executable
+    state["temp_dir"] = os.environ.get("TMPDIR", "")
+    state["sys_path"] = list(sys.path)
+    return state

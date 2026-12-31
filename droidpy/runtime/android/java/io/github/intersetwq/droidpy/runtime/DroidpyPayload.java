@@ -32,6 +32,7 @@ public final class DroidpyPayload {
 
     public static final class Installed {
         public final String payloadId;
+        public final String droidpyVersion;
         public final String payloadDir;
         public final String stdlibPath;
         public final String wheelsDir;
@@ -45,6 +46,7 @@ public final class DroidpyPayload {
 
         Installed(
                 String payloadId,
+                String droidpyVersion,
                 String payloadDir,
                 String stdlibPath,
                 String wheelsDir,
@@ -56,6 +58,7 @@ public final class DroidpyPayload {
                 long totalMs,
                 int staleRemoved) {
             this.payloadId = payloadId;
+            this.droidpyVersion = droidpyVersion;
             this.payloadDir = payloadDir;
             this.stdlibPath = stdlibPath;
             this.wheelsDir = wheelsDir;
@@ -81,6 +84,7 @@ public final class DroidpyPayload {
 
     private static final class Manifest {
         String payloadId;
+        String droidpyVersion = "unknown";
         String assetDir;
         String stdlibName;
         String stdlibSha256;
@@ -149,6 +153,7 @@ public final class DroidpyPayload {
             long totalMs = (System.nanoTime() - startNs) / 1_000_000L;
             return new Installed(
                     manifest.payloadId,
+                    manifest.droidpyVersion,
                     finalDir.getAbsolutePath(),
                     new File(finalDir, manifest.stdlibName).getAbsolutePath(),
                     new File(finalDir, "wheels").getAbsolutePath(),
@@ -210,6 +215,7 @@ public final class DroidpyPayload {
         long totalMs = (System.nanoTime() - startNs) / 1_000_000L;
         return new Installed(
                 manifest.payloadId,
+                manifest.droidpyVersion,
                 finalDir.getAbsolutePath(),
                 new File(finalDir, manifest.stdlibName).getAbsolutePath(),
                 new File(finalDir, "wheels").getAbsolutePath(),
@@ -226,6 +232,8 @@ public final class DroidpyPayload {
         try {
             Manifest manifest = new Manifest();
             manifest.payloadId = requireSafeName(json.getString("payload_id"));
+            manifest.droidpyVersion = requireSafeName(
+                    json.optString("droidpy_version", "unknown"));
             manifest.assetDir = json.getString("asset_dir");
             if (manifest.assetDir.isEmpty() || manifest.assetDir.contains("..")) {
                 throw new IOException("Invalid asset_dir in payload manifest");

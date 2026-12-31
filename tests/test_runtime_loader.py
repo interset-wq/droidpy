@@ -102,6 +102,15 @@ class RuntimeLoaderTests(unittest.TestCase):
 
                 self.assertEqual(probe.VALUE, 42)
                 self.assertEqual(probe.read_data(), "package-data\n")
+                state = loader.diagnostics()
+                self.assertEqual(state["wheel_files"], "extract")
+                self.assertEqual(state["wheel_count"], 1)
+                self.assertIn("probe-1.0-py3-none-any.whl", state["wheels"])
+                self.assertEqual(state["extract_reused"], False)
+                self.assertGreater(state["extracted_bytes"], 0)
+                self.assertTrue(state["python_version"].startswith(tuple(f"3.{n}" for n in range(6, 20))))
+                self.assertIn("native_modules_available", state)
+                self.assertIn("native_modules_loaded", state)
 
                 temp = site_packages.with_name(site_packages.name + ".tmp")
                 temp.mkdir()

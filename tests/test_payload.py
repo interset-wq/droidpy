@@ -205,6 +205,8 @@ class PayloadTests(unittest.TestCase):
             self.assertEqual(manifest["payloads"][0]["abi"], "arm64-v8a")
             self.assertEqual(manifest["payloads"][0]["wheel_files"], "zip")
             self.assertEqual(len(manifest["payloads"][0]["wheels"]), 2)  # app + idna
+            from droidpy import __version__
+            self.assertEqual(manifest["payloads"][0]["droidpy_version"], __version__)
             self.assertTrue((assets / "droidpy" / info.payload_id / "stdlib.zip").is_file())
             self.assertTrue(
                 (jni / "libdroidpy_ext__ssl.cpython-314-aarch64-linux-android.so").is_file()

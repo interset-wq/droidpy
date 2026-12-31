@@ -57,6 +57,25 @@ daemon memory settings for small machines (`-Xmx1536m`, Kotlin daemon
 
 ## Runtime and consumer apps
 
+### Checking app integration and runtime diagnostics
+
+Run `droidpy inspect --app <app-dir> --abi <arm64-v8a|x86_64>` (or
+`droidpy doctor` from a scaffolded app root) to check the Gradle module,
+`useLegacyPackaging`, `minSdk`, ABI filters, AAR references and runtime
+layout. At runtime call the generated `<Pascal>Core.diagnostics()` or
+`DroidpyDiagnostics.formatReport()` to print droidpy/Python/core versions,
+payload id, wheel list/mode, loaded native modules and live handles. Use
+`DroidpyDebug.format(context, error)` to include `DroidpyException` Python
+tracebacks in debug builds while keeping release UI concise. See
+[scaffolding.md](scaffolding.md).
+
+### Starting a new Kotlin Compose app
+
+Use `droidpy new <name> --template compose`. The generated project includes a
+stdlib-only core, `droidpy.toml`, a Kotlin Compose activity using generated
+`suspend` bindings, a diagnostics card, `gradle.properties` tuned for
+low-memory hosts, and `scripts/build-android.sh` (one ABI per invocation).
+
 ### Missing native modules or `UnsatisfiedLinkError`
 
 Set `packaging.jniLibs.useLegacyPackaging = true` in the app module (Expo:

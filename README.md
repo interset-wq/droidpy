@@ -51,9 +51,22 @@ Outputs in `dist/`:
 Build one ABI per invocation (`arm64-v8a` for devices, `x86_64` for the
 emulator). Single-ABI `hello_core` is about 9 MB.
 
-Useful subcommands: `preflight`, `inspect`, `doctor`, `wheel`, `runtime`, and
-`publish` (`python3 -m droidpy --help`). Pass `--verbose` to stream Gradle
-output.
+Useful subcommands: `new`, `preflight`, `inspect`, `doctor`, `wheel`,
+`runtime`, and `publish` (`python3 -m droidpy --help`). Pass `--verbose` to
+stream Gradle output.
+
+Start a new Kotlin Jetpack Compose project with a stdlib core, generated
+`suspend` bindings, diagnostics screen and single-ABI build script:
+
+```bash
+droidpy new my-app --template compose
+cd my-app
+./scripts/build-android.sh arm64 release
+```
+
+See [docs/scaffolding.md](docs/scaffolding.md) for the generated layout,
+diagnostics API (`DroidpyDiagnostics`, generated `diagnostics()`), debug
+traceback formatting (`DroidpyDebug`) and `droidpy inspect --app .` checks.
 
 ## `droidpy.toml`
 
@@ -145,8 +158,12 @@ val bytes = HelloClient.echoBytes(byteArrayOf(1, 2, 3))
 ```
 
 Both modes share one Python runtime. Python exceptions surface as
-`PyException`. A complete plain-Java consumer lives in
-[`tests/android-consumer`](tests/android-consumer).
+`PyException` (or generated `DroidpyException` with `pythonType`,
+`pythonMessage` and `pythonTraceback`). Call the generated bridge's
+`diagnostics()` or `DroidpyDiagnostics.formatReport()` for a runtime
+health/version report, and `DroidpyDebug.format(context, error)` to include
+Python tracebacks only in debug builds. A complete plain-Java consumer lives
+in [`tests/android-consumer`](tests/android-consumer).
 
 Background helpers are opt-in via `[android.extras]` (`files`, `media_store`,
 `permissions`, `foreground_service`, `recovery`). See
@@ -197,7 +214,7 @@ Recipe details and the package compat list are in
 Current state (2026-12-31); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
-- Offline test suite: 172 passed, 5 skipped. Live preflight: 16 passed.
+- Offline test suite: 187 passed, 5 skipped. Live preflight: 16 passed.
 - PyPI: `droidpy` 0.2.0 published 2026-12-31 (wheel SHA-256
   `7811d3b64544...`, sdist `b1bbb29fc9ed...`) via the `publish` workflow.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,

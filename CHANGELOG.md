@@ -19,6 +19,23 @@ versions of the examples and apps are independent of the tool version.
   Golden Kotlin tests and a `build-aar` Kotlin compile job cover the output;
   `examples/trafilatura_core` and `apps/readlater` now use the generated
   Kotlin client and suspend extraction calls.
+- Project scaffolding via `droidpy new <name> --template compose`: generates
+  a stdlib core (`start`/`stop`/`version` plus typed `greet`), `droidpy.toml`
+  with Kotlin bindings, a Kotlin Jetpack Compose activity that calls
+  `greetAwait` and shows runtime diagnostics, Gradle 9.5.0 wrapper,
+  low-memory `gradle.properties`, and `scripts/build-android.sh` (one ABI per
+  invocation).
+- Runtime diagnostics and debugging helpers: payload manifests record
+  `droidpy_version`; `DroidpyDiagnostics.report()/reportJson()/formatReport()`
+  report runtime/core/Python versions, payload id, wheel list/mode, loaded
+  native modules, preloaded shared libraries and live handles; generated
+  bridge classes expose `diagnostics()`; `DroidpyDebug.format(context, error)`
+  adds Python tracebacks for `DroidpyException` only in debuggable builds.
+- `droidpy inspect --app <dir> [--abi ABI]` checks app Gradle module, wrapper,
+  `useLegacyPackaging`, `minSdk`, ABI filters, AAR references/ABIs, runtime
+  layout and bridge class; `droidpy doctor` runs the same app check when
+  `app/build.gradle(.kts)` exists. `docs/scaffolding.md` documents the
+  generated API, threading rules and debugging workflow.
 - Opt-in pure-wheel extraction via `[python] wheel_files = "extract"` (the
   default remains `"zip"`). The payload manifest records the mode, payload ids
   include it, and the runtime atomically unpacks wheels into a versioned

@@ -120,6 +120,34 @@ class RuntimeArtifactTests(unittest.TestCase):
         self.assertIn("wheel_files", source)
         self.assertIn(".wheel_files", source)
         self.assertIn("Unsupported wheel_files mode", source)
+        self.assertIn("droidpyVersion", source)
+        diagnostics = (ROOT / "droidpy" / "runtime" / "android" / "java" /
+                       "io" / "github" / "intersetwq" / "droidpy" / "runtime" /
+                       "DroidpyDiagnostics.java").read_text(encoding="utf-8")
+        self.assertIn("diagnostics_json", diagnostics)
+        self.assertIn("payloadId", diagnostics)
+        self.assertIn("formatReport", diagnostics)
+        debug = (ROOT / "droidpy" / "runtime" / "android" / "java" /
+                 "io" / "github" / "intersetwq" / "droidpy" / "runtime" /
+                 "DroidpyDebug.java").read_text(encoding="utf-8")
+        self.assertIn("getPythonTraceback", debug)
+        self.assertIn("isDebuggable", debug)
+
+    def test_generated_bridge_exposes_diagnostics(self):
+        config = load_config(ROOT / "examples" / "hello_core")
+        bridge = render_bridge_java(config)
+        self.assertIn("public static String diagnostics()", bridge)
+        self.assertIn("DroidpyDiagnostics.reportJson(version())", bridge)
+        no_version = config.__class__(
+            **{
+                **config.__dict__,
+                "service": config.service.__class__(
+                    start=config.service.start, stop=config.service.stop, version=None
+                ),
+            }
+        )
+        bridge = render_bridge_java(no_version)
+        self.assertIn("DroidpyDiagnostics.reportJson(\"\")", bridge)
 
     def test_shared_codegen_uses_runtime_host(self):
         config = load_config(ROOT / "examples" / "hello_core")

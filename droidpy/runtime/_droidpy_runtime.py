@@ -32,3 +32,11 @@ def wrap_callback(java_object, method_name):
 
 def to_bytes(value):
     return bytes(value)
+
+
+def diagnostics_json():
+    import json
+
+    import droidpy_loader
+
+    return json.dumps(droidpy_loader.diagnostics(), sort_keys=True)

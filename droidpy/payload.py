@@ -127,6 +127,7 @@ class PayloadInfo:
             "stdlib": {"name": "stdlib.zip", "sha256": self.stdlib_sha256},
             "wheels": self.wheels,
             "wheel_files": self.wheel_files,
+            "droidpy_version": __version__,
         }
 
 

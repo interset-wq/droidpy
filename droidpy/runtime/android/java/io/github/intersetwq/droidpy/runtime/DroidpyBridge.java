@@ -20,6 +20,7 @@ public final class DroidpyBridge {
 
     private static final Object LOCK = new Object();
     private static volatile boolean started = false;
+    private static volatile DroidpyPayload.Installed payloadInfo;
 
     private DroidpyBridge() {}
 
@@ -30,6 +31,7 @@ public final class DroidpyBridge {
             }
             try {
                 DroidpyPayload.Installed payload = DroidpyPayload.install(context);
+                payloadInfo = payload;
                 Log.i(TAG, "payload id=" + payload.payloadId
                         + " reused=" + payload.reused
                         + " repaired=" + payload.repaired
@@ -46,6 +48,10 @@ public final class DroidpyBridge {
 
     public static boolean isStarted() {
         return started;
+    }
+
+    static DroidpyPayload.Installed installedPayload() {
+        return payloadInfo;
     }
 
     public static int liveHandleCount() {

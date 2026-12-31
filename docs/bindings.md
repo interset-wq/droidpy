@@ -128,11 +128,38 @@ and throw the generated `DroidpyException` (a `RuntimeException`). It exposes:
   characters;
 - the original runtime `PyException` as the cause.
 
+For app UI and logging use `DroidpyDebug.format(context, error)` from
+`io.github.intersetwq.droidpy.runtime`: debuggable builds include the Python
+traceback, while release builds return only the concise type/message head.
+See [scaffolding.md](scaffolding.md#debug-tracebacks).
+
+## Runtime diagnostics
+
+Generated bridge classes expose `diagnostics()`, which returns a JSON runtime
+health/version report including the core version. The same data is available
+from `DroidpyDiagnostics.report()` / `formatReport()` in
+`io.github.intersetwq.droidpy.runtime`:
+
+```kotlin
+HelloClient.initialize(applicationContext)
+val report = DroidpyDiagnostics.formatReport(HelloCore.version())
+val json = HelloCore.diagnostics()
+```
+
+It reports runtime/droidpy version, core version, payload id and install
+timing, Python version, `sys.path`, wheel mode/list/count, loaded and available
+native extension modules, preloaded shared libraries and live handle count.
+It does not start Python on its own; it returns `started: false` before
+initialization.
+
 ## Threading rules
 
 - Every generated call enters Python synchronously on the calling thread and
   holds the GIL for the duration of the Python call. Temporary handles are
   released deterministically through a thread-local `DroidpyScope`.
+- Kotlin `suspend fun <name>Await(...)` wrappers execute the blocking Python
+  call on the shared daemon `droidpy-call` pool and resume from that worker; a
+  `viewModelScope` coroutine resumes on the main dispatcher for UI updates.
 - Do not run blocking or long-running Python calls on the Android main
   thread. Every exported function and bound method also gets a
   `<name>Async(...)` wrapper returning `CompletableFuture<BoxedResult>` (or

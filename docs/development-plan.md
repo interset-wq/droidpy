@@ -22,7 +22,7 @@ builds, arm64 device and x86_64 emulator checks).
   `regex`, `aiohttp`, `frozenlist`, `multidict`, `propcache`, `yarl`,
   `zstandard`, `cffi`, `cryptography` (plus `zlib`, `libxml2`, `libxslt`,
   `libjpeg-turbo`, `libyaml`, `libffi`, `openssl` library recipes).
-- Offline suite: 180 passed, 5 skipped. Live preflight: 16 passed.
+- Offline suite: 187 passed, 5 skipped. Live preflight: 16 passed.
 - Known gaps:
   - pure-Python wheels are imported from `.whl` zip files by default, so
     libraries that read package data with `Path(__file__)` or
@@ -212,18 +212,37 @@ Kotlin bindings and passes arm64 device verification.
 
 ### P2.2 Scaffolding and diagnostics
 
-- [ ] Add a project scaffolding command (for example
+- [x] Add a project scaffolding command (for example
       `droidpy new <name> --template compose`) that creates a core module,
       `droidpy.toml`, a Compose activity and a build script following the
-      `apps/readlater` structure.
-- [ ] Add a diagnostics surface for app developers: a runtime health/version
+      `apps/readlater` structure (`droidpy/scaffold.py`; core package with
+      stdlib `start`/`stop`/`version` plus `greet`, Kotlin bindings, Compose
+      activity showing diagnostics, Gradle wrapper, `scripts/build-android.sh`,
+      offline tests in `tests/test_scaffold.py`).
+- [x] Add a diagnostics surface for app developers: a runtime health/version
       report (core version, Python version, loaded wheels/native modules,
       payload id), a way to display `DroidpyException` tracebacks in debug
-      builds, and a `droidpy inspect`/doctor check for app integration.
-- [ ] Document the generated API, threading rules and debugging workflow.
+      builds, and a `droidpy inspect`/doctor check for app integration
+      (`DroidpyDiagnostics`, generated bridge `diagnostics()`, `DroidpyDebug`,
+      `droidpy_loader` diagnostics state, `droidpy inspect --app`, `doctor`
+      app check; offline tests in `tests/test_inspect.py`,
+      `tests/test_runtime_loader.py`, `tests/test_runtime_artifact.py`).
+- [x] Document the generated API, threading rules and debugging workflow in
+      `docs/scaffolding.md`, `docs/bindings.md`, `docs/troubleshooting.md` and
+      the root README.
 
 Exit: the scaffolded project builds and runs on the arm64 device and x86_64
 emulator; docs cover the workflow.
+
+Verified 2026-12-31: `droidpy new scaffold-demo --template compose` built an
+arm64-v8a release AAR (9,436,398 B) / APK (15,837,479 B) that ran on the
+Huawei DIO-AN00 (Android 12, API 31) and logged
+`SCAFFOLD_RESULT: PASS greeting=Hello, droidpy!` with diagnostics payload
+`cp314-arm64-v8a-adcf211f2cd2`, CPython 3.14.8, wheel list and native modules;
+the x86_64 debug AAR (9,692,392 B) / APK (19,122,775 B) ran on the API 36
+`notes_test` emulator (`cp314-x86_64-ab9de85410f3`) and also produced a
+debug Python traceback (`SCAFFOLD_RESULT: FAIL ValueError: name is required`)
+and UI diagnostics card. Offline suite: 187 passed, 5 skipped.
 
 ## P3 - Platform extras and background reliability
 

@@ -307,6 +307,15 @@ def render_bridge_java(config: ProjectConfig, shared_runtime: dict | None = None
     }}"""
         )
 
+    version_call = "version()" if service.version is not None else '""'
+    methods.append(
+        f"""\
+    /** Returns a JSON runtime health/version report, including the core version after start. */
+    public static String diagnostics() {{
+        return DroidpyDiagnostics.reportJson({version_call});
+    }}"""
+    )
+
     body = "\n\n".join(methods)
     return f"""\
 package {android.namespace};
@@ -314,6 +323,7 @@ package {android.namespace};
 import android.content.Context;
 
 import io.github.intersetwq.droidpy.runtime.DroidpyBridge;
+import io.github.intersetwq.droidpy.runtime.DroidpyDiagnostics;
 import io.github.intersetwq.droidpy.runtime.DroidpyObject;
 import io.github.intersetwq.droidpy.runtime.DroidpyScope;
 {runtime_import}
