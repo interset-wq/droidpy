@@ -375,7 +375,9 @@ runners without KVM; set
 `DROIDPY_EMULATOR_RUNNER_JSON` for a self-hosted KVM runner),
 `device-smoke` (nightly and release-gate arm64 device check; set
 `DROIDPY_DEVICE_RUNNER_JSON` for a self-hosted runner with a device),
-`wheel-farm`, and `publish`.
+`wheel-farm`, and `publish`. Both smoke workflows run the `hello_core`
+consumer and then `scripts/ci-app-smoke.sh` for ReadLater, PocketTube and
+PicPocket when a self-hosted runner is available.
 
 Release notes live in [`CHANGELOG.md`](CHANGELOG.md) and the release process
 is in [docs/release.md](docs/release.md). Performance/size measurements are in

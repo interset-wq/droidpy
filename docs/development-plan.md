@@ -421,11 +421,18 @@ exhausted on hardware.
         verified and all three AARs audited with no advisory matches. Hosted
         GitHub Actions run `52939027409` passed all three jobs (ReadLater
         2m55s, PocketTube 4m48s, PicPocket 7m28s).
-- [ ] **Self-hosted app smoke**: keep the device/emulator smoke workflows as
-      self-hosted gates and expand them from the `hello_core` consumer to the
-      app examples. Blocked on registering `DROIDPY_DEVICE_RUNNER_JSON` and
-      `DROIDPY_EMULATOR_RUNNER_JSON` runners; the app flows remain covered by
-      the local verification matrix and are part of the P4.5 gate below.
+- [x] **Self-hosted app smoke**: added `scripts/ci-app-smoke.sh`, which
+      builds one single-ABI app, clears app data, installs and launches it,
+      verifies the startup core marker for PocketTube/PicPocket, and taps
+      ReadLater's `Offline sample` via a UIAutomator dump/tap and requires
+      `READLATER_SAMPLE_RESULT: PASS`. `device-smoke.yml` and
+      `emulator-smoke.yml` now run ReadLater, PocketTube and PicPocket smoke
+      sequentially after the consumer smoke (one ABI per build; timeouts
+      raised to 75/60 minutes). Verified locally 2026-12-31 on the x86_64 API
+      36 emulator for all three apps and on the arm64 Huawei DIO-AN00 for
+      ReadLater (all `APP_SMOKE_RESULT: PASS`); the workflows still skip
+      cleanly until `DROIDPY_DEVICE_RUNNER_JSON` and
+      `DROIDPY_EMULATOR_RUNNER_JSON` self-hosted runners are registered.
 - [x] **Performance**: record cold/warm start, payload extraction, bridge
       call and AAR size for new examples; optimize the startup hot path
       (payload copy, optional stdlib trimming) without regressing correctness;
@@ -453,6 +460,8 @@ exhausted on hardware.
         23/13 us on arm64, software emulation noisy); AAR sizes both ABIs;
         offline suite: 205 passed, 5 skipped. Details and measurement caveats
         are in `docs/benchmarks.md`.
+      - Hosted CI run `52947256694` passed all app-builds jobs (tests,
+        build-aar and emulator-smoke workflows also green for `f6dd7dd`).
 - [ ] **v1.0 readiness gate**: all examples and apps build and pass their
       verified flows on the arm64 device and x86_64 emulator API 29/36 as
       applicable; expand the self-hosted device/emulator smoke workflows to

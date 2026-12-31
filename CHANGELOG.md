@@ -7,6 +7,15 @@ versions of the examples and apps are independent of the tool version.
 
 ### Added
 
+- Self-hosted app smoke expansion: `scripts/ci-app-smoke.sh` builds one
+  single-ABI app APK, clears data, installs/launches it, waits for the
+  PocketTube/PicPocket core-initialization marker, and for ReadLater locates
+  and taps `Offline sample` through UIAutomator and requires
+  `READLATER_SAMPLE_RESULT: PASS`. `device-smoke.yml` and
+  `emulator-smoke.yml` now run ReadLater, PocketTube and PicPocket smoke after
+  the `hello_core` consumer smoke (sequential one-ABI builds; timeouts raised
+  to 75/60 minutes). Verified locally on the x86_64 API 36 emulator (all
+  three apps) and the arm64 Huawei DIO-AN00 (ReadLater).
 - Startup benchmarking helpers: `scripts/benchmark-app-startup.sh` captures
   cold/warm payload, Python-init and optional app-ready timings from
   `DroidpyBridge` logcat lines on an attached device/emulator; the Android

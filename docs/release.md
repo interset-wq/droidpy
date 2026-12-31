@@ -67,11 +67,15 @@ version.
   (`x86_64`) release APK per UI stack: PocketTube (Flutter), PicPocket (Expo)
   and ReadLater (Kotlin Compose), verifying checksums and offline advisories.
 - `emulator-smoke`: set `DROIDPY_EMULATOR_RUNNER_JSON` to a self-hosted Linux
-  runner with KVM; hosted runners skip the emulator steps with a notice.
+  runner with KVM; hosted runners skip the emulator steps with a notice. Each
+  API-level job runs the `hello_core` consumer smoke and then
+  `scripts/ci-app-smoke.sh` for ReadLater (offline sample), PocketTube and
+  PicPocket core startup.
 - `device-smoke`: set `DROIDPY_DEVICE_RUNNER_JSON` to a self-hosted Linux
   runner with an authorized `arm64-v8a` device attached; it runs nightly, on
   `workflow_dispatch`, and on release publication, and skips with a notice
-  when no arm64 device is present.
+  when no arm64 device is present. It runs the same consumer plus ReadLater,
+  PocketTube and PicPocket app smoke sequence.
 
 ## Supply chain artifacts
 

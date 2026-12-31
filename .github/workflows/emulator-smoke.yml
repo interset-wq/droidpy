@@ -22,7 +22,7 @@ jobs:
     #   gh variable set DROIDPY_EMULATOR_RUNNER_JSON --body '["self-hosted","linux","x64","kvm"]'
     # Without KVM the job records a notice and skips the emulator steps.
     runs-on: ${{ fromJSON(vars.DROIDPY_EMULATOR_RUNNER_JSON || '["ubuntu-latest"]') }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -81,7 +81,12 @@ jobs:
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
-          script: ./scripts/ci-emulator-smoke.sh --skip-build --abi x86_64
+          script: |
+            set -e
+            ./scripts/ci-emulator-smoke.sh --skip-build --abi x86_64
+            ./scripts/ci-app-smoke.sh --app readlater --abi x86_64
+            ./scripts/ci-app-smoke.sh --app pockettube --abi x86_64
+            ./scripts/ci-app-smoke.sh --app picpocket --abi x86_64
       - name: Upload smoke diagnostics
         if: always() && steps.kvm.outputs.enabled == 'true'
         uses: actions/upload-artifact@v7

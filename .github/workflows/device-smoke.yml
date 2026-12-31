@@ -22,7 +22,7 @@ jobs:
     #   gh variable set DROIDPY_DEVICE_RUNNER_JSON --body '["self-hosted","linux","x64","android-device"]'
     # Without a device the job records a notice and skips the build/smoke steps.
     runs-on: ${{ fromJSON(vars.DROIDPY_DEVICE_RUNNER_JSON || '["ubuntu-latest"]') }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - name: Check for connected arm64 device
         id: device
@@ -84,6 +84,15 @@ jobs:
         env:
           ARM_SERIAL: ${{ steps.device.outputs.serial }}
         run: ./scripts/ci-emulator-smoke.sh --skip-build --abi arm64-v8a --serial "$ARM_SERIAL"
+      - name: App smoke tests on arm64 device
+        if: steps.device.outputs.enabled == 'true'
+        env:
+          ARM_SERIAL: ${{ steps.device.outputs.serial }}
+        run: |
+          set -euo pipefail
+          ./scripts/ci-app-smoke.sh --app readlater --abi arm64-v8a --serial "$ARM_SERIAL"
+          ./scripts/ci-app-smoke.sh --app pockettube --abi arm64-v8a --serial "$ARM_SERIAL"
+          ./scripts/ci-app-smoke.sh --app picpocket --abi arm64-v8a --serial "$ARM_SERIAL"
       - name: Upload smoke diagnostics
         if: always() && steps.device.outputs.enabled == 'true'
         uses: actions/upload-artifact@v7
