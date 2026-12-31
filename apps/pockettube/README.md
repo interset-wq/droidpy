@@ -2,6 +2,10 @@
 
 A small Flutter Android app that turns the `droidpy` toolchain into something you can hold: paste a link, let yt-dlp run on-device, pick a format, and watch the download progress. No server, no upload, no ads.
 
+> This copy is kept in `droidpy` as a reference and is feature-frozen. Active
+> development continues in
+> [interset-wq/pockettube](https://github.com/interset-wq/pockettube).
+
 
 > M6.5 rebuilt `ytdlp_core` on the self-hosted runtime (0.2.0 AARs). The
 > release APK (20.6 MB, `arm64-v8a`, R8 minified) was re-verified end to end:

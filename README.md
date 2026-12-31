@@ -213,7 +213,7 @@ layout with POMs, properties and checksums. See
 | [`examples/ytdlp_core`](examples/ytdlp_core) | `yt-dlp` packaged from pure-Python requirements |
 | [`examples/icrawler_core`](examples/icrawler_core) | `icrawler` with bundled 3.14 `lxml`/`pillow`/`pyyaml` wheels |
 | [`examples/trafilatura_core`](examples/trafilatura_core) | `trafilatura` article extraction with bundled 3.14 `lxml`/`regex` wheels, typed `ReadClient` |
-| [`apps/pockettube`](apps/pockettube) | Flutter app consuming `ytdlp_core` (HTTP + typed Kotlin bindings, all platform extras, SAF cookies, export, diagnostics) |
+| [`apps/pockettube`](apps/pockettube) | Flutter app consuming `ytdlp_core` (feature-frozen reference; active development in [interset-wq/pockettube](https://github.com/interset-wq/pockettube)) |
 | [`apps/picpocket`](apps/picpocket) | Expo/React Native app consuming `icrawler_core` |
 | [`apps/readlater`](apps/readlater) | Kotlin Compose app consuming `trafilatura_core` typed bindings |
 | [`tests/dual-core-consumer`](tests/dual-core-consumer) | One runtime + two feature AARs |
