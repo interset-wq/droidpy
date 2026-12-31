@@ -85,4 +85,12 @@ jobs:
               encoding="utf-8",
           )
           PY
-          python -m droidpy bind -p /tmp/droidpy-kotlin-fixture --abis x86_64
+          for attempt in 1 2 3; do
+            if python -m droidpy bind -p /tmp/droidpy-kotlin-fixture --abis x86_64; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 15
+          done
