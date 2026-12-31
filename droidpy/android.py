@@ -393,6 +393,7 @@ def _prepare_workspace(
     payloads: list[dict] = []
     licenses: list[dict] = []
     native_modules: list[str] = []
+    native_libraries: list[dict] = []
     feature_asset = ""
 
     if mode == "runtime":
@@ -431,6 +432,7 @@ def _prepare_workspace(
         payloads.append(info.manifest_entry())
         license_rows = list(info.licenses)
         native_modules = list(info.native_modules)
+        native_libraries = list(info.native_libraries)
     else:
         _write_java(
             module_dir,
@@ -476,6 +478,7 @@ def _prepare_workspace(
                     shared_feature=True,
                 )
                 native_modules.extend(info.native_modules)
+                native_libraries.extend(info.native_libraries)
                 licenses = info.licenses
             feature_asset = core_asset_path(core_id_for(config))
         else:
@@ -498,6 +501,7 @@ def _prepare_workspace(
                 existing.append(info.manifest_entry())
                 payloads.append(info.manifest_entry())
                 native_modules.extend(info.native_modules)
+                native_libraries.extend(info.native_libraries)
                 licenses.extend(info.licenses)
             # Deduplicate license rows across ABIs.
             seen: set[tuple] = set()
@@ -510,10 +514,21 @@ def _prepare_workspace(
                 deduped.append(row)
             licenses = deduped
 
+    deduped_libraries: list[dict] = []
+    seen_libraries: set[tuple] = set()
+    for row in native_libraries:
+        key = (row.get("name"), row.get("file"))
+        if key in seen_libraries:
+            continue
+        seen_libraries.add(key)
+        deduped_libraries.append(row)
     return workspace, {
         "payloads": payloads,
         "licenses": licenses,
         "native_modules": sorted(set(native_modules)),
+        "native_libraries": sorted(
+            deduped_libraries, key=lambda row: (row.get("name", ""), row.get("file", ""))
+        ),
         "feature_asset": feature_asset,
     }
 
@@ -642,6 +657,7 @@ def build_runtime_artifact(
         "extras": [],
         "payloads": info["payloads"],
         "native_modules": info["native_modules"],
+        "native_libraries": info.get("native_libraries", []),
         "licenses": info["licenses"],
     }
     metadata_path = aar.with_suffix(".json")
@@ -733,7 +749,10 @@ def build_android(
                 abi=config.android.abis[0],
                 python_version=config.android.python_version,
                 runtime_version=split_info["runtime_version"],
-                embedded_metadata={"native_modules": info["native_modules"]},
+                embedded_metadata={
+                    "native_modules": info["native_modules"],
+                    "native_libraries": info.get("native_libraries", []),
+                },
             )
         except RuntimeArtifactError as exc:
             raise BuildError(str(exc)) from exc
@@ -818,6 +837,7 @@ def build_android(
         ),
         "payloads": info["payloads"],
         "native_modules": info["native_modules"],
+        "native_libraries": info.get("native_libraries", []),
         "licenses": info["licenses"],
         "gradle_version": GRADLE_VERSION,
         "droidpy_version": __version__,

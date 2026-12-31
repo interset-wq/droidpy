@@ -23,6 +23,12 @@ versions of the examples and apps are independent of the tool version.
 - `droidpy wheel index` now writes `licenses.json` and `NOTICE` from wheel
   metadata and rejects GPL/AGPL wheels; `wheel-farm` auto-discovers recipes and
   deploys the index to GitHub Pages (`DROIDPY_DEPLOY_PAGES=true`).
+- Shared-runtime feature AARs now package extra shared libraries bundled in
+  native wheels (`pkg.libs/*.so`) as namespaced
+  `jni/<abi>/libdroidpy_dep_<core>__<lib>.so` files instead of rejecting them.
+  `droidpy_loader.py` preloads them with `RTLD_GLOBAL` before extensions and
+  rejects collisions when two features bundle the same original library name.
+  `droidpy wheel verify` accepts bundled libraries referenced by DT_NEEDED.
 
 ### Fixed
 

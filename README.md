@@ -215,6 +215,11 @@ Current state (2026-12-31); full logs and historical results are in
   `cffi` and `pyyaml`) is deployed by `wheel-farm`, and a clean-cache
   `preflight` + `bind` of `aiohttp_core` resolved all seven native wheels from
   it with no local override or wheelhouse.
+- Shared-runtime P1.3: a dual-core app (`hello_core` + a native feature
+  whose extension needs a bundled shared library) preloaded the
+  namespaced `libdroidpy_dep_*` library on arm64 and x86_64 and passed with
+  `preloaded=1` / `DROIDPY_TEST_RESULT: PASS`; unit tests cover packaging,
+  collision rejection and the DT_NEEDED-accepting wheel verifier.
 - Native wheel recipes: `orjson`, `pydantic-core`, `lxml`, `pillow`, `pyyaml`,
   `regex`, `aiohttp 3.14.5`, `frozenlist 1.8.0`, `multidict 7.3.0`,
   `propcache 0.5.4`, `yarl 1.25.1`, `zstandard 0.26.0` and `cffi 2.1.1` build
@@ -265,8 +270,10 @@ Not yet verified:
   `packaging.jniLibs.useLegacyPackaging = true` (Expo:
   `expo.useLegacyPackaging=true`).
 - Native dependencies must be prebuilt Android wheels matching target Python,
-  ABI, and `min_sdk`; split-mode feature wheels cannot bundle extra shared
-  libraries.
+  ABI, and `min_sdk`; wheels that bundle extra `.so` libraries are supported in
+  full and shared-runtime feature AARs (the libraries are namespaced per core
+  and preloaded from `nativeLibraryDir`; two features shipping the same
+  original library name fail at runtime with a collision error).
 - No arbitrary Java interop from Python; use `[bind]` or the curated platform
   API in [docs/platform.md](docs/platform.md).
 - CPython 3.13 needs an external prefix; 3.14 downloads automatically.

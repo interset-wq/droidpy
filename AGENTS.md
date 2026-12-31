@@ -31,7 +31,7 @@ Run commands from the repository root unless noted. For a checkout without an
 editable install, prefix Python CLI calls with `PYTHONPATH=.`.
 
 ```bash
-# Offline suite (currently 172 passed, 5 skipped; ~30 s)
+# Offline suite (currently 175 passed, 5 skipped; ~30 s)
 python3 -m unittest discover -s tests
 python3 -m unittest tests.test_runtime_loader        # focused test
 
@@ -108,9 +108,14 @@ DROIDPY_BUNDLED_INDEX_URL="$PWD/dist/simple" PYTHONPATH=. python3 -m droidpy pre
   python recipes and deploys the index to GitHub Pages when
   `DROIDPY_DEPLOY_PAGES=true`; the expected URL is
   `https://interset-wq.github.io/droidpy/simple/`.
-- Shared-runtime feature AARs currently reject native wheels that bundle extra
-  shared libraries (known P1.3 gap). `droidpy.toml` `[python]` also supports
-  `bundled_index = true`; local index override is `DROIDPY_BUNDLED_INDEX_URL`.
+- Native wheel extension modules are packaged as
+  `libdroidpy_ext_<module><EXT_SUFFIX>.so`; extra shared libraries bundled in
+  wheels are namespaced as `libdroidpy_dep_<core-or-payload>__<basename>` in
+  `jniLibs` and preloaded with `RTLD_GLOBAL` by `droidpy_loader.py` (deps must
+  carry a matching DT_SONAME; two features bundling the same original library
+  name raise a collision error at Python init). `droidpy.toml` `[python]` also
+  supports `bundled_index = true`; local index override is
+  `DROIDPY_BUNDLED_INDEX_URL`.
 
 ## Local verification environment (this workstation, if present)
 

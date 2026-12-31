@@ -1086,6 +1086,11 @@ def verify_wheel(
         native_members = [name for name in names if name.endswith(".so")]
         if not pure and not native_members:
             errors.append("native wheel contains no .so extension modules")
+        bundled_libraries = {
+            name.rsplit("/", 1)[-1]
+            for name in native_members
+            if re.search(r"\.cpython-\d+-[^/]+\.so$", name) is None
+        }
         for member in native_members:
             data = archive.read(member)
             entry = {"path": member, "ok": True, "problems": []}
@@ -1114,6 +1119,8 @@ def verify_wheel(
                     "PT_LOAD segments are not 16 KB aligned (" + ", ".join(hex(a) for a in info.load_aligns) + ")"
                 )
             for needed in info.needed:
+                if needed in bundled_libraries:
+                    continue
                 if not _needed_allowed(needed, python_version):
                     entry["problems"].append(f"unexpected shared dependency: {needed}")
             if entry["problems"]:

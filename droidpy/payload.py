@@ -69,10 +69,24 @@ PLATFORM_ABIS = {
 # but add a lib-prefixed, droidpy-specific basename; droidpy_loader maps
 # module names back to this filename.
 NATIVE_MODULE_PREFIX = "libdroidpy_ext_"
+# Extra shared libraries bundled in wheels are namespaced per feature/payload
+# so jniLibs from multiple AARs cannot overwrite each other. Format:
+# libdroidpy_dep_<namespace>__<original-basename>.so
+NATIVE_LIBRARY_PREFIX = "libdroidpy_dep_"
 
 
 def native_module_filename(module: str, suffix: str) -> str:
     return f"{NATIVE_MODULE_PREFIX}{module}{suffix}"
+
+
+def native_library_namespace(name: str) -> str:
+    """Return a filesystem-safe, delimiter-free namespace for a core/payload."""
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_")
+    return slug or "core"
+
+
+def native_library_filename(namespace: str, basename: str) -> str:
+    return f"{NATIVE_LIBRARY_PREFIX}{namespace}__{basename}"
 
 
 class PayloadError(Exception):
@@ -100,6 +114,7 @@ class PayloadInfo:
     stdlib_size: int = 0
     wheels: list[dict] = field(default_factory=list)
     native_modules: list[str] = field(default_factory=list)
+    native_libraries: list[dict] = field(default_factory=list)
     licenses: list[dict] = field(default_factory=list)
     feature_asset: str = ""
     wheel_files: str = "zip"
@@ -445,35 +460,68 @@ def _package_stdlib_native(
 
 
 def _package_wheel_native(
-    wheel: ResolvedWheel, python_version: str, abi: str, jni_dir: Path
-) -> list[str]:
+    wheel: ResolvedWheel,
+    python_version: str,
+    abi: str,
+    jni_dir: Path,
+    *,
+    namespace: str,
+    seen_libraries: dict[str, str],
+) -> tuple[list[str], list[dict]]:
     triple = TRIPLETS[abi]
     digits = python_version.replace(".", "")
     expected = f".cpython-{digits}-{triple}.so"
     modules: list[str] = []
+    libraries: list[dict] = []
     try:
         with zipfile.ZipFile(wheel.path) as archive:
             for entry in archive.namelist():
                 if not entry.endswith(".so"):
                     continue
-                if not entry.endswith(expected):
+                if entry.endswith(expected):
+                    stem = entry[: -len(expected)]
+                    if any(part.endswith(".libs") for part in stem.split("/")):
+                        raise PayloadError(
+                            f"{wheel.filename}: native extension in shared-library directory is not supported: {entry}"
+                        )
+                    module = ".".join(stem.split("/"))
+                    if any(part in ("", ".", "..") for part in module.split(".")):
+                        raise PayloadError(f"{wheel.filename}: unsafe native module path: {entry}")
+                    target = jni_dir / native_module_filename(module, expected)
+                    target.write_bytes(archive.read(entry))
+                    modules.append(module)
+                    continue
+                if ".cpython-" in entry:
                     raise PayloadError(
                         f"{wheel.filename}: native module {entry} does not match suffix {expected}"
                     )
-                stem = entry[: -len(expected)]
-                if any(part.endswith(".libs") for part in stem.split("/")):
+                if entry.startswith("/") or ".." in entry.split("/"):
+                    raise PayloadError(f"{wheel.filename}: unsafe shared library path: {entry}")
+                basename = entry.rsplit("/", 1)[-1]
+                if not re.match(r"^[A-Za-z0-9_.+-]+\.so$", basename):
                     raise PayloadError(
-                        f"{wheel.filename}: bundled shared-library directories are not supported: {entry}"
+                        f"{wheel.filename}: unsupported shared library name: {entry}"
                     )
-                module = ".".join(stem.split("/"))
-                if any(part in ("", ".", "..") for part in module.split(".")):
-                    raise PayloadError(f"{wheel.filename}: unsafe native module path: {entry}")
-                target = jni_dir / native_module_filename(module, expected)
-                target.write_bytes(archive.read(entry))
-                modules.append(module)
+                previous = seen_libraries.get(basename)
+                if previous is not None and previous != wheel.filename:
+                    raise PayloadError(
+                        f"shared library {basename} is bundled by both {previous} "
+                        f"and {wheel.filename}"
+                    )
+                seen_libraries[basename] = wheel.filename
+                target_name = native_library_filename(namespace, basename)
+                target = jni_dir / target_name
+                data = archive.read(entry)
+                if target.exists() and target.read_bytes() != data:
+                    raise PayloadError(
+                        f"{wheel.filename}: conflicting shared library {basename} "
+                        f"for namespace {namespace}"
+                    )
+                target.write_bytes(data)
+                libraries.append({"name": basename, "file": target_name})
     except zipfile.BadZipFile as error:
         raise PayloadError(f"invalid wheel {wheel.path}: {error}") from error
-    return modules
+    return modules, libraries
 
 
 def _package_wheel_pure(
@@ -567,15 +615,24 @@ def prepare_runtime_payload(
         ]
 
     core_id = core_id_for(config)
+    namespace = native_library_namespace(core_id)
+    seen_libraries: dict[str, str] = {}
     if shared_feature:
         feature_path = f"droidpy/cores/{core_id}.imy"
         target = assets_dir / feature_path
         _write_feature_zip(target, build_app_wheel_entries(config), wheels)
         info.feature_asset = feature_path
         for wheel in wheels:
-            info.native_modules.extend(
-                _package_wheel_native(wheel, python_version, abi, jni_dir)
+            modules, libraries = _package_wheel_native(
+                wheel,
+                python_version,
+                abi,
+                jni_dir,
+                namespace=namespace,
+                seen_libraries=seen_libraries,
             )
+            info.native_modules.extend(modules)
+            info.native_libraries.extend(libraries)
         return info
 
     staging = assets_dir / ".payload-staging"
@@ -594,9 +651,16 @@ def prepare_runtime_payload(
         build_app_wheel(config, app_wheel)
         for wheel in wheels:
             shutil.copy2(wheel.path, wheels_dir / wheel.filename)
-            info.native_modules.extend(
-                _package_wheel_native(wheel, python_version, abi, jni_dir)
+            modules, libraries = _package_wheel_native(
+                wheel,
+                python_version,
+                abi,
+                jni_dir,
+                namespace=namespace,
+                seen_libraries=seen_libraries,
             )
+            info.native_modules.extend(modules)
+            info.native_libraries.extend(libraries)
     info.native_modules.extend(
         _package_stdlib_native(prefix, python_version, abi, jni_dir)
     )

@@ -348,6 +348,7 @@ class PayloadTests(unittest.TestCase):
             root = Path(tmp)
             (root / "libdroidpy_ext_math.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
             (root / "libdroidpy_ext_PIL._imaging.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
+            (root / "libdroidpy_dep_demo__libcustom.so").write_bytes(b"x")
             (root / "libpython3.14.so").write_bytes(b"x")
             finder = DroidpyNativeFinder(str(root))
             self.assertEqual(finder.suffix, ".cpython-314-aarch64-linux-android.so")
@@ -357,6 +358,182 @@ class PayloadTests(unittest.TestCase):
             self.assertIsNotNone(finder.find_spec("PIL._imaging"))
             self.assertIsNone(finder.find_spec("libpython3.14"))
             self.assertIsNone(finder.find_spec("missing"))
+            self.assertEqual(
+                [name for name, _path in finder.dependencies], ["libcustom.so"]
+            )
+
+    def test_loader_finder_rejects_shared_library_collisions(self):
+        from droidpy.runtime.droidpy_loader import DroidpyNativeFinder
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "libdroidpy_dep_core_a__libcustom.so").write_bytes(b"a")
+            (root / "libdroidpy_dep_core_b__libcustom.so").write_bytes(b"b")
+            with self.assertRaises(RuntimeError) as error:
+                DroidpyNativeFinder(str(root))
+            message = str(error.exception)
+            self.assertIn("libcustom.so", message)
+            self.assertIn("core_a", message)
+            self.assertIn("core_b", message)
+
+    def test_shared_feature_packages_extra_shared_libraries(self):
+        from droidpy.payload import native_library_namespace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prefix = root / "prefix"
+            (prefix / "include" / "python3.14").mkdir(parents=True)
+            (prefix / "include" / "python3.14" / "Python.h").write_text("", encoding="utf-8")
+            stdlib = prefix / "lib" / "python3.14"
+            (stdlib / "lib-dynload").mkdir(parents=True)
+            (stdlib / "os.py").write_text("", encoding="utf-8")
+            suffix = ".cpython-314-aarch64-linux-android.so"
+            (stdlib / "lib-dynload" / f"_ssl{suffix}").write_bytes(b"ssl")
+            for name in (
+                "libpython3.14.so",
+                "libpython3.so",
+                "libssl_python.so",
+                "libcrypto_python.so",
+                "libsqlite3_python.so",
+            ):
+                (prefix / "lib" / name).write_bytes(b"lib")
+            project = root / "project"
+            (project / "src" / "demo").mkdir(parents=True)
+            (project / "src" / "demo" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1.0'\n",
+                encoding="utf-8",
+            )
+            (project / "droidpy.toml").write_text(
+                '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n',
+                encoding="utf-8",
+            )
+            config = load_config(project)
+            wheel = root / "nativepkg-1.0-cp314-cp314-android_24_arm64_v8a.whl"
+            with zipfile.ZipFile(wheel, "w") as archive:
+                archive.writestr("nativepkg/__init__.py", b"VALUE = 1\n")
+                archive.writestr(f"nativepkg/_ext{suffix}", b"extension")
+                archive.writestr("nativepkg.libs/libcustom.so", b"shared")
+                archive.writestr(
+                    "nativepkg-1.0.dist-info/METADATA",
+                    "Metadata-Version: 2.1\nName: nativepkg\nVersion: 1.0\nLicense: MIT\n",
+                )
+            report = {
+                "ok": True,
+                "packages": [
+                    {
+                        "name": "nativepkg",
+                        "version": "1.0",
+                        "kind": "native",
+                        "downloads": [
+                            {
+                                "filename": wheel.name,
+                                "path": str(wheel),
+                                "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+                            }
+                        ],
+                    }
+                ],
+            }
+            assets = root / "assets"
+            jni = root / "jni"
+            info = prepare_runtime_payload(
+                config,
+                abi="arm64-v8a",
+                python_version="3.14",
+                prefix=prefix,
+                report=report,
+                assets_dir=assets,
+                jni_dir=jni,
+                cache_dir=root / "cache",
+                shared_feature=True,
+            )
+            namespace = native_library_namespace("demo")
+            self.assertTrue((jni / f"libdroidpy_ext_nativepkg._ext{suffix}").is_file())
+            self.assertTrue(
+                (jni / f"libdroidpy_dep_{namespace}__libcustom.so").is_file()
+            )
+            self.assertEqual(
+                info.native_libraries,
+                [{"name": "libcustom.so", "file": f"libdroidpy_dep_{namespace}__libcustom.so"}],
+            )
+            with zipfile.ZipFile(assets / info.feature_asset) as archive:
+                names = set(archive.namelist())
+            self.assertIn("nativepkg/__init__.py", names)
+            self.assertNotIn(f"nativepkg/_ext{suffix}", names)
+            self.assertNotIn("nativepkg.libs/libcustom.so", names)
+
+    def test_shared_library_duplicate_across_wheels_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prefix = root / "prefix"
+            (prefix / "include" / "python3.14").mkdir(parents=True)
+            (prefix / "include" / "python3.14" / "Python.h").write_text("", encoding="utf-8")
+            stdlib = prefix / "lib" / "python3.14"
+            (stdlib / "lib-dynload").mkdir(parents=True)
+            (stdlib / "os.py").write_text("", encoding="utf-8")
+            suffix = ".cpython-314-aarch64-linux-android.so"
+            (stdlib / "lib-dynload" / f"_ssl{suffix}").write_bytes(b"ssl")
+            for name in (
+                "libpython3.14.so",
+                "libpython3.so",
+                "libssl_python.so",
+                "libcrypto_python.so",
+                "libsqlite3_python.so",
+            ):
+                (prefix / "lib" / name).write_bytes(b"lib")
+            project = root / "project"
+            (project / "src" / "demo").mkdir(parents=True)
+            (project / "src" / "demo" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1.0'\n",
+                encoding="utf-8",
+            )
+            (project / "droidpy.toml").write_text(
+                '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n',
+                encoding="utf-8",
+            )
+            config = load_config(project)
+            packages = []
+            for package, data in (("first", b"one"), ("second", b"two")):
+                wheel = root / f"{package}-1.0-cp314-cp314-android_24_arm64_v8a.whl"
+                with zipfile.ZipFile(wheel, "w") as archive:
+                    archive.writestr(f"{package}/__init__.py", b"X = 1\n")
+                    archive.writestr(f"{package}/_ext{suffix}", b"extension")
+                    archive.writestr("shared.libs/libsame.so", data)
+                    archive.writestr(
+                        f"{package}-1.0.dist-info/METADATA",
+                        f"Metadata-Version: 2.1\nName: {package}\nVersion: 1.0\nLicense: MIT\n",
+                    )
+                packages.append(
+                    {
+                        "name": package,
+                        "version": "1.0",
+                        "kind": "native",
+                        "downloads": [
+                            {
+                                "filename": wheel.name,
+                                "path": str(wheel),
+                                "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+                            }
+                        ],
+                    }
+                )
+            with self.assertRaises(PayloadError) as error:
+                prepare_runtime_payload(
+                    config,
+                    abi="arm64-v8a",
+                    python_version="3.14",
+                    prefix=prefix,
+                    report={"ok": True, "packages": packages},
+                    assets_dir=root / "assets",
+                    jni_dir=root / "jni",
+                    cache_dir=root / "cache",
+                    shared_feature=True,
+                )
+            self.assertIn("libsame.so", str(error.exception))
 
     def test_forbidden_license_rejected(self):
         with self.assertRaises(PayloadError):

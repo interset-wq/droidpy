@@ -69,7 +69,12 @@ Field notes:
   the install prefix so Python wheels link the libraries in. `cmake-args` and
   `[env]` values can reference `{prefix}` and `{dep:<recipe>}`.
 - `test-import` is metadata for device-side smoke tests; `wheel verify` checks
-  the artifact structure, not the import.
+  the artifact structure, not the import. Native wheels may bundle extra
+  shared libraries (for example `pkg.libs/libfoo.so`); `wheel verify` accepts
+  a DT_NEEDED entry when it matches a bundled library and still checks every
+  bundled `.so` for ABI, 16 KB page alignment and allowed dependencies. In
+  shared-runtime feature AARs these libraries are namespaced per core and
+  preloaded before extension imports.
 
 ## Build backends
 

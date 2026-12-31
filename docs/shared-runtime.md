@@ -10,7 +10,9 @@ runtime and payload. Starting with M5 it can also emit:
 - **feature AARs** that contain only the generated Java bridge/typed/extras
   classes, the core's pure-Python files plus pure dependency files in
   `assets/droidpy/cores/<core-id>.imy`, and any native wheel `.so` modules in
-  `jni/<abi>/`.
+  `jni/<abi>/`. Extra shared libraries bundled inside wheels are namespaced
+  as `libdroidpy_dep_<core-id>__<original-basename>` in the same `jniLibs`
+  directory.
 
 Feature AARs rely on the runtime AAR; an app embeds the runtime once and any
 number of feature cores.
@@ -44,7 +46,8 @@ the app and selected dependency wheels into one importable zip:
 
 ```
 assets/droidpy/cores/<core-id>.imy   # pure .py/data files from app + wheels
-jni/<abi>/<module>.<ext_suffix>.so    # native wheel modules only
+jni/<abi>/libdroidpy_ext_<module><EXT_SUFFIX>.so
+jni/<abi>/libdroidpy_dep_<core-id>__<original>.so   # bundled wheel shared libs
 META-INF/droidpy/feature.json        # core id, asset, abi, python/runtime version
 ```
 
@@ -67,7 +70,9 @@ once, starts CPython using `libdroidpy_bridge.so`, initializes
 `nativeLibraryDir`. On the first shared core call,
 `DroidpyRuntimeHost.ensureCore(application, coreId, assetPath)`:
 
-1. calls `DroidpyBridge.initialize(application)` if needed;
+1. calls `DroidpyBridge.initialize(application)` if needed; Python
+   initialization scans `nativeLibraryDir` and preloads every namespaced
+   `libdroidpy_dep_*.so` with `RTLD_GLOBAL` before extension modules load;
 2. hashes `assets/droidpy/cores/<core>.imy` with SHA-256;
 3. extracts it to `filesDir/droidpy/cores/<core>/<sha256>/` if that version
    is not already complete, removing stale extracted versions for that core;
@@ -154,6 +159,14 @@ detached ASCII-armored `.asc` signatures for the AAR and POM via `gpg`.
   versions or keep those features in separate apps. Native modules are stored
   as `libdroidpy_ext_<module><EXT_SUFFIX>.so` so Android release installs
   extract them.
+- **Bundled shared libraries are namespaced per feature.** A wheel library
+  such as `pkg.libs/libfoo.so` is shipped as
+  `libdroidpy_dep_<core-id>__libfoo.so` and preloaded by its ELF DT_SONAME
+  before extensions import. The bundled library must have a DT_SONAME that
+  matches the extension's DT_NEEDED entry (standard wheel/patchelf practice).
+  If two features bundle the same original filename, Python initialization
+  fails with a clear `native shared library collision` error naming both
+  features instead of letting one silently shadow the other.
 - **Extras are per core.** Provider authorities and notification channel ids
   already include the core namespace, so two cores can enable extras together;
   their generated Java classes must not share a package.
@@ -196,14 +209,37 @@ x86_64 build results: runtime AAR 9,664,331 B; `hello_core` feature 33,913 B;
 hello=200 greet=true echo=true fastapi_v2=200` and
 `DROIDPY_TEST_RESULT: PASS`.
 
+### Extra bundled shared libraries (P1.3)
+
+Verified 2026-12-31 with a dual-core app containing `hello_core` and a
+synthetic native feature (`sharedprobe_core`) whose extension module
+`_probe` links against a bundled `sharedprobe.libs/libdroidpy_probe_dep.so`.
+The feature AAR packages it as
+`jni/<abi>/libdroidpy_dep_sharedprobe_core__libdroidpy_probe_dep.so`; the
+feature metadata records both `native_modules` and `native_libraries`.
+
+- Runtime AARs: 9,414,027 B (`arm64-v8a`) / 9,670,022 B (`x86_64`).
+- `hello_core` feature AAR: 33,880 B / 33,878 B.
+- `sharedprobe_core` feature AAR: 17,446 B / 17,483 B.
+- On the arm64 Huawei DIO-AN00 (Android 12) and `x86_64` `notes_test`
+  emulator (API 36), the debug APK logged
+  `Python initialized: ... preloaded=1`, then
+  `DROIDPY_DUAL_RESULT: PASS hello=200 greet=true
+  probe=sharedprobe=1.0.0 value6=45` and `DROIDPY_TEST_RESULT: PASS`.
+
+`droidpy wheel verify` also accepts the synthetic wheel (extension
+DT_NEEDED `libdroidpy_probe_dep.so` plus the bundled library) on both ABIs.
+
 ## Limits
 
 - Split mode is single-ABI per artifact and per build. `x86_64` and
   `arm64-v8a` need separate runtime and feature artifacts (classified in
   Maven).
 - Feature assets are pure-Python trees; native extension modules must be
-  Android wheels with `libpython`/system-library dependencies only. Wheels
-  that bundle extra shared libraries in `.libs` directories are rejected.
+  Android wheels. Extra shared libraries bundled in wheels are shipped in
+  `jniLibs` as namespaced files and must carry a matching DT_SONAME. Two
+  features bundling the same original library filename are rejected at
+  Python initialization with a collision error.
 - GitHub Packages upload and GPG signing are implemented in `droidpy publish`
   but were only tested locally (layout/POM/checksums); no remote token or GPG
   key was used in verification.

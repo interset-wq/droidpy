@@ -20,9 +20,9 @@ builds, arm64 device and x86_64 emulator checks).
   ReadLater (Kotlin Jetpack Compose).
 - Native wheel recipes: `orjson`, `pydantic-core`, `lxml`, `pillow`, `pyyaml`,
   `regex`, `aiohttp`, `frozenlist`, `multidict`, `propcache`, `yarl`,
-  `zstandard` (plus `zlib`, `libxml2`, `libxslt`, `libjpeg-turbo`, `libyaml`
-  library recipes).
-- Offline suite: 172 passed, 5 skipped. Live preflight: 16 passed.
+  `zstandard`, `cffi` (plus `zlib`, `libxml2`, `libxslt`, `libjpeg-turbo`,
+  `libyaml`, `libffi` library recipes).
+- Offline suite: 175 passed, 5 skipped. Live preflight: 16 passed.
 - Known gaps:
   - pure-Python wheels are imported from `.whl` zip files by default, so
     libraries that read package data with `Path(__file__)` or
@@ -33,8 +33,6 @@ builds, arm64 device and x86_64 emulator checks).
   - generated bindings are Java only (usable from Kotlin, but not Kotlin-first);
   - platform extras cover a fixed JNI surface; arbitrary Java interop is not
     provided;
-  - split/shared-runtime feature AARs reject native wheels that carry extra
-    shared libraries;
   - release builds are verified but not bit-for-bit reproducible;
   - AAR/APK builds and app compile checks run locally, while CI builds only
     `hello_core` for AARs and does not compile the Compose app.
@@ -158,19 +156,31 @@ and `docs/wheel-recipes.md` list verified versions/sizes.
 
 ### P1.3 Split shared-runtime native libraries
 
-- [ ] Replace the current blanket rejection of native wheels with extra
+- [x] Replace the current blanket rejection of native wheels with extra
       shared libraries in `--shared-runtime` mode:
-  - namespace extra `.so` files per feature/payload and ship them in the
-    feature AAR's `jniLibs`;
-  - load dependencies before the extension (or extend the loader map) and
-    detect collisions between features;
-  - add host tests for collision rejection and packaging tests for a wheel
-    that carries an extra shared library.
-- [ ] Verify a dual-core app (`hello_core` + a native-heavy feature) on arm64
-      and x86_64.
+  - [x] namespace extra `.so` files as
+    `jni/<abi>/libdroidpy_dep_<core>__<original>.so` and ship them in the
+    feature AAR's `jniLibs` (full AARs share the same packaging path);
+  - [x] preload dependencies with `RTLD_GLOBAL` from `nativeLibraryDir`
+    before extension imports and reject cross-feature original-library-name
+    collisions with a clear error at Python initialization;
+  - [x] add host tests for collision rejection (`DroidpyNativeFinder`) and
+    packaging tests for a wheel carrying an extra shared library
+    (`tests/test_payload.py`); `droidpy wheel verify` accepts bundled
+    libraries referenced by DT_NEEDED.
+- [x] Verify a dual-core app (`hello_core` + a native feature with an extra
+      bundled shared library) on arm64 and x86_64.
+      Verified 2026-12-31 with a synthetic `sharedprobe` wheel whose extension
+      needs `libdroidpy_probe_dep.so`: on the arm64 Huawei DIO-AN00 (Android
+      12) and `notes_test` x86_64 emulator (API 36), Python initialized with
+      `preloaded=1` and logged
+      `DROIDPY_DUAL_RESULT: PASS hello=200 greet=true
+      probe=sharedprobe=1.0.0 value6=45` plus `DROIDPY_TEST_RESULT: PASS`.
 
 Exit: shared-runtime feature AARs support native wheels with extra shared
-libraries; conflicting library names fail at bind time with a clear error.
+libraries; conflicting library names fail with a clear collision error
+(cross-feature collisions are detected at Python initialization because each
+feature AAR is built independently).
 
 ## P2 - Kotlin-first developer experience
 

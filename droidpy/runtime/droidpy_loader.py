@@ -14,6 +14,7 @@ import sys
 
 
 NATIVE_PREFIX = "libdroidpy_ext_"
+NATIVE_LIBRARY_PREFIX = "libdroidpy_dep_"
 WHEEL_MODE_MARKER = ".wheel_files"
 SITE_PACKAGES_DIR = "site-packages"
 SITE_PACKAGES_STAMP = ".droidpy-extracted"
@@ -33,12 +34,32 @@ class DroidpyNativeFinder:
         self.native_library_dir = native_library_dir
         self.suffix = ""
         self.loaded: list[str] = []
+        self.loaded_libraries: list[str] = []
+        self.dependencies: list[tuple[str, str]] = []
+        self._dependency_namespaces: dict[str, str] = {}
+        self._dependency_handles: list[object] = []
         self._modules: dict[str, str] = {}
         try:
             names = os.listdir(native_library_dir)
         except OSError:
             names = []
-        for name in names:
+        for name in sorted(names):
+            if name.startswith(NATIVE_LIBRARY_PREFIX) and name.endswith(".so"):
+                rest = name[len(NATIVE_LIBRARY_PREFIX):]
+                namespace, separator, original = rest.partition("__")
+                if not separator or not namespace or not original.endswith(".so"):
+                    raise RuntimeError("invalid bundled shared library name %r" % name)
+                previous = self._dependency_namespaces.get(original)
+                if previous is not None and previous != namespace:
+                    raise RuntimeError(
+                        "native shared library collision: %s is bundled by both %s and %s"
+                        % (original, previous, namespace)
+                    )
+                self._dependency_namespaces[original] = namespace
+                self.dependencies.append(
+                    (original, os.path.join(native_library_dir, name))
+                )
+                continue
             if not (name.startswith(NATIVE_PREFIX) and name.endswith(".so")):
                 continue
             rest = name[len(NATIVE_PREFIX):-3]
@@ -49,6 +70,46 @@ class DroidpyNativeFinder:
             self._modules[module] = os.path.join(native_library_dir, name)
             if not self.suffix:
                 self.suffix = name[len(NATIVE_PREFIX) + len(module):]
+
+    def preload_dependencies(self) -> int:
+        """dlopen bundled shared libraries globally before extensions load.
+
+        Each library is copied into the APK with a per-feature namespaced
+        filename. ELF DT_SONAME still matches the extension's DT_NEEDED
+        entry, so loading the namespaced file first with RTLD_GLOBAL lets the
+        dynamic linker resolve the dependency. Libraries that depend on other
+        bundled libraries are retried until no progress is made.
+        """
+        if not self.dependencies:
+            return 0
+        import ctypes
+
+        mode = getattr(ctypes, "RTLD_GLOBAL", 0)
+        pending = list(self.dependencies)
+        errors: dict[str, str] = {}
+        while pending:
+            remaining = []
+            progress = False
+            for original, path in pending:
+                try:
+                    handle = ctypes.CDLL(path, mode=mode)
+                except OSError as error:
+                    remaining.append((original, path))
+                    errors[original] = str(error)
+                    continue
+                self._dependency_handles.append(handle)
+                self.loaded_libraries.append(original)
+                progress = True
+            if not progress:
+                details = "; ".join(
+                    "%s: %s" % (name, errors.get(name, "dlopen failed"))
+                    for name, _path in remaining
+                )
+                raise RuntimeError(
+                    "cannot preload bundled native shared libraries: " + details
+                )
+            pending = remaining
+        return len(self._dependency_handles)
 
     def find_spec(self, fullname: str, path=None, target=None):
         candidate = self._modules.get(fullname)
@@ -169,6 +230,7 @@ def install(payload_dir: str, native_library_dir: str) -> str:
     # such as math, which only exist under their lib-prefixed filenames.
     finder = DroidpyNativeFinder(native_library_dir)
     sys.meta_path.insert(0, finder)
+    preloaded = finder.preload_dependencies()
 
     # Android has no writable /tmp. Point tempfile at a private directory under
     # the app files dir (payload_dir is <filesDir>/droidpy/payloads/<id>).
@@ -216,10 +278,11 @@ def install(payload_dir: str, native_library_dir: str) -> str:
             if wheel_path not in sys.path:
                 sys.path.append(wheel_path)
     sys.dont_write_bytecode = True
-    return "suffix=%s wheel_files=%s wheels=%d native=%s%s" % (
+    return "suffix=%s wheel_files=%s wheels=%d native=%s preloaded=%d%s" % (
         finder.suffix,
         mode,
         len(wheel_paths),
         native_library_dir,
+        preloaded,
         extra,
     )
