@@ -15,7 +15,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         TextView view = new TextView(this);
-        view.setText("droidpy aiohttp + zstandard wheel check");
+        view.setText("droidpy aiohttp + cryptography wheel check");
         setContentView(view);
         new Thread(() -> {
             try {
@@ -28,6 +28,7 @@ public class MainActivity extends Activity {
                         && result.contains("propcache=0.5.4")
                         && result.contains("zstandard=0.26.0")
                         && result.contains("cffi=2.1.1")
+                        && result.contains("cryptography=51.0.1")
                         && "0.1.0".equals(AiohttpCore.version());
                 Log.i(TAG, "AIOHTTP_PROBE_RESULT: " + result);
                 Log.i(TAG, "DROIDPY_AIOHTTP_RESULT: " + (ok ? "PASS" : "FAIL"));

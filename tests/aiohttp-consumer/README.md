@@ -3,7 +3,7 @@
 Minimal Java-only Android app that consumes
 `examples/aiohttp_core` as a plain AAR file and exercises the bundled Android
 wheel index stack: `aiohttp`, `multidict`, `yarl`, `frozenlist`, `propcache`,
-`zstandard` and `cffi`. It logs `AIOHTTP_PROBE_RESULT` and
+`zstandard`, `cffi` and `cryptography`. It logs `AIOHTTP_PROBE_RESULT` and
 `DROIDPY_TEST_RESULT: PASS` or `FAIL` under the `DroidpyDemo` tag.
 
 Build the core AAR for one ABI, copy it into `app/libs/`, then build and run

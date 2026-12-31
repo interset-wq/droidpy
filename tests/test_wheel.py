@@ -115,6 +115,18 @@ class RecipeTests(unittest.TestCase):
         self.assertEqual(cffi.deps, ("libffi",))
         self.assertEqual(cffi.test_import, "cffi")
 
+        openssl = load_recipe(ROOT / "recipes" / "openssl")
+        self.assertEqual(openssl.kind, "library")
+        self.assertEqual(openssl.build_backend, "openssl")
+        self.assertEqual(openssl.python_versions, ())
+
+        cryptography = load_recipe(ROOT / "recipes" / "cryptography")
+        self.assertEqual(cryptography.version, "51.0.1")
+        self.assertEqual(cryptography.build_backend, "maturin")
+        self.assertEqual(cryptography.deps, ("openssl",))
+        self.assertEqual(cryptography.env["OPENSSL_STATIC"], "1")
+        self.assertEqual(cryptography.test_import, "cryptography")
+
         new_wheels = {
             "aiohttp": "3.14.5",
             "frozenlist": "1.8.0",
@@ -374,6 +386,9 @@ class WheelVerifyTests(unittest.TestCase):
         self.assertEqual(parsed["plat"], ["android_24_x86_64"])
         with_build = parse_wheel_filename("pkg-1.0-1-cp313-cp313-android_24_arm64_v8a.whl")
         self.assertEqual(with_build["build"], "1")
+        abi3 = parse_wheel_filename("cryptography-51.0.1-cp314-abi3-android_24_x86_64.whl")
+        self.assertEqual(abi3["py"], ["cp314"])
+        self.assertEqual(abi3["abi"], ["abi3"])
         self.assertIsNone(parse_wheel_filename("not-a-wheel.tar.gz"))
 
     def test_committed_android_wheel_passes(self) -> None:

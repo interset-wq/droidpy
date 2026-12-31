@@ -23,7 +23,7 @@ SUPPORTED_ABIS = ("arm64-v8a", "x86_64")
 #: Python major.minor versions the wheel builder knows how to target.
 SUPPORTED_PYTHON_VERSIONS = ("3.13", "3.14")
 PYTHON_BACKENDS = ("maturin", "setuptools")
-LIBRARY_BACKENDS = ("cmake", "autotools")
+LIBRARY_BACKENDS = ("cmake", "autotools", "openssl")
 RECIPE_FILENAME = "recipe.toml"
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")

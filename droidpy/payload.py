@@ -471,6 +471,7 @@ def _package_wheel_native(
     triple = TRIPLETS[abi]
     digits = python_version.replace(".", "")
     expected = f".cpython-{digits}-{triple}.so"
+    extension_suffixes = (expected, ".abi3.so")
     modules: list[str] = []
     libraries: list[dict] = []
     try:
@@ -478,8 +479,12 @@ def _package_wheel_native(
             for entry in archive.namelist():
                 if not entry.endswith(".so"):
                     continue
-                if entry.endswith(expected):
-                    stem = entry[: -len(expected)]
+                matched_suffix = next(
+                    (suffix for suffix in extension_suffixes if entry.endswith(suffix)),
+                    None,
+                )
+                if matched_suffix is not None:
+                    stem = entry[: -len(matched_suffix)]
                     if any(part.endswith(".libs") for part in stem.split("/")):
                         raise PayloadError(
                             f"{wheel.filename}: native extension in shared-library directory is not supported: {entry}"
@@ -487,7 +492,7 @@ def _package_wheel_native(
                     module = ".".join(stem.split("/"))
                     if any(part in ("", ".", "..") for part in module.split(".")):
                         raise PayloadError(f"{wheel.filename}: unsafe native module path: {entry}")
-                    target = jni_dir / native_module_filename(module, expected)
+                    target = jni_dir / native_module_filename(module, matched_suffix)
                     target.write_bytes(archive.read(entry))
                     modules.append(module)
                     continue

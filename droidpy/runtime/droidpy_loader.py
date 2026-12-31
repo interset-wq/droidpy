@@ -64,12 +64,17 @@ class DroidpyNativeFinder:
                 continue
             rest = name[len(NATIVE_PREFIX):-3]
             marker = rest.find(".cpython-")
-            if marker <= 0:
+            if marker > 0:
+                module = rest[:marker]
+                suffix = rest[marker:] + ".so"
+            elif rest.endswith(".abi3"):
+                module = rest[: -len(".abi3")]
+                suffix = ".abi3.so"
+            else:
                 continue
-            module = rest[:marker]
             self._modules[module] = os.path.join(native_library_dir, name)
             if not self.suffix:
-                self.suffix = name[len(NATIVE_PREFIX) + len(module):]
+                self.suffix = suffix
 
     def preload_dependencies(self) -> int:
         """dlopen bundled shared libraries globally before extensions load.

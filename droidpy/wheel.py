@@ -574,6 +574,50 @@ def build_library(
             description=f"Building {recipe.name} ({abi})",
         )
         _prune_shared_libraries(prefix)
+    elif recipe.build_backend == "openssl":
+        openssl_target = {"arm64-v8a": "android-arm64", "x86_64": "android-x86_64"}.get(abi)
+        if openssl_target is None:
+            raise BuildError(f"unsupported OpenSSL target ABI: {abi}")
+        env["ANDROID_NDK_ROOT"] = str(toolchain.ndk)
+        env["PATH"] = str(toolchain.bin_dir) + os.pathsep + env.get("PATH", "")
+        api_define = f"-D__ANDROID_API__={recipe.min_sdk}"
+        env["CPPFLAGS"] = " ".join([env.get("CPPFLAGS", ""), api_define]).strip()
+        build_dir.mkdir(parents=True, exist_ok=True)
+        configure_cmd = [
+            "perl",
+            str(source / "Configure"),
+            openssl_target,
+            f"--prefix={prefix}",
+            "--libdir=lib",
+            "--openssldir=" + str(prefix / "ssl"),
+            "no-shared",
+            "no-tests",
+            "no-apps",
+            "no-docs",
+            *[expand_arg(item) for item in recipe.build_args],
+        ]
+        _run(
+            configure_cmd,
+            cwd=build_dir,
+            env=env,
+            verbose=verbose,
+            description=f"Configuring {recipe.name} ({abi})",
+        )
+        _run(
+            ["make", "-j2"],
+            cwd=build_dir,
+            env=env,
+            verbose=verbose,
+            description=f"Building {recipe.name} ({abi})",
+        )
+        _run(
+            ["make", "install_sw"],
+            cwd=build_dir,
+            env=env,
+            verbose=verbose,
+            description=f"Installing {recipe.name} ({abi})",
+        )
+        _prune_shared_libraries(prefix)
     elif recipe.build_backend == "autotools":
         configure_script = source / "configure"
         if not configure_script.is_file():
@@ -728,12 +772,14 @@ def _build_maturin(
     out_dir: Path,
     dep_prefixes: list[Path],
     dep_map: dict[str, Path],
+    work: Path,
     *,
     verbose: bool,
 ) -> Path:
     triple = _RUST_TARGETS[abi]
     _ensure_rust_target(triple)
     _write_cargo_config(source, toolchain.ndk, abi, recipe.min_sdk)
+    host_python = _ensure_setuptools_venv(work, python_version, recipe.build_requires)
     target_env = triple.replace("-", "_")
     clang = str(toolchain.clang(abi, recipe.min_sdk))
     clangxx = str(toolchain.clangxx(abi, recipe.min_sdk))
@@ -741,6 +787,7 @@ def _build_maturin(
     _merge_recipe_env(env, recipe, prefix, dep_map)
     env.update(
         {
+            "PYO3_PYTHON": str(host_python),
             "PYO3_CROSS": "1",
             "PYO3_CROSS_PYTHON_VERSION": python_version,
             "PYO3_CROSS_PYTHON_IMPLEMENTATION": "CPython",
@@ -756,6 +803,9 @@ def _build_maturin(
     )
     includes = [f"-I{p / 'include'}" for p in dep_prefixes]
     libs = [f"-L{p / 'lib'}" for p in dep_prefixes]
+    pkgconfig_dirs = [str(p / "lib" / "pkgconfig") for p in dep_prefixes if (p / "lib" / "pkgconfig").is_dir()]
+    if pkgconfig_dirs:
+        env["PKG_CONFIG_PATH"] = os.pathsep.join(pkgconfig_dirs)
     if includes:
         env["CFLAGS"] = " ".join([env.get("CFLAGS", ""), *includes]).strip()
         env["BINDGEN_EXTRA_CLANG_ARGS"] = " ".join(includes)
@@ -771,7 +821,18 @@ def _build_maturin(
         command = ["uvx", "maturin"]
     else:
         raise BuildError("maturin is required for maturin recipes (install it or install uv)")
-    command += ["build", "--release", "--target", triple, "--out", str(out_dir), "--strip", *recipe.build_args]
+    command += [
+        "build",
+        "--release",
+        "--target",
+        triple,
+        "--interpreter",
+        str(host_python),
+        "--out",
+        str(out_dir),
+        "--strip",
+        *recipe.build_args,
+    ]
     _run(
         command,
         cwd=source,
@@ -912,7 +973,17 @@ def build_python_recipe(
     out_dir.mkdir()
     if recipe.build_backend == "maturin":
         wheel = _build_maturin(
-            recipe, python_version, abi, source, prefix, toolchain, out_dir, dep_prefixes, dep_map, verbose=verbose
+            recipe,
+            python_version,
+            abi,
+            source,
+            prefix,
+            toolchain,
+            out_dir,
+            dep_prefixes,
+            dep_map,
+            work,
+            verbose=verbose,
         )
     elif recipe.build_backend == "setuptools":
         wheel = _build_setuptools(
@@ -1041,8 +1112,15 @@ def verify_wheel(
 
     pure = parsed["plat"] == ["any"] and parsed["abi"] == ["none"]
     if python_version and not pure:
-        expected_py = f"cp{python_version.replace('.', '')}"
-        if parsed["py"] != [expected_py] or parsed["abi"] != [expected_py]:
+        major, minor = python_version.split(".")
+        expected_py = f"cp{major}{minor}"
+        abi3_ok = (
+            parsed["abi"] == ["abi3"]
+            and len(parsed["py"]) == 1
+            and re.fullmatch(r"cp3\d+", parsed["py"][0]) is not None
+            and int(parsed["py"][0][3:]) <= int(minor)
+        )
+        if not abi3_ok and (parsed["py"] != [expected_py] or parsed["abi"] != [expected_py]):
             errors.append(
                 f"wheel tags {'.'.join(parsed['py'])}-{'.'.join(parsed['abi'])} do not match {expected_py}-{expected_py}"
             )
@@ -1089,7 +1167,7 @@ def verify_wheel(
         bundled_libraries = {
             name.rsplit("/", 1)[-1]
             for name in native_members
-            if re.search(r"\.cpython-\d+-[^/]+\.so$", name) is None
+            if re.search(r"(?:\.cpython-\d+-[^/]+|\.abi3)\.so$", name) is None
         }
         for member in native_members:
             data = archive.read(member)

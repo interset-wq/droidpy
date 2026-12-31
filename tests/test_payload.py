@@ -348,6 +348,7 @@ class PayloadTests(unittest.TestCase):
             root = Path(tmp)
             (root / "libdroidpy_ext_math.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
             (root / "libdroidpy_ext_PIL._imaging.cpython-314-aarch64-linux-android.so").write_bytes(b"x")
+            (root / "libdroidpy_ext__rust.abi3.so").write_bytes(b"x")
             (root / "libdroidpy_dep_demo__libcustom.so").write_bytes(b"x")
             (root / "libpython3.14.so").write_bytes(b"x")
             finder = DroidpyNativeFinder(str(root))
@@ -356,6 +357,7 @@ class PayloadTests(unittest.TestCase):
             self.assertIsNotNone(spec)
             self.assertTrue(spec.origin.endswith("libdroidpy_ext_math.cpython-314-aarch64-linux-android.so"))
             self.assertIsNotNone(finder.find_spec("PIL._imaging"))
+            self.assertIsNotNone(finder.find_spec("_rust"))
             self.assertIsNone(finder.find_spec("libpython3.14"))
             self.assertIsNone(finder.find_spec("missing"))
             self.assertEqual(

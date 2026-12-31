@@ -1,0 +1,19 @@
+# cryptography: Rust cryptography extensions backed by a static OpenSSL build.
+[recipe]
+name = "cryptography"
+version = "51.0.1"
+kind = "python"
+source = "pypi"
+build-backend = "maturin"
+python-versions = ["3.14"]
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+deps = ["openssl"]
+patches = ["patches/fix-cross-include.py"]
+build-requires = ["setuptools>=68", "wheel", "cffi>=2.0.0"]
+test-import = "cryptography"
+[env]
+OPENSSL_DIR = "{dep:openssl}"
+OPENSSL_STATIC = "1"
+OPENSSL_LIB_DIR = "{dep:openssl}/lib"
+OPENSSL_INCLUDE_DIR = "{dep:openssl}/include"

@@ -15,8 +15,8 @@ bridge, and a self-hosted runtime.
   [`PicPocket`](apps/picpocket).
 - [`trafilatura_core`](examples/trafilatura_core) + Kotlin Compose app
   [`ReadLater`](apps/readlater).
-- [`aiohttp_core`](examples/aiohttp_core): `aiohttp` + `zstandard` + `cffi`
-  resolved from the bundled Android wheel index.
+- [`aiohttp_core`](examples/aiohttp_core): `aiohttp` + `zstandard` + `cffi` +
+  `cryptography` resolved from the bundled Android wheel index.
 
 ## Requirements
 

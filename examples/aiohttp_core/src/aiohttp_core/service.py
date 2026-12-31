@@ -72,6 +72,25 @@ async def _probe_async() -> str:
     if restored != PAYLOAD or len(compressed) >= len(PAYLOAD):
         raise RuntimeError("zstandard probe failed")
 
+    import cryptography
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    aes_key = AESGCM.generate_key(bit_length=128)
+    aesgcm = AESGCM(aes_key)
+    nonce = bytes(range(12))
+    encrypted = aesgcm.encrypt(nonce, b"cryptography-android", b"aad")
+    if aesgcm.decrypt(nonce, encrypted, b"aad") != b"cryptography-android":
+        raise RuntimeError("cryptography AESGCM probe failed")
+    digest = hashes.Hash(hashes.SHA256())
+    digest.update(b"cryptography-android")
+    if len(digest.finalize()) != 32:
+        raise RuntimeError("cryptography SHA256 probe failed")
+    private_key = Ed25519PrivateKey.generate()
+    signature = private_key.sign(b"cryptography-android")
+    private_key.public_key().verify(signature, b"cryptography-android")
+
     import cffi
 
     ffi = cffi.FFI()
@@ -89,7 +108,7 @@ async def _probe_async() -> str:
         raise RuntimeError("cffi allocation probe failed")
 
     return (
-        "aiohttp=%s multidict=%s yarl=%s frozenlist=%s propcache=%s zstandard=%s cffi=%s"
+        "aiohttp=%s multidict=%s yarl=%s frozenlist=%s propcache=%s zstandard=%s cffi=%s cryptography=%s"
         % (
             aiohttp.__version__,
             multidict.__version__,
@@ -98,12 +117,13 @@ async def _probe_async() -> str:
             propcache.__version__,
             zstandard.__version__,
             cffi.__version__,
+            cryptography.__version__,
         )
     )
 
 
 def probe() -> str:
-    """Run the aiohttp/yarl/frozenlist/multidict/propcache/zstandard checks."""
+    """Run the aiohttp/yarl/frozenlist/multidict/propcache/zstandard/cffi/cryptography checks."""
     return asyncio.run(_probe_async())
 
 

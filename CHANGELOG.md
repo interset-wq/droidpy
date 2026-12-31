@@ -20,6 +20,13 @@ versions of the examples and apps are independent of the tool version.
   `cffi 2.1.1`) plus a static `libffi 3.8.3` library recipe, the
   `examples/aiohttp_core` bundled-index example and `tests/aiohttp-consumer`;
   the probe also calls `libc.so` through `cffi` and passes on both ABIs.
+- Native `cryptography 51.0.1` recipe with a static `openssl 3.5.10` library
+  recipe and `openssl` library build backend. `droidpy wheel verify`, payload
+  packaging and the runtime loader now support `.abi3.so` extensions; maturin
+  builds prepare host `build_requires` (host `cffi` for cryptography) and pass
+  `PYO3_PYTHON`, `--interpreter` and dependency `PKG_CONFIG_PATH`. The
+  `aiohttp_core` probe now checks AESGCM, SHA-256 and Ed25519 with
+  `cryptography` on device and emulator.
 - `droidpy wheel index` now writes `licenses.json` and `NOTICE` from wheel
   metadata and rejects GPL/AGPL wheels; `wheel-farm` auto-discovers recipes and
   deploys the index to GitHub Pages (`DROIDPY_DEPLOY_PAGES=true`).

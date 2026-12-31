@@ -20,8 +20,8 @@ builds, arm64 device and x86_64 emulator checks).
   ReadLater (Kotlin Jetpack Compose).
 - Native wheel recipes: `orjson`, `pydantic-core`, `lxml`, `pillow`, `pyyaml`,
   `regex`, `aiohttp`, `frozenlist`, `multidict`, `propcache`, `yarl`,
-  `zstandard`, `cffi` (plus `zlib`, `libxml2`, `libxslt`, `libjpeg-turbo`,
-  `libyaml`, `libffi` library recipes).
+  `zstandard`, `cffi`, `cryptography` (plus `zlib`, `libxml2`, `libxslt`,
+  `libjpeg-turbo`, `libyaml`, `libffi`, `openssl` library recipes).
 - Offline suite: 175 passed, 5 skipped. Live preflight: 16 passed.
 - Known gaps:
   - pure-Python wheels are imported from `.whl` zip files by default, so
@@ -134,7 +134,11 @@ regression tests pass; verified on arm64 device and x86_64 emulator.
     - [x] `libffi 3.8.3` static library recipe and `cffi 2.1.1` built for both
       ABIs, accepted by `droidpy wheel verify`, and exercised through the
       `aiohttp_core` probe on arm64 device and x86_64 emulator;
-    - [ ] `cryptography` (Rust + static OpenSSL recipe deps);
+    - [x] `cryptography 51.0.1` (Rust + static `openssl 3.5.10` recipe deps),
+      built for both ABIs as `cp314-abi3` wheels, accepted by
+      `droidpy wheel verify`, and exercised through the updated `aiohttp_core`
+      probe (AESGCM, SHA-256, Ed25519) on the arm64 Huawei DIO-AN00 and
+      `x86_64` `notes_test` emulator;
   - tier 2 (only after tier 1 is verified): `numpy` (with an explicit BLAS
     decision), `greenlet`, and any library requested by users.
 - [x] Extend `scripts`/workflows so `wheel-farm` builds all recipes for

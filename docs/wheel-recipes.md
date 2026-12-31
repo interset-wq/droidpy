@@ -42,14 +42,14 @@ version = "3.13.0"
 kind = "python"              # "python" (wheel) or "library" (native static library)
 source = "pypi"              # "pypi", an http(s) URL, or a local path relative to the recipe dir
 # sha256 = "..."             # required/optional integrity check for URL/download sources
-build-backend = "maturin"    # python: maturin | setuptools; library: cmake | autotools
+build-backend = "maturin"    # python: maturin | setuptools; library: cmake | autotools | openssl
 python-versions = ["3.14"]  # python recipes only: 3.13 / 3.14
 abis = ["arm64-v8a", "x86_64"]
 min-sdk = 24                 # also the android_<min-sdk>_<abi> wheel platform tag
 deps = []                    # library recipe names built into the sysroot first
 patches = ["patches/fix.py"] # Python scripts run as: python patch.py <source dir>
 build-requires = ["setuptools>=68", "wheel"]
-build-args = []              # extra arguments for maturin / pip wheel / autotools configure
+build-args = []              # extra arguments for maturin / pip wheel / autotools configure / OpenSSL Configure
 cmake-args = []              # library recipes only
 test-import = "orjson"       # recorded for device import tests
 
@@ -82,7 +82,8 @@ Field notes:
 | --- | --- | --- |
 | `cmake` | libraries | NDK toolchain file, `ANDROID_ABI`, `ANDROID_PLATFORM=android-<min-sdk>`, `BUILD_SHARED_LIBS=OFF`, `CMAKE_POSITION_INDEPENDENT_CODE=ON`, installs into the sysroot, prunes shared objects |
 | `autotools` | libraries | `./configure --host=<triplet> --prefix=<sysroot> --enable-static --disable-shared` + `make install` (release tarballs with an existing `configure` script) |
-| `maturin` | Rust/PyO3 wheels | `uvx maturin build --release --target <rust triple> --strip` with `PYO3_CROSS*`, Cargo linker config and Rust target setup; `Cargo` uses the rsproxy mirror by default |
+| `openssl` | libraries | Perl `Configure android-arm64` / `android-x86_64` with NDK tools, `--libdir=lib`, `no-shared no-tests no-apps no-docs` + `make install_sw` |
+| `maturin` | Rust/PyO3 wheels | host build venv for `build-requires`, `uvx maturin build --release --target <rust triple> --interpreter <venv> --strip` with `PYO3_CROSS*`, `PYO3_PYTHON`, dependency `PKG_CONFIG_PATH`, Cargo linker config and Rust target setup; `Cargo` uses the rsproxy mirror by default |
 | `setuptools` | C/C++ extension wheels | Host venv for the same Python major.minor (`uv venv --seed`), target sysconfig shim, `pip wheel --no-build-isolation --no-deps` |
 
 The setuptools backend cross-compiles with the target's own sysconfig data:
@@ -149,11 +150,13 @@ transient `github.com` connection reset while fetching `xz-5.4.6-1` for
 | `propcache` | 0.5.4 | python / setuptools | 3.14 | - | Cython extension |
 | `yarl` | 1.25.1 | python / setuptools | 3.14 | - | Cython URL extension |
 | `zstandard` | 0.26.0 | python / setuptools | 3.14 | - | C extension over bundled zstd sources |
+| `cryptography` | 51.0.1 | python / maturin | 3.14 | openssl | static OpenSSL 3.5.10, `.abi3.so`; host `cffi` build requirement |
 | `zlib` | 1.3.1 | library / cmake | - | - | |
 | `libxml2` | 2.13.5 | library / cmake | - | - | no iconv/ICU/zlib/lzma |
 | `libxslt` | 1.1.43 | library / cmake | - | libxml2 | profiler enabled (needed by lxml) |
 | `libjpeg-turbo` | 3.0.4 | library / cmake | - | - | static, SIMD and tools disabled |
 | `libyaml` | 0.2.5 | library / cmake | - | - | |
+| `openssl` | 3.5.10 | library / openssl | - | - | static libssl/libcrypto; no shared/tests/apps/docs |
 
 ## Verified builds (2026-12-30)
 
@@ -227,6 +230,39 @@ an `int[]` buffer; it passed on the arm64 Huawei DIO-AN00 (Android 12, AAR
 A local index generated from these wheels resolved `fastapi_v2`'s
 `pydantic-core==2.50.5` and `orjson==3.13.0` as `native index <index-url>` in
 `droidpy preflight`, with no `wheelhouse` configured.
+
+### cryptography and openssl additions (2026-12-31)
+
+`cryptography 51.0.1` is built with the `maturin` backend against a static
+`openssl 3.5.10` library built by the new `openssl` backend (`Configure
+android-arm64` / `android-x86_64`, `--libdir=lib`, `no-shared no-tests no-apps
+no-docs`). The recipe sets `OPENSSL_DIR`, `OPENSSL_STATIC=1`,
+`OPENSSL_LIB_DIR` and `OPENSSL_INCLUDE_DIR`; no third-party shared library is
+added to the wheel. Maturin builds now create the host build venv for
+`build_requires` (needed for the host `cffi` code generator), pass
+`--interpreter` and `PYO3_PYTHON`, and forward dependency `PKG_CONFIG_PATH`.
+The recipe patch `patches/fix-cross-include.py` adjusts cryptography's
+`cryptography-cffi` build script to resolve target headers from droidpy's
+`PYO3_CROSS_LIB_DIR=<prefix>/lib` layout.
+
+| Recipe | CPython | ABI | Wheel | Size |
+| --- | --- | --- | --- | --- |
+| `cryptography 51.0.1` | 3.14 | `x86_64`, `arm64-v8a` | `cryptography-51.0.1-cp314-abi3-android_24_<abi>.whl` | 4,237,249 B / 4,546,123 B |
+
+Both wheels were accepted by `droidpy wheel verify`. They contain one abi3
+extension, `cryptography/hazmat/bindings/_rust.abi3.so`, whose only
+`DT_NEEDED` entries are `libpython3.so`, `libdl.so` and `libc.so`; OpenSSL is
+linked statically. `wheel verify` now accepts `cp3X-abi3` tags, payload
+packaging maps `.abi3.so` extensions into `libdroidpy_ext_<module>.abi3.so`,
+and `droidpy_loader.py` resolves them through `DroidpyNativeFinder`.
+
+The updated `examples/aiohttp_core` + `tests/aiohttp-consumer` probe adds
+`cryptography==51.0.1` and exercises AESGCM, SHA-256 and Ed25519 signing. It
+passed on the arm64 Huawei DIO-AN00 (Android 12; AAR 21,503,793 B / debug APK
+23,545,867 B) and the `x86_64` `notes_test` emulator (API 36; AAR 21,537,993 B
+/ debug APK 23,747,269 B) with `cryptography=51.0.1` in
+`AIOHTTP_PROBE_RESULT` and `DROIDPY_TEST_RESULT: PASS`; see
+[examples/aiohttp_core/README.md](../examples/aiohttp_core/README.md).
 
 Limitations found during the first builds:
 
@@ -310,10 +346,10 @@ CPython 3.14 was added later for `trafilatura_core`.
 
 The `wheel-farm` workflow now publishes the index to GitHub Pages at
 `https://interset-wq.github.io/droidpy/simple/` when `DROIDPY_DEPLOY_PAGES=true`
-(verified 2026-12-31: 13 projects including `pyyaml`, `cffi`, `aiohttp` and
-`zstandard`, plus `licenses.json` and `NOTICE`). A clean-cache
-`droidpy preflight -p examples/aiohttp_core --abis arm64-v8a` (local preflight
-cache removed, no `DROIDPY_BUNDLED_INDEX_URL` override, no wheelhouse) resolved
-`aiohttp`, `cffi`, `frozenlist`, `multidict`, `propcache`, `yarl` and
-`zstandard` from that public index, and the following `droidpy bind` built the
-AAR successfully.
+(verified 2026-12-31: 14 projects including `pyyaml`, `cffi`, `aiohttp`,
+`zstandard` and `cryptography`, plus `licenses.json` and `NOTICE`). A
+clean-cache `droidpy preflight -p examples/aiohttp_core --abis arm64-v8a`
+(local preflight cache removed, no `DROIDPY_BUNDLED_INDEX_URL` override, no
+wheelhouse) resolved `aiohttp`, `cffi`, `frozenlist`, `multidict`, `propcache`,
+`yarl`, `zstandard` and `cryptography` from that public index, and the
+following `droidpy bind` built the AAR successfully.

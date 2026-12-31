@@ -57,6 +57,7 @@ fastapi_v2, ytdlp_core, icrawler_core, trafilatura_core, aiohttp_core):
   bs4 0.0.2                           MIT
   certifi 2026.11.20                  MPL-2.0
   cffi 2.1.1                          MIT
+  cryptography 51.0.1                 Apache-2.0 OR BSD-3-Clause
   charset-normalizer 3.5.3            MIT
   click 8.5.1                         BSD-3-Clause
   courlan 1.5.0                       Apache-2.0
@@ -98,7 +99,8 @@ fastapi_v2, ytdlp_core, icrawler_core, trafilatura_core, aiohttp_core):
 
 The locally built native wheels in the repository (`orjson`, `pydantic-core`,
 `lxml`, `pillow`, `pyyaml`, `regex`, `aiohttp`, `frozenlist`, `multidict`,
-`propcache`, `yarl`, `zstandard`, `cffi`) bundle the following static libraries:
+`propcache`, `yarl`, `zstandard`, `cffi`, `cryptography`) bundle the following
+static libraries:
 
   - orjson: no bundled third-party shared libraries (Rust/PyO3)
   - pydantic-core: no bundled third-party shared libraries (Rust/PyO3)
@@ -113,6 +115,7 @@ The locally built native wheels in the repository (`orjson`, `pydantic-core`,
   - yarl: no bundled third-party shared libraries (Cython extension)
   - zstandard: bundled zstd sources (BSD-3-Clause) linked statically
   - cffi: libffi 3.8.3 (MIT) linked statically into `_cffi_backend`
+  - cryptography: OpenSSL 3.5.10 (Apache-2.0) linked statically into `_rust.abi3.so`
 
 The full license text for each Python package is included in its wheel under
 `*.dist-info/licenses/` or `*.dist-info/` (and in the PEP 503 index's wheel

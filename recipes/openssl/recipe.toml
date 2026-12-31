@@ -1,0 +1,10 @@
+# openssl: static OpenSSL provider library used by cryptography's Rust/C extension.
+[recipe]
+name = "openssl"
+version = "3.5.10"
+kind = "library"
+source = "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/openssl-3.5.10"
+build-backend = "openssl"
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+build-args = ["no-shared", "no-tests", "no-apps", "no-docs"]
