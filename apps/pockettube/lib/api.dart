@@ -268,6 +268,8 @@ class CoreHealth {
     required this.python,
     required this.ytDlp,
     required this.files,
+    required this.cookies,
+    required this.cookiesBytes,
     required this.ffmpeg,
   });
 
@@ -278,6 +280,8 @@ class CoreHealth {
       python: _asString(json['python']),
       ytDlp: _asString(json['yt_dlp']),
       files: _asInt(json['files']) ?? 0,
+      cookies: json['cookies'] == true,
+      cookiesBytes: _asInt(json['cookies_bytes']) ?? 0,
       ffmpeg: json['ffmpeg'] == true,
     );
   }
@@ -287,7 +291,29 @@ class CoreHealth {
   final String python;
   final String ytDlp;
   final int files;
+  final bool cookies;
+  final int cookiesBytes;
   final bool ffmpeg;
+}
+
+class CookiesStatus {
+  const CookiesStatus({
+    required this.present,
+    required this.bytes,
+    required this.modifiedAt,
+  });
+
+  factory CookiesStatus.fromJson(Map<String, dynamic> json) {
+    return CookiesStatus(
+      present: json['present'] == true,
+      bytes: _asInt(json['bytes']) ?? 0,
+      modifiedAt: _asInt(json['modified_at']) ?? 0,
+    );
+  }
+
+  final bool present;
+  final int bytes;
+  final int modifiedAt;
 }
 
 /// HTTP client for the loopback ytdlp_core service started by the bridge.
@@ -399,6 +425,16 @@ class YtdlpApi {
 
   Future<void> deleteFile(String id) async {
     await _request('DELETE', '/api/v1/files/$id');
+  }
+
+  Future<CookiesStatus> cookies() async {
+    final data = await _request('GET', '/api/v1/cookies');
+    return CookiesStatus.fromJson(data);
+  }
+
+  Future<bool> deleteCookies() async {
+    final data = await _request('DELETE', '/api/v1/cookies');
+    return data['deleted'] == true;
   }
 
   void close() {

@@ -12,6 +12,16 @@ start = "start"
 stop = "stop"
 version = "version"
 
+[bind]
+exports = [
+  "ytdlp_core.api.yt_dlp_version",
+  "ytdlp_core.api.extractor_count",
+  "ytdlp_core.api.search_extractors",
+  "ytdlp_core.api.host_ping",
+]
+client_class = "YtdlpClient"
+language = "kotlin"
+
 [android]
 runtime = "droidpy"
 namespace = "io.github.intersetwq.droidpy.ytdlpcore"
@@ -30,6 +40,11 @@ requirements = [
 ]
 [android.extras]
 files = true
+media_store = true
 permissions = true
 foreground_service = true
 recovery = true
+documents = true
+clipboard = true
+notifications = true
+device = true

@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "droidpy" / "runtime"))
 sys.path.insert(0, str(ROOT / "examples" / "ytdlp_core" / "src"))
 
+from ytdlp_core import api as typed_api  # noqa: E402
 from ytdlp_core import service  # noqa: E402
 from ytdlp_core.formats import (  # noqa: E402
     classify_format,
@@ -115,9 +116,11 @@ class FakeLogger:
 
 class FakeYDL:
     fail_for_url = None
+    last_params = None
 
     def __init__(self, params):
         self.params = params
+        FakeYDL.last_params = params
 
     def __enter__(self):
         return self
@@ -274,6 +277,7 @@ class FakeYtdlpServiceTests(unittest.TestCase):
         self._real_yt_dlp = service._yt_dlp
         service._yt_dlp = fake_yt_dlp_module
         FakeYDL.fail_for_url = None
+        FakeYDL.last_params = None
         self.token = "secret-token"
         self.port = service.start(self.tmp.name, self.token)
         self.base = f"http://127.0.0.1:{self.port}"
@@ -299,6 +303,8 @@ class FakeYtdlpServiceTests(unittest.TestCase):
         self.assertEqual(payload["yt_dlp"], "fake-1.0")
         self.assertEqual(payload["version"], service.version())
         self.assertFalse(payload["ffmpeg"])
+        self.assertFalse(payload["cookies"])
+        self.assertEqual(payload["cookies_bytes"], 0)
 
     def test_api_requires_bearer_token(self):
         status, payload = request("GET", f"{self.base}/api/v1/jobs")
@@ -307,6 +313,67 @@ class FakeYtdlpServiceTests(unittest.TestCase):
         self.assertEqual(status, 401)
         status, payload = request("GET", f"{self.base}/api/v1/files")
         self.assertEqual(status, 401)
+        status, payload = request("GET", f"{self.base}/api/v1/cookies")
+        self.assertEqual(status, 401)
+
+    def test_cookies_are_discovered_passed_to_ytdlp_and_removed(self):
+        cookies = Path(self.tmp.name) / "cookies.txt"
+        cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+        status, payload = request("GET", f"{self.base}/api/v1/cookies", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["present"])
+        self.assertEqual(payload["bytes"], cookies.stat().st_size)
+        self.assertGreater(payload["modified_at"], 0)
+        health = request("GET", f"{self.base}/health")[1]
+        self.assertTrue(health["cookies"])
+        self.assertEqual(health["cookies_bytes"], cookies.stat().st_size)
+
+        status, _payload = request(
+            "POST", f"{self.base}/api/v1/info", token=self.token, body={"url": "https://example.invalid/watch?v=demo"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(FakeYDL.last_params.get("cookiefile"), str(cookies))
+
+        status, payload = request("DELETE", f"{self.base}/api/v1/cookies", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["deleted"])
+        self.assertFalse(payload["present"])
+        self.assertFalse(cookies.exists())
+        status, _payload = request(
+            "POST", f"{self.base}/api/v1/info", token=self.token, body={"url": "https://example.invalid/watch?v=demo"}
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn("cookiefile", FakeYDL.last_params)
+        status, payload = request("DELETE", f"{self.base}/api/v1/cookies", token=self.token)
+        self.assertEqual(status, 200)
+        self.assertFalse(payload["deleted"])
+
+    def test_host_callback_events_are_optional_and_allowlisted(self):
+        events = []
+        fake_android = types.ModuleType("droidpy_android")
+        fake_android.has_host = lambda name: name == "pockettube"
+        fake_android.call_host = lambda host, method, *args: events.append((host, method, args)) or True
+        previous = sys.modules.get("droidpy_android")
+        sys.modules["droidpy_android"] = fake_android
+        try:
+            status, payload = request(
+                "POST",
+                f"{self.base}/api/v1/download",
+                token=self.token,
+                body={"url": "https://example.invalid/watch?v=demo", "format_id": "18"},
+            )
+            self.assertEqual(status, 202)
+            job = self._wait_job(payload["job"]["id"])
+            self.assertEqual(job["state"], "finished", job)
+        finally:
+            if previous is None:
+                sys.modules.pop("droidpy_android", None)
+            else:
+                sys.modules["droidpy_android"] = previous
+        methods = [event[1] for event in events]
+        self.assertIn("download_started", methods)
+        self.assertIn("download_finished", methods)
+        self.assertTrue(all(event[0] == "pockettube" for event in events))
 
     def test_info_returns_downloadable_formats(self):
         status, payload = request(
@@ -442,6 +509,76 @@ class FakeYtdlpServiceTests(unittest.TestCase):
         self.assertEqual(job["title"], "Crashed download")
         persisted = json.loads(journal_path.read_text(encoding="utf-8"))
         self.assertEqual(persisted["jobs"][0]["state"], "interrupted")
+
+
+class TypedApiTests(unittest.TestCase):
+    def setUp(self):
+        self.previous_yt_dlp = sys.modules.get("yt_dlp")
+        self.previous_extractor = sys.modules.get("yt_dlp.extractor")
+
+        class ExampleExtractor:
+            """Example site extractor."""
+
+            IE_NAME = "Example"
+
+        class BilibiliExtractor:
+            """Bilibili video site extractor."""
+
+            IE_NAME = "Bilibili"
+
+        class PlainExtractor:
+            IE_NAME = "Plain"
+
+        extractor_module = types.ModuleType("yt_dlp.extractor")
+        extractor_module.gen_extractor_classes = lambda: [
+            BilibiliExtractor,
+            ExampleExtractor,
+            PlainExtractor,
+        ]
+        yt_dlp_module = types.ModuleType("yt_dlp")
+        yt_dlp_module.version = types.SimpleNamespace(__version__="fake-1.0")
+        yt_dlp_module.extractor = extractor_module
+        sys.modules["yt_dlp"] = yt_dlp_module
+        sys.modules["yt_dlp.extractor"] = extractor_module
+
+    def tearDown(self):
+        for name, previous in (
+            ("yt_dlp", self.previous_yt_dlp),
+            ("yt_dlp.extractor", self.previous_extractor),
+        ):
+            if previous is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = previous
+
+    def test_version_count_and_search(self):
+        self.assertEqual(typed_api.yt_dlp_version(), "fake-1.0")
+        self.assertEqual(typed_api.extractor_count(), 3)
+        matches = typed_api.search_extractors("", 10)
+        self.assertEqual([item.name for item in matches], ["Bilibili", "Example", "Plain"])
+        self.assertEqual(matches[1].description, "Example site extractor.")
+        self.assertEqual(matches[2].description, "yt-dlp extractor class PlainExtractor")
+        filtered = typed_api.search_extractors("bili", 10)
+        self.assertEqual([item.name for item in filtered], ["Bilibili"])
+        self.assertEqual(len(typed_api.search_extractors("site", 1)), 1)
+        self.assertEqual(typed_api.search_extractors("missing", 10), [])
+
+    def test_host_ping_uses_explicit_host_contract(self):
+        fake_android = types.ModuleType("droidpy_android")
+        fake_android.has_host = lambda name: name == "pockettube"
+        fake_android.call_host = lambda host, method, *args: f"{host}/{method}:{args[0]}"
+        previous = sys.modules.get("droidpy_android")
+        sys.modules["droidpy_android"] = fake_android
+        try:
+            self.assertEqual(typed_api.host_ping("hello"), "pockettube/ping:hello")
+            fake_android.has_host = lambda name: False
+            with self.assertRaises(RuntimeError):
+                typed_api.host_ping("hello")
+        finally:
+            if previous is None:
+                sys.modules.pop("droidpy_android", None)
+            else:
+                sys.modules["droidpy_android"] = previous
 
 
 if __name__ == "__main__":

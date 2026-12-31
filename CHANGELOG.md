@@ -3,6 +3,26 @@
 All notable changes to `droidpy` are documented here. Artifact
 versions of the examples and apps are independent of the tool version.
 
+## [Unreleased]
+
+### Added
+
+- `examples/ytdlp_core` now showcases more droidpy surfaces: all curated
+  `[android.extras]` are enabled (`media_store`, `documents`, `clipboard`,
+  `notifications`, `device` in addition to `files`, `permissions`,
+  `foreground_service` and `recovery`), typed Kotlin bindings expose
+  `YtdlpClient.ytDlpVersion`, `extractorCount`, `searchExtractors` (returning
+  the `ExtractorInfo` data class list) and `hostPing`, and the service supports
+  `<data_dir>/cookies.txt` through `cookiefile` plus `/api/v1/cookies` and
+  optional Python-to-Java host events.
+- PocketTube gained an Engine tab showing generated runtime diagnostics,
+  device/platform extras, SAF `cookies.txt` import/removal, the 1,755-entry
+  yt-dlp extractor catalog via direct Kotlin bindings, a controlled
+  Python-to-Java callback demo, diagnostics copy/share and a channel-aware
+  status notification. Library files gained MediaStore/SAF export and source
+  link copy; URL paste uses `DroidpyClipboard`. Verified on the arm64 Huawei
+  DIO-AN00 and covered by host and Flutter tests.
+
 ## [1.0.0] - 2026-12-31
 
 ### Added

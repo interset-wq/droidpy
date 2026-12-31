@@ -7,6 +7,10 @@ import 'api.dart';
 import 'format.dart';
 import 'palette.dart';
 
+const MethodChannel _channel = MethodChannel(
+  'io.github.intersetwq.pockettube/native',
+);
+
 class DownloadTab extends StatefulWidget {
   const DownloadTab({
     super.key,
@@ -56,8 +60,18 @@ class _DownloadTabState extends State<DownloadTab>
   }
 
   Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text?.trim() ?? '';
+    String raw = '';
+    try {
+      // Read through the generated DroidpyClipboard platform extra.
+      raw = await _channel.invokeMethod<String>('readClipboard') ?? '';
+    } on MissingPluginException {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      raw = data?.text ?? '';
+    } on PlatformException catch (error) {
+      _snack(error.message ?? 'Could not read the clipboard.');
+      return;
+    }
+    final text = raw.trim();
     if (text.isEmpty) {
       _snack('Clipboard is empty');
       return;

@@ -184,6 +184,48 @@ class LibraryTabState extends State<LibraryTab>
     }
   }
 
+  Future<void> _copyLink(MediaFile file) async {
+    if (file.sourceUrl.isEmpty) {
+      _snack('This file has no source link recorded.');
+      return;
+    }
+    try {
+      final copied = await _channel.invokeMethod<bool>('copyText', {
+        'text': file.sourceUrl,
+      });
+      _snack(
+        copied == true ? 'Source link copied' : 'Could not copy the link.',
+      );
+    } on PlatformException catch (error) {
+      _snack(error.message ?? 'Could not copy the link.');
+    } on MissingPluginException {
+      _snack('Copying is only available on Android.');
+    }
+  }
+
+  Future<void> _export(MediaFile file) async {
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'exportFile',
+        {'name': file.name, 'mime': file.mime},
+      );
+      if (result == null || result['cancelled'] == true) return;
+      final location = result['location']?.toString() ?? '';
+      final mode = result['mode']?.toString() ?? '';
+      if (mode == 'media_store') {
+        _snack(
+          location.isEmpty ? 'Saved to device media.' : 'Saved to $location',
+        );
+      } else {
+        _snack('Exported to the selected location.');
+      }
+    } on PlatformException catch (error) {
+      _snack(error.message ?? 'Could not export this file.');
+    } on MissingPluginException {
+      _snack('Export is only available on Android.');
+    }
+  }
+
   Future<void> _delete(MediaFile file) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -295,6 +337,8 @@ class LibraryTabState extends State<LibraryTab>
                     file: file,
                     onOpen: () => _open(file),
                     onShare: () => _share(file),
+                    onExport: () => _export(file),
+                    onCopyLink: () => _copyLink(file),
                     onDelete: () => _delete(file),
                   ),
                 ),
@@ -578,12 +622,16 @@ class _FileCard extends StatelessWidget {
     required this.file,
     required this.onOpen,
     required this.onShare,
+    required this.onExport,
+    required this.onCopyLink,
     required this.onDelete,
   });
 
   final MediaFile file;
   final VoidCallback onOpen;
   final VoidCallback onShare;
+  final VoidCallback onExport;
+  final VoidCallback onCopyLink;
   final VoidCallback onDelete;
 
   @override
@@ -675,11 +723,52 @@ class _FileCard extends StatelessWidget {
                 icon: const Icon(Icons.ios_share_rounded, size: 20),
                 color: Colors.white60,
               ),
-              IconButton(
-                tooltip: 'Delete',
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline_rounded, size: 21),
-                color: Colors.white54,
+              PopupMenuButton<String>(
+                tooltip: 'More actions',
+                color: Palette.surfaceTop,
+                icon: const Icon(Icons.more_vert_rounded, size: 20),
+                onSelected: (value) {
+                  switch (value) {
+                    case 'export':
+                      onExport();
+                      break;
+                    case 'copy_link':
+                      onCopyLink();
+                      break;
+                    case 'delete':
+                      onDelete();
+                      break;
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: 'export',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.save_alt_rounded, size: 20),
+                      title: Text('Export'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'copy_link',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.link_rounded, size: 20),
+                      title: Text('Copy source link'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.delete_outline_rounded, size: 20),
+                      title: Text('Delete'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

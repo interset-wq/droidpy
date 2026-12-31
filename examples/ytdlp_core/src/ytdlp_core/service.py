@@ -84,8 +84,60 @@ def _clean_error(exc: BaseException) -> str:
     return text or exc.__class__.__name__
 
 
-def _base_params() -> dict:
+def _cookie_file() -> Path | None:
+    if _data_dir is None:
+        return None
+    return _data_dir / "cookies.txt"
+
+
+def _cookies_path() -> Path | None:
+    path = _cookie_file()
+    if path is not None and path.is_file():
+        return path
+    return None
+
+
+def _cookie_status() -> dict:
+    path = _cookie_file()
+    if path is None or not path.is_file():
+        return {"present": False, "bytes": 0, "modified_at": 0}
+    try:
+        stat = path.stat()
+    except OSError:
+        return {"present": False, "bytes": 0, "modified_at": 0}
     return {
+        "present": True,
+        "bytes": stat.st_size,
+        "modified_at": int(stat.st_mtime),
+    }
+
+
+def _remove_cookies() -> bool:
+    path = _cookie_file()
+    if path is None:
+        return False
+    try:
+        existed = path.is_file()
+        path.unlink(missing_ok=True)
+    except OSError:
+        return False
+    return existed
+
+
+def _host_call(method: str, *args: object) -> object | None:
+    """Invoke the allowlisted PocketTube host callback when running in-app."""
+    try:
+        import droidpy_android as android
+
+        if not android.has_host("pockettube"):
+            return None
+        return android.call_host("pockettube", method, *args)
+    except Exception:
+        return None
+
+
+def _base_params() -> dict:
+    params = {
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
@@ -99,6 +151,10 @@ def _base_params() -> dict:
         "js_runtimes": {},
         "logger": _NullLogger(),
     }
+    cookies = _cookies_path()
+    if cookies is not None:
+        params["cookiefile"] = str(cookies)
+    return params
 
 
 def _validate_url(value: object) -> str:
@@ -410,6 +466,7 @@ def _run_download(job_id: str, url: str, format_id: str | None) -> None:
             total_bytes=chosen_entry.get("size_bytes"),
             progress=0.0,
         )
+        _host_call("download_started", job_id, summary["title"])
 
         params = _base_params()
         params.update(
@@ -465,6 +522,7 @@ def _run_download(job_id: str, url: str, format_id: str | None) -> None:
             file_id=entry["id"],
             title=entry["title"],
         )
+        _host_call("download_finished", entry["title"], entry["name"])
     except _Cancelled:
         _update_job(job_id, state="cancelled", error=None, speed=0, eta=None)
     except _UserError as exc:
@@ -549,6 +607,7 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/health":
             with _files_lock:
                 file_count = len(_files)
+            cookies = _cookie_status()
             self._send_json(
                 200,
                 {
@@ -557,6 +616,8 @@ class _Handler(BaseHTTPRequestHandler):
                     "python": sys.version.split()[0],
                     "yt_dlp": _yt_dlp_version(),
                     "files": file_count,
+                    "cookies": cookies["present"],
+                    "cookies_bytes": cookies["bytes"],
                     "ffmpeg": False,
                 },
             )
@@ -580,6 +641,10 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send_json(404, {"error": "job not found"})
                 return
             self._send_json(200, {"job": _public_job(job)})
+            return
+
+        if path == "/api/v1/cookies":
+            self._send_json(200, _cookie_status())
             return
 
         if path == "/api/v1/files":
@@ -671,6 +736,11 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if not self._require_auth():
             return
+        if path == "/api/v1/cookies":
+            deleted = _remove_cookies()
+            status = _cookie_status()
+            self._send_json(200, {"deleted": deleted, **status})
+            return
         if path.startswith("/api/v1/files/"):
             file_id = path[len("/api/v1/files/"):]
             if _delete_file(file_id):
@@ -745,6 +815,7 @@ def start(data_dir: str, token: str) -> int:
         thread.start()
         _server = server
         _thread = thread
+        _host_call("engine_started", VERSION)
         return int(server.server_address[1])
 
 

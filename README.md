@@ -213,7 +213,7 @@ layout with POMs, properties and checksums. See
 | [`examples/ytdlp_core`](examples/ytdlp_core) | `yt-dlp` packaged from pure-Python requirements |
 | [`examples/icrawler_core`](examples/icrawler_core) | `icrawler` with bundled 3.14 `lxml`/`pillow`/`pyyaml` wheels |
 | [`examples/trafilatura_core`](examples/trafilatura_core) | `trafilatura` article extraction with bundled 3.14 `lxml`/`regex` wheels, typed `ReadClient` |
-| [`apps/pockettube`](apps/pockettube) | Flutter app consuming `ytdlp_core` |
+| [`apps/pockettube`](apps/pockettube) | Flutter app consuming `ytdlp_core` (HTTP + typed Kotlin bindings, all platform extras, SAF cookies, export, diagnostics) |
 | [`apps/picpocket`](apps/picpocket) | Expo/React Native app consuming `icrawler_core` |
 | [`apps/readlater`](apps/readlater) | Kotlin Compose app consuming `trafilatura_core` typed bindings |
 | [`tests/dual-core-consumer`](tests/dual-core-consumer) | One runtime + two feature AARs |
@@ -234,7 +234,7 @@ Flet reuse notes and the package compat list are in
 Current state (2026-12-31); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
-- Offline test suite: 205 passed, 5 skipped. Live preflight: 16 passed.
+- Offline test suite: 209 passed, 5 skipped. Live preflight: 16 passed.
 - PyPI: `droidpy` 1.0.0 released 2026-12-31 via the GitHub release /
   `publish` flow (wheel SHA-256
   `3599f47334255a678d8de9f5bcbefc145131abb3264c71355fecc0455ee8532b`,
@@ -275,6 +275,13 @@ Current state (2026-12-31); full logs and historical results are in
   606 ms and cold Python initialization from 1,933 ms to 1,375 ms; opt-in
   `[python] stdlib_exclude` trimming and `scripts/benchmark-app-startup.sh`
   are available. Measurements are in [`docs/benchmarks.md`](docs/benchmarks.md).
+- PocketTube feature showcase (2026-12-31, arm64 release APK 20.7 MB):
+  Engine tab diagnostics (droidpy 1.0.0, payload id, Python 3.14.8, wheels,
+  native modules, host callback count), device/platform info, SAF
+  `cookies.txt` import, typed Kotlin catalog of 1,755 yt-dlp extractors,
+  Python-to-Java host ping, channel-aware status notification (id 5501),
+  clipboard paste/copy and MediaStore export of a downloaded MP4 to
+  `Movies/PocketTube` all passed on the Huawei DIO-AN00.
 - P4.5 local verification (2026-12-31): `hello_core` consumer smoke passed on
   the arm64 Huawei DIO-AN00 and x86_64 API 29 and 36 emulators; the expanded
   `scripts/ci-app-smoke.sh` passed for all three apps on the arm64 device and

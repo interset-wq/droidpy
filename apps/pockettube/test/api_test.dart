@@ -112,11 +112,27 @@ void main() {
       'python': '3.14.8',
       'yt_dlp': '2026.12.12',
       'files': 2,
+      'cookies': true,
+      'cookies_bytes': 512,
       'ffmpeg': false,
     });
     expect(health.status, 'ok');
     expect(health.ytDlp, '2026.12.12');
     expect(health.ffmpeg, isFalse);
     expect(health.files, 2);
+    expect(health.cookies, isTrue);
+    expect(health.cookiesBytes, 512);
+
+    final cookies = CookiesStatus.fromJson({
+      'present': true,
+      'bytes': 512,
+      'modified_at': 1798600000,
+    });
+    expect(cookies.present, isTrue);
+    expect(cookies.bytes, 512);
+    expect(cookies.modifiedAt, 1798600000);
+    final empty = CookiesStatus.fromJson(const {});
+    expect(empty.present, isFalse);
+    expect(empty.bytes, 0);
   });
 }

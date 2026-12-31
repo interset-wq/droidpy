@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'download_tab.dart';
+import 'engine_tab.dart';
 import 'library_tab.dart';
 import 'palette.dart';
 
@@ -472,6 +473,7 @@ class _HomeShellState extends State<HomeShell> {
                 onDownloadStarted: _handleDownloadStarted,
               ),
               LibraryTab(key: _libraryKey, api: widget.session.api),
+              EngineTab(api: widget.session.api),
             ],
           ),
         ],
@@ -492,6 +494,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.video_library_outlined),
             selectedIcon: Icon(Icons.video_library_rounded),
             label: 'Library',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.developer_board_outlined),
+            selectedIcon: Icon(Icons.developer_board_rounded),
+            label: 'Engine',
           ),
         ],
       ),
@@ -554,6 +561,10 @@ class _AboutSheet extends StatelessWidget {
             const _Note(
               Icons.javascript_outlined,
               'No JavaScript runtime: some sites need one to unlock formats and may fail or expose fewer qualities.',
+            ),
+            const _Note(
+              Icons.developer_board_outlined,
+              'The Engine tab shows droidpy diagnostics, device extras, cookies import, typed Kotlin bindings and the Python-to-Java callback demo.',
             ),
             const _Note(
               Icons.gavel_rounded,

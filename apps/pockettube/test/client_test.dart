@@ -43,6 +43,39 @@ void main() {
     expect(jsonDecode(seenBody!), {'url': 'https://example.invalid/watch'});
   });
 
+  test('YtdlpApi reads and deletes cookie status', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final seen = <String>[];
+    server.listen((request) async {
+      seen.add('${request.method} ${request.uri.path}');
+      request.response.headers.contentType = ContentType.json;
+      if (request.method == 'DELETE') {
+        request.response.write(
+          jsonEncode({
+            'deleted': true,
+            'present': false,
+            'bytes': 0,
+            'modified_at': 0,
+          }),
+        );
+      } else {
+        request.response.write(
+          jsonEncode({'present': true, 'bytes': 82, 'modified_at': 1798600000}),
+        );
+      }
+      await request.response.close();
+    });
+
+    final api = YtdlpApi(port: server.port, token: 'tok');
+    addTearDown(api.close);
+    final status = await api.cookies();
+    expect(status.present, isTrue);
+    expect(status.bytes, 82);
+    expect(await api.deleteCookies(), isTrue);
+    expect(seen, ['GET /api/v1/cookies', 'DELETE /api/v1/cookies']);
+  });
+
   test('YtdlpApi surfaces service error messages', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(server.close);
