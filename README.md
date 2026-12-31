@@ -264,6 +264,21 @@ Current state (2026-12-31); full logs and historical results are in
   arm64 device and x86_64 API 36 emulator (`SCAFFOLD_RESULT: PASS
   greeting=Hello, droidpy! numpy=2.5.4 det=1.000 fft0=10.0`); `pillow 13.0.0`
   resolves four `flet-lib*` support wheels through preflight.
+- P4.3/P4.4: hosted `app-builds` compiles single-ABI `x86_64` release APKs for
+  PocketTube (Flutter), PicPocket (Expo) and ReadLater (Kotlin Compose) with
+  `SHA256SUMS` verification and offline advisory audit; startup optimization
+  reduced ReadLater arm64 first-start wheel extraction from 1,028 ms to
+  606 ms and cold Python initialization from 1,933 ms to 1,375 ms; opt-in
+  `[python] stdlib_exclude` trimming and `scripts/benchmark-app-startup.sh`
+  are available. Measurements are in [`docs/benchmarks.md`](docs/benchmarks.md).
+- P4.5 local verification (2026-12-31): `hello_core` consumer smoke passed on
+  the arm64 Huawei DIO-AN00 and x86_64 API 29 and 36 emulators; the expanded
+  `scripts/ci-app-smoke.sh` passed for all three apps on the arm64 device and
+  x86_64 API 36 emulator (ReadLater taps `Offline sample` and logs
+  `READLATER_SAMPLE_RESULT: PASS`; PocketTube/PicPocket verify core startup).
+  Current-code AAR builds and offline audit passed for `hello_core`,
+  `fastapi_v2`, `ytdlp_core`, `icrawler_core`, `trafilatura_core` and
+  `aiohttp_core` on both ABIs.
 - Expanded platform layer and generated extras (`documents`, `clipboard`,
   `notifications`, `device`): `tests/android-consumer` passed on the arm64
   Huawei DIO-AN00 and x86_64 API 36 emulator with
@@ -303,11 +318,16 @@ Development plan for post-0.2.0 work:
 
 Not yet verified:
 
-- `fastapi_core` (the CPython 3.13 / pydantic v1 arm64 example) on the x86_64
-  emulator.
+- `fastapi_core` (the external CPython 3.13 prefix / pydantic v1 arm64
+  example) on the x86_64 emulator or rebuilt with the current tree (no 3.13
+  prefix is configured on this host; earlier arm64 verification stands).
+- ReadLater on the API 29 emulator, and full PocketTube/PicPocket network and
+  background UI flows after the P4.4 startup changes (their core-startup smoke
+  passed on both ABIs and ReadLater's offline sample passed on arm64/API 36;
+  the full M6.5/M7 UI flows were verified on the 0.2.0-era builds).
 - CI-hosted runs of the emulator matrix and device smoke: the workflows define
-  the API 29 + 36 matrix and arm64 device smoke, but hosted runners have no KVM
-  or device; self-hosted `DROIDPY_EMULATOR_RUNNER_JSON` and
+  the API 29 + 36 matrix, arm64 device smoke and app smoke sequence, but hosted
+  runners have no KVM or device; self-hosted `DROIDPY_EMULATOR_RUNNER_JSON` and
   `DROIDPY_DEVICE_RUNNER_JSON` runners are not registered yet, so those jobs
   skip with a notice.
 

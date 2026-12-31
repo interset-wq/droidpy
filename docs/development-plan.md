@@ -468,6 +468,28 @@ exhausted on hardware.
       the app examples and run them; docs reflect verified vs unverified;
       release checklist and changelog complete; tag v1.0.0 only with explicit
       user approval.
+      - [x] 2026-12-31 local verification: `hello_core` consumer smoke passed
+        on arm64 Huawei DIO-AN00 and x86_64 API 29/36 emulators;
+        `scripts/ci-app-smoke.sh` passed all three apps on arm64 and the
+        x86_64 API 36 emulator (ReadLater offline sample + PocketTube/PicPocket
+        core startup); ReadLater/PocketTube/PicPocket arm64 release builds
+        succeeded. Hosted CI `app-builds`, `tests`, `build-aar` and
+        `emulator-smoke` were green for `1c6c68d` and `f6dd7dd`.
+      - [x] Rebuilt and offline-audited current tree AARs on both ABIs for
+        `hello_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`,
+        `trafilatura_core` and `aiohttp_core`; offline suite 205 passed,
+        5 skipped. `fastapi_core` still needs an external CPython 3.13 prefix
+        and is documented as not rebuilt on this host; full PocketTube/
+        PicPocket network/background UI flows and ReadLater API 29 were not
+        re-run after P4.4 and are explicitly listed as unverified in README.
+      - [x] Docs/checklist audit: README verified/unverified lists, release
+        checklist (hosted + self-hosted smoke, checksums, SBOM/audit,
+        reproducibility), benchmarks and CI runner notes updated.
+      - [ ] Final release action (pending explicit user approval): bump
+        `pyproject.toml`/`droidpy/__init__.py` to `1.0.0`, move
+        `CHANGELOG.md` Unreleased to `## [1.0.0] - 2026-12-31`, run the
+        offline suite and distribution build, commit, then tag `v1.0.0` /
+        create the GitHub release only after approval.
 
 Exit: v1.0.0 released with a green verification matrix, reproducible-enough
 build notes, SBOM/checksums, and no known P0/P1 compatibility blockers.

@@ -37,10 +37,13 @@ version.
    droidpy --version
    ```
 
-5. Run the arm64 device and x86_64 emulator smoke workflows against the release
-   commit (`device-smoke` and `emulator-smoke` via `workflow_dispatch`) and
-   confirm both are green; the nightly `device-smoke` schedule covers the
-   week before tagging. Verify `SHA256SUMS` for the release artifacts
+5. Confirm hosted `tests`, `build-aar` and `app-builds` are green for the
+   release commit, then run the arm64 device and x86_64 emulator smoke
+   workflows against it (`device-smoke` and `emulator-smoke` via
+   `workflow_dispatch`) and confirm both are green; the nightly
+   `device-smoke` schedule covers the week before tagging. These workflows run
+   the `hello_core` consumer plus the ReadLater/PocketTube/PicPocket app smoke
+   sequence. Verify `SHA256SUMS` for the release artifacts
    (`python3 -m droidpy checksums --verify dist/SHA256SUMS`), audit every
    release AAR/APK metadata sidecar with `droidpy audit` against the refreshed
    offline advisory database, review the generated `.cdx.json`/`.NOTICE`
