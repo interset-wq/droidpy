@@ -31,33 +31,35 @@ object DemoClient {
 
     @JvmStatic
     fun makeItem(name: String, count: Long, ratio: Double, enabled: Boolean, tags: List<String>, meta: Map<String, Long>, payload: ByteArray, status: Status): Item {
-        DroidpyRuntime.ensureStarted()
-        return DroidpyScope.open().use {
-            try {
-                val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "make_item")
-                val pyArg1: Any? = name
-                val pyArg2: Any? = count
-                val pyArg3: Any? = ratio
-                val pyArg4: Any? = enabled
-                val list6: DroidpyObject = DroidpyRuntime.newList()
-                for (item7 in tags) {
-                    val pyItem8: Any? = item7
-                    list6.callAttr("append", pyItem8)
+        return DroidpyRuntime.profile("demo.api.make_item") {
+            DroidpyRuntime.ensureStarted()
+            DroidpyScope.open().use {
+                try {
+                    val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "make_item")
+                    val pyArg1: Any? = name
+                    val pyArg2: Any? = count
+                    val pyArg3: Any? = ratio
+                    val pyArg4: Any? = enabled
+                    val list6: DroidpyObject = DroidpyRuntime.newList()
+                    for (item7 in tags) {
+                        val pyItem8: Any? = item7
+                        list6.callAttr("append", pyItem8)
+                    }
+                    val pyArg5: Any? = list6
+                    val dict10: DroidpyObject = DroidpyRuntime.newDict()
+                    for (entry11 in meta.entries) {
+                        val pyValue12: Any? = entry11.value
+                        dict10.callAttr("__setitem__", entry11.key, pyValue12)
+                    }
+                    val pyArg9: Any? = dict10
+                    val pyArg13: Any? = DroidpyRuntime.toPythonBytes(payload)
+                    val pyArg14: Any? = status.toPython()
+                    val result15: DroidpyObject = function.call(pyArg1, pyArg2, pyArg3, pyArg4, pyArg5, pyArg9, pyArg13, pyArg14)
+                    val value16: Item = Item.fromPython(result15)
+                    value16
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.make_item")
                 }
-                val pyArg5: Any? = list6
-                val dict10: DroidpyObject = DroidpyRuntime.newDict()
-                for (entry11 in meta.entries) {
-                    val pyValue12: Any? = entry11.value
-                    dict10.callAttr("__setitem__", entry11.key, pyValue12)
-                }
-                val pyArg9: Any? = dict10
-                val pyArg13: Any? = DroidpyRuntime.toPythonBytes(payload)
-                val pyArg14: Any? = status.toPython()
-                val result15: DroidpyObject = function.call(pyArg1, pyArg2, pyArg3, pyArg4, pyArg5, pyArg9, pyArg13, pyArg14)
-                val value16: Item = Item.fromPython(result15)
-                value16
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.make_item")
             }
         }
     }
@@ -71,20 +73,22 @@ object DemoClient {
 
     @JvmStatic
     fun listItems(flag: Boolean): List<Item> {
-        DroidpyRuntime.ensureStarted()
-        return DroidpyScope.open().use {
-            try {
-                val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "list_items")
-                val pyArg17: Any? = flag
-                val result18: DroidpyObject = function.call(pyArg17)
-                val value19: MutableList<Item> = mutableListOf()
-                for (item20 in result18.asList()) {
-                    val element21: Item = Item.fromPython(item20)
-                    value19.add(element21)
+        return DroidpyRuntime.profile("demo.api.list_items") {
+            DroidpyRuntime.ensureStarted()
+            DroidpyScope.open().use {
+                try {
+                    val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "list_items")
+                    val pyArg17: Any? = flag
+                    val result18: DroidpyObject = function.call(pyArg17)
+                    val value19: MutableList<Item> = mutableListOf()
+                    for (item20 in result18.asList()) {
+                        val element21: Item = Item.fromPython(item20)
+                        value19.add(element21)
+                    }
+                    value19
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.list_items")
                 }
-                value19
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.list_items")
             }
         }
     }
@@ -98,20 +102,22 @@ object DemoClient {
 
     @JvmStatic
     fun findItem(itemId: Long): Item? {
-        DroidpyRuntime.ensureStarted()
-        return DroidpyScope.open().use {
-            try {
-                val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "find_item")
-                val pyArg22: Any? = itemId
-                val result23: DroidpyObject = function.call(pyArg22)
-                var value24: Item? = null
-                if (!DroidpyRuntime.isNone(result23)) {
-                    val value25: Item = Item.fromPython(result23)
-                    value24 = value25
+        return DroidpyRuntime.profile("demo.api.find_item") {
+            DroidpyRuntime.ensureStarted()
+            DroidpyScope.open().use {
+                try {
+                    val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "find_item")
+                    val pyArg22: Any? = itemId
+                    val result23: DroidpyObject = function.call(pyArg22)
+                    var value24: Item? = null
+                    if (!DroidpyRuntime.isNone(result23)) {
+                        val value25: Item = Item.fromPython(result23)
+                        value24 = value25
+                    }
+                    value24
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.find_item")
                 }
-                value24
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.find_item")
             }
         }
     }
@@ -125,15 +131,17 @@ object DemoClient {
 
     @JvmStatic
     fun tick(callback: TickCallback): Unit {
-        DroidpyRuntime.ensureStarted()
-        return DroidpyScope.open().use {
-            try {
-                val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "tick")
-                val pyArg26: Any? = DroidpyRuntime.wrapCallback(callback, "call")
-                function.call(pyArg26)
-                Unit
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.tick")
+        return DroidpyRuntime.profile("demo.api.tick") {
+            DroidpyRuntime.ensureStarted()
+            DroidpyScope.open().use {
+                try {
+                    val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "tick")
+                    val pyArg26: Any? = DroidpyRuntime.wrapCallback(callback, "call")
+                    function.call(pyArg26)
+                    Unit
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.tick")
+                }
             }
         }
     }
@@ -147,28 +155,30 @@ object DemoClient {
 
     @JvmStatic
     fun makeFormatter(prefix: String): MakeFormatterCallback {
-        DroidpyRuntime.ensureStarted()
-        return DroidpyScope.open().use {
-            try {
-                val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "make_formatter")
-                val pyArg27: Any? = prefix
-                val result28: DroidpyObject = function.call(pyArg27)
-                val callback30: DroidpyObject = result28.persist()
-                val value29: MakeFormatterCallback = MakeFormatterCallback { arg0: String ->
-                    DroidpyScope.open().use {
-                        try {
-                            val pyArg31: Any? = arg0
-                            val callResult32: DroidpyObject = callback30.call(pyArg31)
-                            val result33: String = callResult32.toString()
-                            result33
-                        } catch (e: PyException) {
-                            throw DroidpyException.from(e, "demo.api.make_formatter\$callback")
+        return DroidpyRuntime.profile("demo.api.make_formatter") {
+            DroidpyRuntime.ensureStarted()
+            DroidpyScope.open().use {
+                try {
+                    val function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "make_formatter")
+                    val pyArg27: Any? = prefix
+                    val result28: DroidpyObject = function.call(pyArg27)
+                    val callback30: DroidpyObject = result28.persist()
+                    val value29: MakeFormatterCallback = MakeFormatterCallback { arg0: String ->
+                        DroidpyScope.open().use {
+                            try {
+                                val pyArg31: Any? = arg0
+                                val callResult32: DroidpyObject = callback30.call(pyArg31)
+                                val result33: String = callResult32.toString()
+                                result33
+                            } catch (e: PyException) {
+                                throw DroidpyException.from(e, "demo.api.make_formatter\$callback")
+                            }
                         }
                     }
+                    value29
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.make_formatter")
                 }
-                value29
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.make_formatter")
             }
         }
     }

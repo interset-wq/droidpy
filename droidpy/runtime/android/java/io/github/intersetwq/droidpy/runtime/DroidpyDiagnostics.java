@@ -14,6 +14,25 @@ import org.json.JSONObject;
 public final class DroidpyDiagnostics {
     private DroidpyDiagnostics() {}
 
+    /** Enable or disable opt-in timings for generated bridge calls. */
+    public static void setProfilingEnabled(boolean enabled) {
+        DroidpyProfiler.setEnabled(enabled);
+    }
+
+    public static boolean isProfilingEnabled() {
+        return DroidpyProfiler.isEnabled();
+    }
+
+    /** Clear profiling counters while keeping the current enabled state. */
+    public static void resetProfiling() {
+        DroidpyProfiler.reset();
+    }
+
+    /** Return aggregated bridge call timings as a JSON object. */
+    public static JSONObject profilingReport() {
+        return DroidpyProfiler.snapshot();
+    }
+
     public static JSONObject report() {
         return report("");
     }
@@ -57,6 +76,7 @@ public final class DroidpyDiagnostics {
             }
             result.put("python", python);
             result.put("pythonVersion", python.optString("python_version", ""));
+            result.put("profiling", DroidpyProfiler.snapshot());
         } catch (JSONException | RuntimeException error) {
             throw new IllegalStateException(
                     "Unable to build droidpy diagnostics report: " + error.getMessage(), error);
@@ -133,6 +153,14 @@ public final class DroidpyDiagnostics {
                 .append(", host callbacks: ")
                 .append(report.optInt("hostCallbacks", 0))
                 .append(')');
+        JSONObject profiling = report.optJSONObject("profiling");
+        if (profiling != null) {
+            out.append('\n');
+            out.append("profiling: enabled=").append(profiling.optBoolean("enabled", false))
+                    .append(" calls=").append(profiling.optLong("calls", 0))
+                    .append(" errors=").append(profiling.optLong("errors", 0))
+                    .append(" totalMs=").append(profiling.optDouble("totalMs", 0.0));
+        }
         return out.toString();
     }
 }

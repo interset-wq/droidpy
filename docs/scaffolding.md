@@ -144,7 +144,13 @@ The report includes:
 - `pythonVersion`, and a nested `python` object with the Python version (full
   version, implementation), `sys.path`, temp directory, wheel mode/list/count,
   `site_packages`/extraction details, available and loaded native extension
-  modules, and preloaded bundled shared libraries.
+  modules, and preloaded bundled shared libraries;
+- `profiling`, an opt-in bridge profiler snapshot (`enabled`, aggregate
+  `calls`/`errors`/`totalMs`, and per-entry timing/count objects keyed by
+  `module.function` or `module.Class.method`). Enable it with
+  `DroidpyDiagnostics.setProfilingEnabled(true)`, clear counters with
+  `resetProfiling()`, and read `profilingReport()` or the `report()` field;
+  it is disabled by default and skips timers and stats bookkeeping when off.
 
 `DroidpyDiagnostics.report()` does not start Python on its own; before
 initialization it reports `started: false` with the installed payload id and
@@ -228,6 +234,11 @@ before.
   `DroidpyDebug.format` on the debug build.
 - Runtime diagnostics, debug formatting, scaffold generation and
   `inspect --app` checks are covered by the offline test suite (187 passed,
-  5 skipped).
+  5 skipped at the P2.2 verification; 209 passed, 5 skipped after the
+  profiling addition).
+- Bridge call profiling added 2026-12-31: `DroidpyDiagnostics` exposes
+  `setProfilingEnabled`/`resetProfiling`/`profilingReport` and a `profiling`
+  report/format summary; verified with `DROIDPY_PROFILE_RESULT: PASS
+  calls=3 errors=1 entries=2` on the arm64 device and x86_64 API 36 emulator.
 - Known limit: `droidpy new` ships only the `compose` template; Flutter and
   Expo consumers continue to use the existing generated AAR directly.

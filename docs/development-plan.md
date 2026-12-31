@@ -505,7 +505,12 @@ build notes, SBOM/checksums, and no known P0/P1 compatibility blockers.
   PEP 738 prefix) and newer CPython versions as they ship Android support.
 - More wheel recipes driven by demand and an automated dependency-update bot.
 - Streaming/socket bridge helpers and richer progress channels.
-- Optional built-in profiling/telemetry hooks for Python cores.
+- [x] Optional built-in profiling/telemetry hooks for Python cores.
+  `DroidpyProfiler` + `DroidpyDiagnostics` expose opt-in per-export call and
+  error counts with total/avg/max timings in `report()` / `formatReport()`;
+  disabled by default (skips timers and stats bookkeeping), with generated
+  Java/Kotlin golden coverage and `DROIDPY_PROFILE_RESULT` consumer
+  verification. See `docs/bindings.md#call-profiling`.
 
 ## Open decisions and external blockers
 

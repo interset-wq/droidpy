@@ -164,6 +164,24 @@ class RuntimeArtifactTests(unittest.TestCase):
         self.assertIn("diagnostics_json", diagnostics)
         self.assertIn("payloadId", diagnostics)
         self.assertIn("formatReport", diagnostics)
+        self.assertIn("setProfilingEnabled", diagnostics)
+        self.assertIn("resetProfiling", diagnostics)
+        self.assertIn("profilingReport", diagnostics)
+        profiler = (ROOT / "droidpy" / "runtime" / "android" / "java" /
+                    "io" / "github" / "intersetwq" / "droidpy" / "runtime" /
+                    "DroidpyProfiler.java").read_text(encoding="utf-8")
+        for fragment in (
+            "setEnabled",
+            "isEnabled",
+            "reset",
+            "measure",
+            "snapshot",
+            "enabled",
+            "totalNanos",
+            "avgNanos",
+            "maxNanos",
+        ):
+            self.assertIn(fragment, profiler)
         debug = (ROOT / "droidpy" / "runtime" / "android" / "java" /
                  "io" / "github" / "intersetwq" / "droidpy" / "runtime" /
                  "DroidpyDebug.java").read_text(encoding="utf-8")

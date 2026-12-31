@@ -87,10 +87,14 @@ class GoldenBindingsTests(unittest.TestCase):
             "fun makeItem(",
             "suspend fun makeItemAwait(",
             "CompletableFuture<Item>",
+            "DroidpyRuntime.profile(\"demo.api.make_item\") {",
             "DroidpyScope.open().use {",
             "DroidpyException.from(e, \"demo.api.make_item\")",
         ):
             self.assertIn(fragment, client)
+        self.assertIn("DroidpyRuntime.profile(\"demo.api.Store.add\") {", generated["Store.kt"])
+        self.assertIn("fun <T> profile(label: String, body: () -> T): T", generated["DroidpyRuntime.kt"])
+        self.assertIn("DroidpyProfiler.measure(label, Supplier { body() })", generated["DroidpyRuntime.kt"])
         self.assertIn("data class Item(", generated["Item.kt"])
         self.assertIn("val labels: List<String> = emptyList()", generated["Item.kt"])
         self.assertIn("class Store : AutoCloseable", generated["Store.kt"])
@@ -132,6 +136,8 @@ class GoldenBindingsTests(unittest.TestCase):
             "public static void failDemo(String kind)",
             "DroidpyRuntime.toPythonBytes(data)",
             "DroidpyRuntime.fromPythonBytes(result",
+            "DroidpyRuntime.profile(\"hello_core.api.greet\", () -> {",
+            "DroidpyRuntime.profile(\"hello_core.api.fail_demo\", () -> {",
             "throw DroidpyException.from(e, \"hello_core.api.greet\")",
             "throw DroidpyException.from(e, \"hello_core.api.fail_demo\")",
         ):
@@ -159,6 +165,11 @@ class GoldenBindingsTests(unittest.TestCase):
         self.assertIn("DroidpyBridge.initialize(application);", runtime)
         self.assertIn("DroidpyBridge.module(name).persist();", runtime)
         self.assertIn("DroidpyBridge.none().persist();", runtime)
+        self.assertIn("import io.github.intersetwq.droidpy.runtime.DroidpyProfiler;", runtime)
+        self.assertIn("static <T> T profile(String label, Supplier<T> body)", runtime)
+        self.assertIn("DroidpyProfiler.measure(label, body);", runtime)
+        self.assertIn("DroidpyRuntime.profile(\"demo.api.make_item\", () -> {", client)
+        self.assertIn("DroidpyRuntime.profile(\"demo.api.Store.add\", () -> {", generated["Store.java"])
         self.assertIn(
             "import io.github.intersetwq.droidpy.runtime.PyException;",
             generated["DroidpyException.java"],

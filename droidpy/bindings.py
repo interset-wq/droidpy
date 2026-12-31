@@ -1787,7 +1787,12 @@ def _render_client_method(
     writer: _Writer, function: FunctionModel, namespace: str, runtime: str = "droidpy"
 ) -> None:
     params = ", ".join(f"{_java_type(param.type)} {param.java_name}" for param in function.params)
+    context = f"{function.module}.{function.python_name}"
     writer.begin(f"public static {_java_type(function.returns)} {function.java_name}({params}) {{")
+    if function.returns.kind == "none":
+        writer.begin(f'DroidpyRuntime.profile("{context}", () -> {{')
+    else:
+        writer.begin(f'return DroidpyRuntime.profile("{context}", () -> {{')
     if runtime == "jni":
         writer.begin("try (DroidpyScope scope = DroidpyScope.open()) {")
     writer.line("DroidpyRuntime.ensureStarted();")
@@ -1804,7 +1809,7 @@ def _render_client_method(
             param.java_name,
             param.type,
             var,
-            context=f"{function.module}.{function.python_name}",
+            context=context,
         )
         py_args.append(var)
     call_expr = f"function.call({', '.join(py_args)})"
@@ -1812,15 +1817,17 @@ def _render_client_method(
         writer,
         call_expr=call_expr,
         returns=function.returns,
-        context=f"{function.module}.{function.python_name}",
+        context=context,
     )
     writer.end("} catch (PyException e) {")
     writer.level += 1
-    writer.line(f'throw DroidpyException.from(e, "{function.module}.{function.python_name}");')
+    writer.line(f'throw DroidpyException.from(e, "{context}");')
     writer.level -= 1
     writer.end("}")
     if runtime == "jni":
         writer.end("}")
+    writer.level -= 1
+    writer.line("});")
     writer.end("}")
     writer.line()
     # CompletableFuture wrapper.
@@ -1952,7 +1959,12 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "droidpy"
     writer.line()
     for method in handle.methods:
         params = ", ".join(f"{_java_type(param.type)} {param.java_name}" for param in method.params)
+        context = f"{handle.module}.{handle.name}.{method.python_name}"
         writer.begin(f"public {_java_type(method.returns)} {method.java_name}({params}) {{")
+        if method.returns.kind == "none":
+            writer.begin(f'DroidpyRuntime.profile("{context}", () -> {{')
+        else:
+            writer.begin(f'return DroidpyRuntime.profile("{context}", () -> {{')
         if runtime == "jni":
             writer.begin("try (DroidpyScope scope = DroidpyScope.open()) {")
         writer.line("DroidpyObject target = pythonObject();")
@@ -1965,7 +1977,7 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "droidpy"
                 param.java_name,
                 param.type,
                 var,
-                context=f"{handle.module}.{handle.name}.{method.python_name}",
+                context=context,
             )
             py_args.append(var)
         call_expr = f'target.callAttr("{method.python_name}"{", " if py_args else ""}{", ".join(py_args)})'
@@ -1973,17 +1985,17 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "droidpy"
             writer,
             call_expr=call_expr,
             returns=method.returns,
-            context=f"{handle.module}.{handle.name}.{method.python_name}",
+            context=context,
         )
         writer.end("} catch (PyException e) {")
         writer.level += 1
-        writer.line(
-            f'throw DroidpyException.from(e, "{handle.module}.{handle.name}.{method.python_name}");'
-        )
+        writer.line(f'throw DroidpyException.from(e, "{context}");')
         writer.level -= 1
         writer.end("}")
         if runtime == "jni":
             writer.end("}")
+        writer.level -= 1
+        writer.line("});")
         writer.end("}")
         writer.line()
         async_return = _java_type(method.returns, boxed=True) if method.returns.kind != "none" else "Void"
@@ -2000,7 +2012,9 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "droidpy"
         writer.end("}")
         writer.line()
     for prop in handle.properties:
+        context = f"{handle.module}.{handle.name}.{prop.python_name}"
         writer.begin(f"public {_java_type(prop.type)} {prop.getter}() {{")
+        writer.begin(f'return DroidpyRuntime.profile("{context}", () -> {{')
         if runtime == "jni":
             writer.begin("try (DroidpyScope scope = DroidpyScope.open()) {")
         writer.line("DroidpyObject target = pythonObject();")
@@ -2012,22 +2026,23 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "droidpy"
             "value",
             prop.type,
             converted,
-            context=f"{handle.module}.{handle.name}.{prop.python_name}",
+            context=context,
         )
         writer.line(f"return {converted};")
         writer.end("} catch (PyException e) {")
         writer.level += 1
-        writer.line(
-            f'throw DroidpyException.from(e, "{handle.module}.{handle.name}.{prop.python_name}");'
-        )
+        writer.line(f'throw DroidpyException.from(e, "{context}");')
         writer.level -= 1
         writer.end("}")
         if runtime == "jni":
             writer.end("}")
+        writer.level -= 1
+        writer.line("});")
         writer.end("}")
         writer.line()
         if prop.setter is not None:
             writer.begin(f"public void {prop.setter}({_java_type(prop.type)} value) {{")
+            writer.begin(f'DroidpyRuntime.profile("{context}", () -> {{')
             if runtime == "jni":
                 writer.begin("try (DroidpyScope scope = DroidpyScope.open()) {")
             writer.line("DroidpyObject target = pythonObject();")
@@ -2038,18 +2053,18 @@ def _render_handle(handle: HandleModel, namespace: str, runtime: str = "droidpy"
                 "value",
                 prop.type,
                 py_value,
-                context=f"{handle.module}.{handle.name}.{prop.python_name}",
+                context=context,
             )
             writer.line(f'DroidpyRuntime.setAttr(target, "{prop.python_name}", {py_value});')
             writer.end("} catch (PyException e) {")
             writer.level += 1
-            writer.line(
-                f'throw DroidpyException.from(e, "{handle.module}.{handle.name}.{prop.python_name}");'
-            )
+            writer.line(f'throw DroidpyException.from(e, "{context}");')
             writer.level -= 1
             writer.end("}")
             if runtime == "jni":
                 writer.end("}")
+            writer.level -= 1
+            writer.line("});")
             writer.end("}")
             writer.line()
     writer.begin("@Override public void close() {")
@@ -2107,6 +2122,7 @@ import android.content.pm.ApplicationInfo;
 
 import io.github.intersetwq.droidpy.runtime.DroidpyBridge;
 import io.github.intersetwq.droidpy.runtime.DroidpyObject;
+import io.github.intersetwq.droidpy.runtime.DroidpyProfiler;
 {host_import}
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -2233,6 +2249,14 @@ final class DroidpyRuntime {{
 
     static DroidpyObject persist(DroidpyObject value) {{
         return value.persist();
+    }}
+
+    static <T> T profile(String label, Supplier<T> body) {{
+        return DroidpyProfiler.measure(label, body);
+    }}
+
+    static void profile(String label, Runnable body) {{
+        DroidpyProfiler.measure(label, body);
     }}
 
     static <T> CompletableFuture<T> async(Supplier<T> supplier) {{

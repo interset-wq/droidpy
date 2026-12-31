@@ -37,33 +37,35 @@ public final class DemoClient {
     }
 
     public static Item makeItem(String name, long count, double ratio, boolean enabled, List<String> tags, Map<String, Long> meta, byte[] payload, Status status) {
-        DroidpyRuntime.ensureStarted();
-        try {
-            DroidpyObject function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "make_item");
-            Object pyArg1 = name;
-            Object pyArg2 = count;
-            Object pyArg3 = ratio;
-            Object pyArg4 = enabled;
-            DroidpyObject list6 = DroidpyRuntime.newList();
-            for (String item7 : tags) {
-                Object pyItem8 = item7;
-                list6.callAttr("append", pyItem8);
-            }
-            Object pyArg5 = list6;
-            DroidpyObject dict10 = DroidpyRuntime.newDict();
-            for (Map.Entry<String, Long> entry11 : meta.entrySet()) {
-                Object pyValue12 = entry11.getValue();
-                dict10.callAttr("__setitem__", entry11.getKey(), pyValue12);
-            }
-            Object pyArg9 = dict10;
-            Object pyArg13 = DroidpyRuntime.toPythonBytes(payload);
-            Object pyArg14 = status.toPython();
-            DroidpyObject result15 = function.call(pyArg1, pyArg2, pyArg3, pyArg4, pyArg5, pyArg9, pyArg13, pyArg14);
-            Item value16 = Item.fromPython(result15);
-            return value16;
-        } catch (PyException e) {
-            throw DroidpyException.from(e, "demo.api.make_item");
-    }
+        return DroidpyRuntime.profile("demo.api.make_item", () -> {
+            DroidpyRuntime.ensureStarted();
+            try {
+                DroidpyObject function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "make_item");
+                Object pyArg1 = name;
+                Object pyArg2 = count;
+                Object pyArg3 = ratio;
+                Object pyArg4 = enabled;
+                DroidpyObject list6 = DroidpyRuntime.newList();
+                for (String item7 : tags) {
+                    Object pyItem8 = item7;
+                    list6.callAttr("append", pyItem8);
+                }
+                Object pyArg5 = list6;
+                DroidpyObject dict10 = DroidpyRuntime.newDict();
+                for (Map.Entry<String, Long> entry11 : meta.entrySet()) {
+                    Object pyValue12 = entry11.getValue();
+                    dict10.callAttr("__setitem__", entry11.getKey(), pyValue12);
+                }
+                Object pyArg9 = dict10;
+                Object pyArg13 = DroidpyRuntime.toPythonBytes(payload);
+                Object pyArg14 = status.toPython();
+                DroidpyObject result15 = function.call(pyArg1, pyArg2, pyArg3, pyArg4, pyArg5, pyArg9, pyArg13, pyArg14);
+                Item value16 = Item.fromPython(result15);
+                return value16;
+            } catch (PyException e) {
+                throw DroidpyException.from(e, "demo.api.make_item");
+        }
+    });
 }
 
 public static CompletableFuture<Item> makeItemAsync(String name, long count, double ratio, boolean enabled, List<String> tags, Map<String, Long> meta, byte[] payload, Status status) {
@@ -71,20 +73,22 @@ public static CompletableFuture<Item> makeItemAsync(String name, long count, dou
 }
 
 public static List<Item> listItems(boolean flag) {
-    DroidpyRuntime.ensureStarted();
-    try {
-        DroidpyObject function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "list_items");
-        Object pyArg17 = flag;
-        DroidpyObject result18 = function.call(pyArg17);
-        List<Item> value19 = new ArrayList<>();
-        for (DroidpyObject item20 : result18.asList()) {
-            Item element21 = Item.fromPython(item20);
-            value19.add(element21);
-        }
-        return value19;
-    } catch (PyException e) {
-        throw DroidpyException.from(e, "demo.api.list_items");
-}
+    return DroidpyRuntime.profile("demo.api.list_items", () -> {
+        DroidpyRuntime.ensureStarted();
+        try {
+            DroidpyObject function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "list_items");
+            Object pyArg17 = flag;
+            DroidpyObject result18 = function.call(pyArg17);
+            List<Item> value19 = new ArrayList<>();
+            for (DroidpyObject item20 : result18.asList()) {
+                Item element21 = Item.fromPython(item20);
+                value19.add(element21);
+            }
+            return value19;
+        } catch (PyException e) {
+            throw DroidpyException.from(e, "demo.api.list_items");
+    }
+});
 }
 
 public static CompletableFuture<List<Item>> listItemsAsync(boolean flag) {
@@ -92,22 +96,24 @@ return DroidpyRuntime.<List<Item>>async(() -> listItems(flag));
 }
 
 public static Item findItem(long itemId) {
-DroidpyRuntime.ensureStarted();
-try {
-    DroidpyObject function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "find_item");
-    Object pyArg22 = itemId;
-    DroidpyObject result23 = function.call(pyArg22);
-    Item value24;
-    if (DroidpyRuntime.isNone(result23)) {
-        value24 = null;
-    } else {
-        Item value25 = Item.fromPython(result23);
-        value24 = value25;
-}
-return value24;
+return DroidpyRuntime.profile("demo.api.find_item", () -> {
+    DroidpyRuntime.ensureStarted();
+    try {
+        DroidpyObject function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "find_item");
+        Object pyArg22 = itemId;
+        DroidpyObject result23 = function.call(pyArg22);
+        Item value24;
+        if (DroidpyRuntime.isNone(result23)) {
+            value24 = null;
+        } else {
+            Item value25 = Item.fromPython(result23);
+            value24 = value25;
+    }
+    return value24;
 } catch (PyException e) {
-throw DroidpyException.from(e, "demo.api.find_item");
+    throw DroidpyException.from(e, "demo.api.find_item");
 }
+});
 }
 
 public static CompletableFuture<Item> findItemAsync(long itemId) {
@@ -115,6 +121,7 @@ return DroidpyRuntime.<Item>async(() -> findItem(itemId));
 }
 
 public static void tick(TickCallback callback) {
+DroidpyRuntime.profile("demo.api.tick", () -> {
 DroidpyRuntime.ensureStarted();
 try {
 DroidpyObject function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "tick");
@@ -124,6 +131,7 @@ return;
 } catch (PyException e) {
 throw DroidpyException.from(e, "demo.api.tick");
 }
+});
 }
 
 public static CompletableFuture<Void> tickAsync(TickCallback callback) {
@@ -131,6 +139,7 @@ return DroidpyRuntime.<Void>async(() -> { tick(callback); return null; });
 }
 
 public static MakeFormatterCallback makeFormatter(String prefix) {
+return DroidpyRuntime.profile("demo.api.make_formatter", () -> {
 DroidpyRuntime.ensureStarted();
 try {
 DroidpyObject function = DroidpyRuntime.getAttr(DroidpyRuntime.module("demo.api"), "make_formatter");
@@ -139,15 +148,15 @@ DroidpyObject result28 = function.call(pyArg27);
 final DroidpyObject callback30 = DroidpyRuntime.persist(result28);
 MakeFormatterCallback value29 = new MakeFormatterCallback() {
 @Override public String call(String arg0) {
-try (DroidpyScope scope = DroidpyScope.open()) {
-    try {
-        Object pyArg31 = arg0;
-        DroidpyObject out32 = callback30.call(pyArg31);
-        String result33 = out32.toString();
-        return result33;
-    } catch (PyException e) {
-        throw DroidpyException.from(e, "demo.api.make_formatter$callback");
-}
+    try (DroidpyScope scope = DroidpyScope.open()) {
+        try {
+            Object pyArg31 = arg0;
+            DroidpyObject out32 = callback30.call(pyArg31);
+            String result33 = out32.toString();
+            return result33;
+        } catch (PyException e) {
+            throw DroidpyException.from(e, "demo.api.make_formatter$callback");
+    }
 }
 }
 };
@@ -155,6 +164,7 @@ return value29;
 } catch (PyException e) {
 throw DroidpyException.from(e, "demo.api.make_formatter");
 }
+});
 }
 
 public static CompletableFuture<MakeFormatterCallback> makeFormatterAsync(String prefix) {

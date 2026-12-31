@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo;
 
 import io.github.intersetwq.droidpy.runtime.DroidpyBridge;
 import io.github.intersetwq.droidpy.runtime.DroidpyObject;
+import io.github.intersetwq.droidpy.runtime.DroidpyProfiler;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -131,6 +132,14 @@ final class DroidpyRuntime {
 
     static DroidpyObject persist(DroidpyObject value) {
         return value.persist();
+    }
+
+    static <T> T profile(String label, Supplier<T> body) {
+        return DroidpyProfiler.measure(label, body);
+    }
+
+    static void profile(String label, Runnable body) {
+        DroidpyProfiler.measure(label, body);
     }
 
     static <T> CompletableFuture<T> async(Supplier<T> supplier) {

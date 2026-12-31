@@ -44,14 +44,16 @@ DroidpyObject pythonObject() {
 }
 
 public void add(Item item) {
-    DroidpyObject target = pythonObject();
-    try {
-        Object pyArg3 = item.toPython();
-        target.callAttr("add", pyArg3);
-        return;
-    } catch (PyException e) {
-        throw DroidpyException.from(e, "demo.api.Store.add");
-}
+    DroidpyRuntime.profile("demo.api.Store.add", () -> {
+        DroidpyObject target = pythonObject();
+        try {
+            Object pyArg3 = item.toPython();
+            target.callAttr("add", pyArg3);
+            return;
+        } catch (PyException e) {
+            throw DroidpyException.from(e, "demo.api.Store.add");
+    }
+});
 }
 
 public CompletableFuture<Void> addAsync(Item item) {
@@ -59,21 +61,23 @@ return DroidpyRuntime.<Void>async(() -> { add(item); return null; });
 }
 
 public Item get(long itemId) {
-DroidpyObject target = pythonObject();
-try {
-    Object pyArg4 = itemId;
-    DroidpyObject result5 = target.callAttr("get", pyArg4);
-    Item value6;
-    if (DroidpyRuntime.isNone(result5)) {
-        value6 = null;
-    } else {
-        Item value7 = Item.fromPython(result5);
-        value6 = value7;
-}
-return value6;
+return DroidpyRuntime.profile("demo.api.Store.get", () -> {
+    DroidpyObject target = pythonObject();
+    try {
+        Object pyArg4 = itemId;
+        DroidpyObject result5 = target.callAttr("get", pyArg4);
+        Item value6;
+        if (DroidpyRuntime.isNone(result5)) {
+            value6 = null;
+        } else {
+            Item value7 = Item.fromPython(result5);
+            value6 = value7;
+    }
+    return value6;
 } catch (PyException e) {
-throw DroidpyException.from(e, "demo.api.Store.get");
+    throw DroidpyException.from(e, "demo.api.Store.get");
 }
+});
 }
 
 public CompletableFuture<Item> getAsync(long itemId) {
@@ -81,6 +85,7 @@ return DroidpyRuntime.<Item>async(() -> get(itemId));
 }
 
 public long getSize() {
+return DroidpyRuntime.profile("demo.api.Store.size", () -> {
 DroidpyObject target = pythonObject();
 try {
 DroidpyObject value = DroidpyRuntime.getAttr(target, "size");
@@ -89,9 +94,11 @@ return value8;
 } catch (PyException e) {
 throw DroidpyException.from(e, "demo.api.Store.size");
 }
+});
 }
 
 public String getLabel() {
+return DroidpyRuntime.profile("demo.api.Store.label", () -> {
 DroidpyObject target = pythonObject();
 try {
 DroidpyObject value = DroidpyRuntime.getAttr(target, "label");
@@ -100,9 +107,11 @@ return value9;
 } catch (PyException e) {
 throw DroidpyException.from(e, "demo.api.Store.label");
 }
+});
 }
 
 public void setLabel(String value) {
+DroidpyRuntime.profile("demo.api.Store.label", () -> {
 DroidpyObject target = pythonObject();
 try {
 Object pyValue10 = value;
@@ -110,6 +119,7 @@ DroidpyRuntime.setAttr(target, "label", pyValue10);
 } catch (PyException e) {
 throw DroidpyException.from(e, "demo.api.Store.label");
 }
+});
 }
 
 @Override public void close() {

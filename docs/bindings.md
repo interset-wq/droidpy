@@ -281,6 +281,41 @@ The golden fixture covers the Kotlin output in
 Kotlin-generated `ReadClient` (including `extractAwait`/`extractHtmlAwait`
 suspend calls) from `examples/trafilatura_core`.
 
+## Call profiling
+
+Generated Java and Kotlin clients can optionally time every bridge entry
+point (exported functions, bound methods and handle properties) without
+changing the API:
+
+```kotlin
+DroidpyDiagnostics.setProfilingEnabled(true)
+DroidpyDiagnostics.resetProfiling()
+HelloClient.greet("profile")
+HelloClient.echoBytes(byteArrayOf(1, 2))
+val stats = DroidpyDiagnostics.profilingReport()
+val entries = stats.getJSONObject("entries")
+val greet = entries.getJSONObject("hello_core.api.greet")
+println("${greet.getLong("calls")} calls, ${greet.getLong("avgNanos")} ns avg")
+DroidpyDiagnostics.setProfilingEnabled(false)
+```
+
+- Profiling is disabled by default; the disabled path skips `System.nanoTime()`
+  and does not create or update stats entries.
+- `DroidpyDiagnostics.report()` always includes a `profiling` object with
+  `enabled`, aggregate `calls`, `errors`, `totalNanos`, `totalMs`, and
+  `entries` keyed by `module.function`, `module.Class.method` or
+  `module.Class.property`. Each entry reports `calls`, `errors`, `totalNanos`,
+  `avgNanos` and `maxNanos`.
+- `formatReport()` adds a `profiling: enabled=... calls=... errors=...
+  totalMs=...` line. `resetProfiling()` clears counters while preserving the
+  enabled flag; `profilingReport()` returns just the profiling object.
+- `Async`/`Await` wrappers call the same generated method, so they are counted
+  once. Failures include `DroidpyException` and other runtime errors.
+  Constructors, `close()` and internal callback conversions are not counted.
+- The counters and timings are process-local and reset when the process
+  exits. `DroidpyProfiler` exposes the same low-level `setEnabled`,
+  `isEnabled`, `reset`, `measure` and `snapshot` API used by generated code.
+
 ## Limits
 
 The following are rejected at bind time with file/line errors:
@@ -334,6 +369,16 @@ Verified on 2026-12-30 with the `hello_core` example and
   the arm64 Huawei DIO-AN00 (Android 12, release APK 20,826,429 B) with
   `READLATER_SAMPLE_RESULT: PASS title=The Quiet Craft of Reading on Paper
   chars=1959`.
+- Call profiling (2026-12-31): Java and Kotlin golden output covers the
+  `DroidpyRuntime.profile` wrappers and `DroidpyProfiler` runtime, and the
+  Kotlin fixture built an `x86_64` AAR. `tests/android-consumer` logged
+  `DROIDPY_PROFILE_RESULT: PASS calls=3 errors=1 entries=2` and
+  `DROIDPY_TEST_RESULT: PASS` on both the arm64 Huawei DIO-AN00 (Android 12)
+  and the `x86_64` API 36 `notes_test` emulator. The consumer checks disabled
+  profiling records nothing, enabled profiling counts greet/echo/failing
+  fail_demo plus per-entry timings, `formatReport()` includes the summary,
+  `resetProfiling()` clears counters, and disabling stops recording. Offline
+  suite: 209 passed, 5 skipped.
 - Not compiled/verified in this pass: Flow-based progress callbacks (Kotlin
   `fun interface` lambdas are generated); binding constructs outside the
   supported subset above; concurrent use of the same Python object without

@@ -5,11 +5,13 @@ import android.content.pm.ApplicationInfo
 
 import io.github.intersetwq.droidpy.runtime.DroidpyBridge
 import io.github.intersetwq.droidpy.runtime.DroidpyObject
+import io.github.intersetwq.droidpy.runtime.DroidpyProfiler
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.function.Supplier
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
@@ -96,6 +98,9 @@ internal object DroidpyRuntime {
     fun fromPythonBytes(value: DroidpyObject): ByteArray = DroidpyBridge.toBytes(value)
 
     fun persist(value: DroidpyObject): DroidpyObject = value.persist()
+
+    fun <T> profile(label: String, body: () -> T): T =
+        DroidpyProfiler.measure(label, Supplier { body() })
 
     fun <T> async(block: () -> T): CompletableFuture<T> {
         val future = CompletableFuture<T>()

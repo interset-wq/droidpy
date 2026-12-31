@@ -30,9 +30,12 @@ import io.github.intersetwq.droidpy.hellocore.DroidpyPermissions;
 import io.github.intersetwq.droidpy.hellocore.HelloClient;
 import io.github.intersetwq.droidpy.hellocore.HelloCore;
 import io.github.intersetwq.droidpy.runtime.DroidpyBridge;
+import io.github.intersetwq.droidpy.runtime.DroidpyDiagnostics;
 import io.github.intersetwq.droidpy.runtime.DroidpyObject;
 import io.github.intersetwq.droidpy.runtime.DroidpyPlatform;
 import io.github.intersetwq.droidpy.runtime.DroidpyScope;
+
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -116,6 +119,56 @@ public class MainActivity extends Activity {
         }
         connection.disconnect();
         return code + " " + response;
+    }
+
+    private static String verifyProfiling(android.content.Context context) throws Exception {
+        HelloClient.initialize(context);
+        DroidpyDiagnostics.setProfilingEnabled(false);
+        DroidpyDiagnostics.resetProfiling();
+        HelloClient.greet("no-profile");
+        JSONObject disabled = DroidpyDiagnostics.report().getJSONObject("profiling");
+        check(!disabled.getBoolean("enabled"), "profiling should be disabled by default");
+        check(disabled.getLong("calls") == 0, "disabled profiling recorded calls");
+
+        DroidpyDiagnostics.setProfilingEnabled(true);
+        DroidpyDiagnostics.resetProfiling();
+        HelloClient.greet("profile");
+        HelloClient.echoBytes(new byte[] {1, 2});
+        try {
+            HelloClient.failDemo("value");
+            throw new AssertionError("fail_demo should throw while profiling");
+        } catch (DroidpyException expected) {
+            // Expected failure to exercise the profiling error counter.
+        }
+        JSONObject profiling = DroidpyDiagnostics.report().getJSONObject("profiling");
+        check(profiling.getBoolean("enabled"), "profiling should be enabled");
+        check(profiling.getLong("calls") == 3,
+                "expected 3 profiled calls, got " + profiling.getLong("calls"));
+        check(profiling.getLong("errors") == 1,
+                "expected 1 profiled error, got " + profiling.getLong("errors"));
+        JSONObject entries = profiling.getJSONObject("entries");
+        JSONObject greet = entries.getJSONObject("hello_core.api.greet");
+        check(greet.getLong("calls") == 1 && greet.getLong("errors") == 0,
+                "greet profile mismatch");
+        check(greet.getLong("totalNanos") > 0 && greet.getLong("maxNanos") > 0,
+                "greet timings missing");
+        JSONObject fail = entries.getJSONObject("hello_core.api.fail_demo");
+        check(fail.getLong("calls") == 1 && fail.getLong("errors") == 1,
+                "fail_demo profile mismatch");
+        String formatted = DroidpyDiagnostics.formatReport();
+        check(formatted.contains("profiling: enabled=true calls=3 errors=1"),
+                "formatReport missing profiling summary: " + formatted);
+
+        DroidpyDiagnostics.resetProfiling();
+        JSONObject cleared = DroidpyDiagnostics.profilingReport();
+        check(cleared.getLong("calls") == 0 && cleared.getJSONObject("entries").length() == 0,
+                "resetProfiling did not clear counters");
+        DroidpyDiagnostics.setProfilingEnabled(false);
+        HelloClient.greet("after");
+        JSONObject after = DroidpyDiagnostics.profilingReport();
+        check(!after.getBoolean("enabled") && after.getLong("calls") == 0,
+                "profiling recorded calls after disable");
+        return "calls=3 errors=1 entries=2";
     }
 
     private static String verifyTyped(android.content.Context context, String dataDir) throws Exception {
@@ -978,6 +1031,15 @@ public class MainActivity extends Activity {
                     throw error;
                 }
                 detail += "host=" + hostDetail + "\n";
+                String profileDetail;
+                try {
+                    profileDetail = verifyProfiling(getApplicationContext());
+                    log("DROIDPY_PROFILE_RESULT: PASS " + profileDetail);
+                } catch (Throwable error) {
+                    log("DROIDPY_PROFILE_RESULT: FAIL " + Log.getStackTraceString(error));
+                    throw error;
+                }
+                detail += "profile=" + profileDetail + "\n";
                 if (list.contains("Hello, Android!")) {
                     result = "PASS";
                 }

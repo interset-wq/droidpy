@@ -254,11 +254,13 @@ import android.content.pm.ApplicationInfo
 
 import io.github.intersetwq.droidpy.runtime.DroidpyBridge
 import io.github.intersetwq.droidpy.runtime.DroidpyObject
+import io.github.intersetwq.droidpy.runtime.DroidpyProfiler
 __HOST_IMPORT__
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.function.Supplier
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
@@ -345,6 +347,9 @@ __INIT_CODE__
     fun fromPythonBytes(value: DroidpyObject): ByteArray = DroidpyBridge.toBytes(value)
 
     fun persist(value: DroidpyObject): DroidpyObject = value.persist()
+
+    fun <T> profile(label: String, body: () -> T): T =
+        DroidpyProfiler.measure(label, Supplier { body() })
 
     fun <T> async(block: () -> T): CompletableFuture<T> {
         val future = CompletableFuture<T>()
@@ -716,8 +721,9 @@ def _render_client_function_kt(writer: _Writer, function: FunctionModel) -> None
     await_name = _kt_name(function.java_name + "Await")
     writer.line("@JvmStatic")
     writer.begin(f"fun {name}({params}): {return_type} {{")
+    writer.begin(f"return DroidpyRuntime.profile({kotlin_str(context)}) {{")
     writer.line("DroidpyRuntime.ensureStarted()")
-    writer.begin("return DroidpyScope.open().use {")
+    writer.begin("DroidpyScope.open().use {")
     _begin_try(writer)
     writer.line(
         f"val function = DroidpyRuntime.getAttr("
@@ -742,6 +748,7 @@ def _render_client_function_kt(writer: _Writer, function: FunctionModel) -> None
         context=context,
     )
     _emit_catch(writer, kotlin_str(context))
+    writer.end("}")
     writer.end("}")
     writer.end("}")
     writer.line()
@@ -877,8 +884,9 @@ def _render_handle_kt(handle: HandleModel, namespace: str) -> str:
         await_name = _kt_name(method.java_name + "Await")
         return_type = _kt_type(method.returns)
         writer.begin(f"fun {name}({params}): {return_type} {{")
+        writer.begin(f"return DroidpyRuntime.profile({kotlin_str(context)}) {{")
         writer.line("val target = pythonObject()")
-        writer.begin("return DroidpyScope.open().use {")
+        writer.begin("DroidpyScope.open().use {")
         _begin_try(writer)
         py_args: list[str] = []
         for param in method.params:
@@ -899,6 +907,7 @@ def _render_handle_kt(handle: HandleModel, namespace: str) -> str:
             context=context,
         )
         _emit_catch(writer, kotlin_str(context))
+        writer.end("}")
         writer.end("}")
         writer.end("}")
         writer.line()
@@ -931,8 +940,9 @@ def _render_handle_kt(handle: HandleModel, namespace: str) -> str:
         keyword = "var" if prop.setter is not None else "val"
         writer.line(f"{keyword} {kt_prop}: {prop_type}")
         writer.begin("get() {")
+        writer.begin(f"return DroidpyRuntime.profile({kotlin_str(context)}) {{")
         writer.line("val target = pythonObject()")
-        writer.begin("return DroidpyScope.open().use {")
+        writer.begin("DroidpyScope.open().use {")
         _begin_try(writer)
         writer.line(
             f"val value = DroidpyRuntime.getAttr(target, {kotlin_str(prop.python_name)})"
@@ -943,8 +953,10 @@ def _render_handle_kt(handle: HandleModel, namespace: str) -> str:
         _emit_catch(writer, kotlin_str(context))
         writer.end("}")
         writer.end("}")
+        writer.end("}")
         if prop.setter is not None:
             writer.begin("set(value) {")
+            writer.begin(f"DroidpyRuntime.profile({kotlin_str(context)}) {{")
             writer.line("val target = pythonObject()")
             writer.begin("DroidpyScope.open().use {")
             _begin_try(writer)
@@ -954,6 +966,7 @@ def _render_handle_kt(handle: HandleModel, namespace: str) -> str:
                 f"DroidpyRuntime.setAttr(target, {kotlin_str(prop.python_name)}, {py_value})"
             )
             _emit_catch(writer, kotlin_str(context))
+            writer.end("}")
             writer.end("}")
             writer.end("}")
         writer.line()

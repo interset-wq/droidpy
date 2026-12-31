@@ -170,8 +170,12 @@ Both modes share one Python runtime. Python exceptions surface as
 `pythonMessage` and `pythonTraceback`). Call the generated bridge's
 `diagnostics()` or `DroidpyDiagnostics.formatReport()` for a runtime
 health/version report, and `DroidpyDebug.format(context, error)` to include
-Python tracebacks only in debug builds. A complete plain-Java consumer lives
-in [`tests/android-consumer`](tests/android-consumer).
+Python tracebacks only in debug builds. For performance work, opt-in bridge
+call profiling records per-export call/error counts and timing:
+`DroidpyDiagnostics.setProfilingEnabled(true)`, run the generated client,
+then read the `profiling` section of `report()` (or `profilingReport()` and
+`resetProfiling()`). Profiling is disabled by default. A complete plain-Java
+consumer lives in [`tests/android-consumer`](tests/android-consumer).
 
 Background and platform helpers are opt-in via `[android.extras]` (`files`,
 `media_store`, `permissions`, `foreground_service`, `recovery`, `documents`,

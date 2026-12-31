@@ -39,14 +39,16 @@ class Store : AutoCloseable {
     }
 
     fun add(item: Item): Unit {
-        val target = pythonObject()
-        return DroidpyScope.open().use {
-            try {
-                val pyArg3: Any? = item.toPython()
-                target.callAttr("add", pyArg3)
-                Unit
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.Store.add")
+        return DroidpyRuntime.profile("demo.api.Store.add") {
+            val target = pythonObject()
+            DroidpyScope.open().use {
+                try {
+                    val pyArg3: Any? = item.toPython()
+                    target.callAttr("add", pyArg3)
+                    Unit
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.Store.add")
+                }
             }
         }
     }
@@ -58,19 +60,21 @@ class Store : AutoCloseable {
         DroidpyRuntime.awaitAsync { add(item) }
 
     fun `get`(itemId: Long): Item? {
-        val target = pythonObject()
-        return DroidpyScope.open().use {
-            try {
-                val pyArg4: Any? = itemId
-                val result5: DroidpyObject = target.callAttr("get", pyArg4)
-                var value6: Item? = null
-                if (!DroidpyRuntime.isNone(result5)) {
-                    val value7: Item = Item.fromPython(result5)
-                    value6 = value7
+        return DroidpyRuntime.profile("demo.api.Store.get") {
+            val target = pythonObject()
+            DroidpyScope.open().use {
+                try {
+                    val pyArg4: Any? = itemId
+                    val result5: DroidpyObject = target.callAttr("get", pyArg4)
+                    var value6: Item? = null
+                    if (!DroidpyRuntime.isNone(result5)) {
+                        val value7: Item = Item.fromPython(result5)
+                        value6 = value7
+                    }
+                    value6
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.Store.get")
                 }
-                value6
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.Store.get")
             }
         }
     }
@@ -83,39 +87,45 @@ class Store : AutoCloseable {
 
     val size: Long
     get() {
-        val target = pythonObject()
-        return DroidpyScope.open().use {
-            try {
-                val value = DroidpyRuntime.getAttr(target, "size")
-                val value8: Long = value.toLong()
-                value8
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.Store.size")
+        return DroidpyRuntime.profile("demo.api.Store.size") {
+            val target = pythonObject()
+            DroidpyScope.open().use {
+                try {
+                    val value = DroidpyRuntime.getAttr(target, "size")
+                    val value8: Long = value.toLong()
+                    value8
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.Store.size")
+                }
             }
         }
     }
 
     var label: String
     get() {
-        val target = pythonObject()
-        return DroidpyScope.open().use {
-            try {
-                val value = DroidpyRuntime.getAttr(target, "label")
-                val value9: String = value.toString()
-                value9
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.Store.label")
+        return DroidpyRuntime.profile("demo.api.Store.label") {
+            val target = pythonObject()
+            DroidpyScope.open().use {
+                try {
+                    val value = DroidpyRuntime.getAttr(target, "label")
+                    val value9: String = value.toString()
+                    value9
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.Store.label")
+                }
             }
         }
     }
     set(value) {
-        val target = pythonObject()
-        DroidpyScope.open().use {
-            try {
-                val pyValue10: Any? = value
-                DroidpyRuntime.setAttr(target, "label", pyValue10)
-            } catch (e: PyException) {
-                throw DroidpyException.from(e, "demo.api.Store.label")
+        DroidpyRuntime.profile("demo.api.Store.label") {
+            val target = pythonObject()
+            DroidpyScope.open().use {
+                try {
+                    val pyValue10: Any? = value
+                    DroidpyRuntime.setAttr(target, "label", pyValue10)
+                } catch (e: PyException) {
+                    throw DroidpyException.from(e, "demo.api.Store.label")
+                }
             }
         }
     }

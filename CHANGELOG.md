@@ -7,6 +7,18 @@ versions of the examples and apps are independent of the tool version.
 
 ### Added
 
+- Opt-in bridge call profiling: generated Java/Kotlin clients record per-entry
+  call/error counts and timing (`calls`, `errors`, `totalNanos`, `avgNanos`,
+  `maxNanos`) through `DroidpyProfiler`, and `DroidpyDiagnostics` exposes
+  `setProfilingEnabled`, `isProfilingEnabled`, `resetProfiling`,
+  `profilingReport` plus a `profiling` section in `report()` /
+  `formatReport()`. Profiling is disabled by default and skips timers and
+  stats bookkeeping when off. Verified in `tests/android-consumer` on the
+  arm64 Huawei DIO-AN00 (Android 12) and `x86_64` API 36 emulator
+  (`DROIDPY_PROFILE_RESULT: PASS calls=3 errors=1 entries=2`,
+  `DROIDPY_TEST_RESULT: PASS`), with host golden tests for generated Java and
+  Kotlin and an `x86_64` Kotlin fixture AAR build; offline suite 209 passed,
+  5 skipped.
 - `examples/ytdlp_core` now showcases more droidpy surfaces: all curated
   `[android.extras]` are enabled (`media_store`, `documents`, `clipboard`,
   `notifications`, `device` in addition to `files`, `permissions`,
