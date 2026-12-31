@@ -235,6 +235,7 @@ class RuntimeArtifactTests(unittest.TestCase):
         self.assertIn("droidpy_java_to_py_value", bridge_source)
         self.assertIn("nativeLiveCallbackRefCount", bridge_source)
         self.assertIn("liveCallbackRefCount", bridge_java)
+        self.assertIn("config.site_import = 0;", bridge_source)
 
     def test_generated_bridge_exposes_diagnostics(self):
         config = load_config(ROOT / "examples" / "hello_core")

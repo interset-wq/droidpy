@@ -7,6 +7,19 @@ versions of the examples and apps are independent of the tool version.
 
 ### Added
 
+- Startup benchmarking helpers: `scripts/benchmark-app-startup.sh` captures
+  cold/warm payload, Python-init and optional app-ready timings from
+  `DroidpyBridge` logcat lines on an attached device/emulator; the Android
+  consumer also accepts `--es benchmark 1` to measure `HelloCore.version()`
+  and typed `HelloClient.greet` bridge-call throughput. First measurements
+  and the startup-optimization before/after are recorded in
+  `docs/benchmarks.md`.
+- Optional stdlib trimming via `[python] stdlib_exclude = [...]` in
+  `droidpy.toml`: relative module/directory paths are omitted from
+  `stdlib.zip` (for example `unittest`, `xmlrpc`, `pydoc.py`), changing the
+  payload id so upgrades replace the payload cleanly. The default already
+  omits test suites, `idlelib`, `tkinter`, `venv`, `ensurepip`, `curses` and
+  `lib2to3`; removing modules an app imports fails with `ImportError`.
 - Hosted CI app-build matrix (`.github/workflows/app-builds.yml`): compiles
   single-ABI `x86_64` release APKs for all three UI stacks with the existing
   droidpy build scripts -- PocketTube (Flutter/ytdlp_core), PicPocket
@@ -140,6 +153,14 @@ versions of the examples and apps are independent of the tool version.
 
 ### Changed
 
+- Startup hot-path optimization: `droidpy_loader.prepare_site_packages` now
+  reads each wheel entry in one operation and caches created directories
+  during extraction, and the CPython bridge skips automatic `site` import and
+  user-site probing (`site_import = 0`) because droidpy owns `sys.path`.
+  On the arm64 Huawei DIO-AN00, ReadLater first-start wheel extraction dropped
+  from 1,028 ms to 606 ms, cold Python initialization from 1,933 ms to
+  1,375 ms, and warm initialization from 819 ms to about 738 ms; the full
+  arm64 consumer smoke and ReadLater offline sample stayed green.
 - Full AAR payload wheel assets no longer duplicate `.so` files that are
   already packaged in `jniLibs`; only pure Python source/metadata remains in
   each wheel asset. This shrinks the `aiohttp_core` AAR by about 5.8 MB

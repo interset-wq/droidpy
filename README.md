@@ -98,6 +98,7 @@ requirements = ["requests==2.32.3"]
 # wheelhouse = "wheels"               # local Android wheels
 # index_url = "index/simple"          # PEP 503 index (dir or URL)
 # wheel_files = "zip"                 # "zip" (default) or "extract"
+# stdlib_exclude = ["unittest"]       # optional opt-in stdlib trimming
 ```
 
 `[python] wheel_files` controls how pure-Python wheels are imported. The
@@ -108,6 +109,13 @@ read package data with `Path(__file__)` or `configparser.read()` work
 unmodified. Upgrades remove stale payload directories; see
 [docs/troubleshooting.md](docs/troubleshooting.md) and
 [docs/benchmarks.md](docs/benchmarks.md).
+
+`[python] stdlib_exclude` is an opt-in list of relative stdlib paths (top-level
+modules/directories or nested paths such as `xmlrpc` or `email/mime`) to omit
+from `stdlib.zip` when artifact size matters more than having every stdlib
+module available. The default already omits test suites, `idlelib`, `tkinter`,
+`ensurepip`, `venv` and similar build-time modules; excluding a module that
+your code imports will fail at runtime with `ImportError`.
 
 Full options for typed bindings, extras, and the platform layer are in
 [docs/bindings.md](docs/bindings.md), [docs/background-work.md](docs/background-work.md),
@@ -226,7 +234,7 @@ Flet reuse notes and the package compat list are in
 Current state (2026-12-31); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
-- Offline test suite: 203 passed, 5 skipped. Live preflight: 16 passed.
+- Offline test suite: 205 passed, 5 skipped. Live preflight: 16 passed.
 - PyPI: `droidpy` 0.2.0 published 2026-12-31 (wheel SHA-256
   `7811d3b64544...`, sdist `b1bbb29fc9ed...`) via the `publish` workflow.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,

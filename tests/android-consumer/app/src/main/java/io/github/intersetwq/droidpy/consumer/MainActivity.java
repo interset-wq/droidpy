@@ -849,6 +849,41 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void runBridgeBenchmark() {
+        try {
+            String token = randomToken();
+            String dataDir = getFilesDir().getAbsolutePath() + "/droidpy-demo";
+            HelloCore.start(getApplicationContext(), dataDir, token);
+            HelloClient.initialize(getApplicationContext());
+            for (int index = 0; index < 100; index++) {
+                HelloCore.version();
+                HelloClient.greet("warmup");
+            }
+            int iterations = 2000;
+            long versionStart = System.nanoTime();
+            String version = "";
+            for (int index = 0; index < iterations; index++) {
+                version = HelloCore.version();
+            }
+            long versionNs = System.nanoTime() - versionStart;
+            long greetStart = System.nanoTime();
+            String greeting = "";
+            for (int index = 0; index < iterations; index++) {
+                greeting = HelloClient.greet("bench");
+            }
+            long greetNs = System.nanoTime() - greetStart;
+            check("0.1.0".equals(version), "unexpected version: " + version);
+            check("Hello, bench!".equals(greeting), "unexpected greeting: " + greeting);
+            log("DROIDPY_BRIDGE_BENCH: PASS iterations=" + iterations
+                    + " version_total_ms=" + (versionNs / 1_000_000L)
+                    + " version_us_per_call=" + (versionNs / (1_000L * iterations))
+                    + " greet_total_ms=" + (greetNs / 1_000_000L)
+                    + " greet_us_per_call=" + (greetNs / (1_000L * iterations)));
+        } catch (Throwable error) {
+            log("DROIDPY_BRIDGE_BENCH: FAIL " + Log.getStackTraceString(error));
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -867,8 +902,15 @@ public class MainActivity extends Activity {
         final String backgroundMode = getIntent() == null
                 ? null
                 : getIntent().getStringExtra("background");
+        final String benchmarkMode = getIntent() == null
+                ? null
+                : getIntent().getStringExtra("benchmark");
 
         new Thread(() -> {
+            if (benchmarkMode != null) {
+                runBridgeBenchmark();
+                return;
+            }
             if (backgroundMode != null) {
                 String dataDir = getFilesDir().getAbsolutePath() + "/droidpy-demo";
                 if ("start".equals(backgroundMode)) {

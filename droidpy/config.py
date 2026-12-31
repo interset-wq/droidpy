@@ -97,6 +97,7 @@ class ProjectConfig:
     extra_index_urls: tuple[str, ...] = ()
     bundled_index: bool = False
     wheel_files: str = "zip"
+    stdlib_exclude: tuple[str, ...] = ()
     bind: BindConfig = field(default_factory=BindConfig)
 
     @property
@@ -296,6 +297,29 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
     wheel_files = python_table.get("wheel_files", "zip")
     if wheel_files not in ("zip", "extract"):
         raise ConfigError('[python] wheel_files must be "zip" or "extract"')
+    raw_stdlib_exclude = python_table.get("stdlib_exclude", [])
+    if not isinstance(raw_stdlib_exclude, list) or not all(
+        isinstance(item, str) and item.strip() for item in raw_stdlib_exclude
+    ):
+        raise ConfigError("[python] stdlib_exclude must be a list of relative module paths")
+    reserved_stdlib = {"droidpy_loader.py", "_droidpy_runtime.py"}
+    stdlib_exclude: list[str] = []
+    for raw in raw_stdlib_exclude:
+        stripped = raw.strip()
+        if stripped.startswith("/") or "\\" in stripped:
+            raise ConfigError(
+                f"[python] stdlib_exclude entry {raw!r} must be a safe relative path"
+            )
+        entry = stripped.rstrip("/")
+        parts = entry.split("/")
+        if not entry or any(part in ("", ".", "..") for part in parts):
+            raise ConfigError(
+                f"[python] stdlib_exclude entry {raw!r} must be a safe relative path"
+            )
+        if entry in reserved_stdlib:
+            raise ConfigError(f"[python] stdlib_exclude cannot remove {entry}")
+        if entry not in stdlib_exclude:
+            stdlib_exclude.append(entry)
 
     bind_table = _require_table(data, "bind", optional=True)
     raw_exports = bind_table.get("exports", [])
@@ -418,6 +442,7 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
         extra_index_urls=extra_index_urls,
         bundled_index=bundled_index,
         wheel_files=wheel_files,
+        stdlib_exclude=tuple(stdlib_exclude),
         bind=BindConfig(
             exports=tuple(exports),
             client_class=bind_client_class,

@@ -102,6 +102,77 @@ det=1.000 fft0=10.0` and preloaded `libc++_shared.so` from
 full Jetpack Compose app shell, so sizes are not directly comparable to the
 README native-reader/consumer APKs above.
 
+## Startup optimization and app benchmarks (P4.4, 2026-12-31)
+
+Release APKs were measured on the arm64 Huawei DIO-AN00 (Android 12) with
+`scripts/benchmark-app-startup.sh`; `Payload` is the `DroidpyBridge` payload
+install line (`totalMs`), `Python init` is the interval from that line to
+`Python initialized` (including wheel extraction when applicable), and
+`Ready` is the interval to the app's `Python runtime started` marker where
+available. Warm runs reuse the installed payload. Values are medians of three
+warm runs after one cold run.
+
+| App / core | Mode / wheels | Payload cold | Python init cold | Payload warm | Python init warm | Ready warm |
+| --- | --- | --- | --- | --- | --- | --- |
+| ReadLater / `trafilatura_core` | `extract`, 14 | 40 ms | 1,375 ms (606 ms extraction) | 12 ms | 738 ms | 741 ms |
+| PocketTube / `ytdlp_core` | `zip`, 3 | 42 ms | 729 ms | 10 ms | 738 ms | n/a |
+| PicPocket / `icrawler_core` | `zip`, 15 | 71 ms | 765 ms | 8 ms | 700 ms | n/a |
+| consumer / `hello_core` (debug) | `zip`, 1 | 43 ms | 759 ms | 24 ms | 718 ms | n/a |
+
+The same ReadLater APK measured before the startup changes in this cycle:
+cold payload 50 ms, Python init 1,933 ms including 1,028 ms of wheel
+extraction; warm payload 11 ms, Python init 819 ms. The optimized loader
+uses whole-entry reads and caches created directories during extraction;
+CPython startup also disables automatic `site` imports and user-site probing
+(`site_import = 0`) because the loader owns `sys.path`. The resulting
+readiness check on the arm64 device passed
+(`READLATER_SAMPLE_RESULT: PASS title=The Quiet Craft of Reading on Paper
+chars=1959`) and the complete arm64 consumer smoke passed.
+
+Bridge-call throughput measured with the debug consumer launched with
+`--es benchmark 1` (2,000 warmed calls after 100 warmup calls):
+`HelloCore.version()` took 46 ms total (23 us/call) and typed
+`HelloClient.greet("bench")` took 27 ms total (13 us/call) on the arm64 device;
+on the x86_64 software emulator the same run reported 117 ms (58 us/call) and
+115 ms (57 us/call).
+
+Single cold + warm runs on the x86_64 API 36 `notes_test` software emulator
+(host load was high while the emulator ran, so these are noisier than the
+arm64 numbers and not directly comparable to the older P1.1 emulator run):
+
+| App / core | Payload cold | Python init cold | Payload warm | Python init warm |
+| --- | --- | --- | --- | --- |
+| ReadLater / `trafilatura_core` | 1,520 ms | 99,123 ms (50,840 ms extraction) | 1,077-7,577 ms | 51,993-54,519 ms |
+| PocketTube / `ytdlp_core` | 492 ms | 21,437 ms | 191 ms | 18,075 ms |
+| PicPocket / `icrawler_core` | 2,082 ms | 21,431 ms | 132 ms | 14,466 ms |
+| consumer / `hello_core` (debug) | 1,174 ms | 5,291 ms | 330 ms | 4,725 ms |
+
+AAR and release APK sizes after the P4.4 changes:
+
+| Artifact | `arm64-v8a` | `x86_64` |
+| --- | --- | --- |
+| `trafilatura_core` AAR | 14,443,567 B (13.77 MiB) | 14,864,679 B (14.18 MiB) |
+| `ytdlp_core` AAR | 12,703,350 B (12.11 MiB) | 12,959,477 B (12.36 MiB) |
+| `icrawler_core` AAR | 14,252,273 B (13.59 MiB) | 14,635,918 B (13.96 MiB) |
+| ReadLater release APK | not re-measured | 21,258,265 B (20.27 MiB) |
+| PocketTube release APK | not re-measured | 21,086,046 B (20.11 MiB) |
+| PicPocket release APK | not re-measured | 29,376,734 B (28.02 MiB) |
+
+Optional stdlib trimming (host measurement with the CPython 3.14.8 prefix):
+
+| `stdlib_exclude` | Entries | `stdlib.zip` | Delta |
+| --- | --- | --- | --- |
+| none (default) | 558 | 2,643,462 B | - |
+| `unittest`, `xmlrpc`, `pydoc.py`, `doctest.py` | 540 | 2,498,600 B | -144,862 B (-5.5%) |
+| those plus `_pyrepl`, `turtle.py`, `mailbox.py`, `pdb.py` | 511 | 2,341,359 B | -302,103 B (-11.4%) |
+| aggressive example omitting `multiprocessing`, `asyncio`, `concurrent`, `xml`, `email`, `http`, `urllib`, `ctypes`, `dbm`, `wsgiref` | 353 | 1,628,705 B | -1,014,757 B (-38.4%) |
+
+`stdlib.zip` is already deflated inside the AAR, so the AAR size reduction is
+approximately the same as the zip reduction. Excluding modules is opt-in
+(`[python] stdlib_exclude`); the aggressive row is shown only to bound the
+savings and removes modules many apps and libraries import. Any trim changes
+the payload id and therefore cleanly replaces the old payload on upgrade.
+
 ## Shared runtime sizes (M6.5)
 
 | Artifact | `arm64-v8a` | `x86_64` |
@@ -163,9 +234,10 @@ small-machine Gradle settings used for the 8 GB build host.
 
 ## Test and CI timings
 
-- Offline host suite at P1.1 (2026-12-31): 165 passed, 5 skipped (~27 s locally); at P2.2/Flet reuse (2026-12-31): 193 passed, 5 skipped (~29 s locally); at M7: 158 passed, 5 skipped (~25 s locally); at M6.5: 140 passed, 5 skipped (~18 s locally).
+- Offline host suite at P1.1 (2026-12-31): 165 passed, 5 skipped (~27 s locally); at P2.2/Flet reuse (2026-12-31): 193 passed, 5 skipped (~29 s locally); at P4.4 (2026-12-31): 205 passed, 5 skipped (~28 s locally); at M7: 158 passed, 5 skipped (~25 s locally); at M6.5: 140 passed, 5 skipped (~18 s locally).
+- Hosted `app-builds` run `52939027409` (2026-12-31): ReadLater 2m55s, PocketTube 4m48s, PicPocket 7m28s.
 - Live preflight suite: 16 passed.
-- Local x86_64 emulator boot in earlier M1 checks: about 80 s.
+- Local x86_64 emulator boot: 81 s (P4.4) and about 80 s in earlier M1 checks.
 
 ## Reproducing
 
@@ -173,5 +245,9 @@ small-machine Gradle settings used for the 8 GB build host.
   and inspect `dist/<name>-<version>-android.json`.
 - Emulator smoke timing: `./scripts/ci-emulator-smoke.sh --avd notes_test
   --abi x86_64`.
+- App startup timings: `scripts/benchmark-app-startup.sh --apk <apk> --package
+  <package> --activity .MainActivity --serial <serial>` (see its `--help` for
+  the optional ready marker); bridge-call throughput via
+  `adb shell am start -n <package>/.MainActivity --es benchmark 1`.
 - Spike harness: see `experiments/m6_runtime_spike/README.md` (historical
   files still reference the previous baseline backend).

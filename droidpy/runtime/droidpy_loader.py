@@ -190,6 +190,7 @@ def prepare_site_packages(payload_dir: str, wheel_paths: list[str]) -> tuple[str
         _remove_path(temp)
     os.makedirs(temp)
     size = 0
+    created_dirs: set[str] = set()
     try:
         for wheel_path in wheel_paths:
             try:
@@ -209,14 +210,14 @@ def prepare_site_packages(payload_dir: str, wheel_paths: list[str]) -> tuple[str
                     if "__pycache__" in parts or name.endswith((".pyc", ".pyo")):
                         continue
                     destination = os.path.join(temp, *parts)
-                    os.makedirs(os.path.dirname(destination), exist_ok=True)
-                    with archive.open(info) as source, open(destination, "wb") as output:
-                        while True:
-                            chunk = source.read(65536)
-                            if not chunk:
-                                break
-                            output.write(chunk)
-                            size += len(chunk)
+                    parent = os.path.dirname(destination)
+                    if parent not in created_dirs:
+                        os.makedirs(parent, exist_ok=True)
+                        created_dirs.add(parent)
+                    data = archive.read(info)
+                    with open(destination, "wb") as output:
+                        output.write(data)
+                    size += len(data)
         with open(os.path.join(temp, SITE_PACKAGES_STAMP), "w", encoding="utf-8") as stamp:
             stamp.write(
                 "format=1\nwheels=%d\nbytes=%d\n" % (len(wheel_paths), size)

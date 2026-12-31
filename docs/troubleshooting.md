@@ -122,6 +122,25 @@ remains `"zip"`. Shared-runtime feature cores ship an `.imy` asset that
 `DroidpyRuntimeHost` already extracts, so their package data works in both
 modes.
 
+### AAR is larger than needed / optional stdlib trimming
+
+The runtime already omits stdlib test suites, `idlelib`, `tkinter`, `venv`,
+`ensurepip`, `curses`, `lib2to3` and similar build-time modules. For smaller
+artifacts, opt into omitting additional stdlib modules with a relative path
+list in `droidpy.toml`:
+
+```toml
+[python]
+stdlib_exclude = ["unittest", "xmlrpc", "pydoc.py"]
+```
+
+Entries match a top-level module/directory or a nested path; `droidpy_loader.py`
+and `_droidpy_runtime.py` cannot be removed. Only exclude modules you know the
+app and all dependencies never import; missing modules fail at runtime with
+`ImportError`. The payload id changes with the trimmed stdlib, so upgrades
+replace stale payloads cleanly. See [benchmarks.md](benchmarks.md) for measured
+size and startup trade-offs.
+
 ### `No usable temporary directory` or temp-file failures
 
 Android has no writable `/tmp`. Since M6.5 the loader points `TMPDIR` and

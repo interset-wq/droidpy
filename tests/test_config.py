@@ -208,6 +208,43 @@ class ConfigTests(unittest.TestCase):
                 load_config(root)
             self.assertIn("wheel_files", str(ctx.exception))
 
+    def test_stdlib_exclude_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src" / "pkg").mkdir(parents=True)
+            (root / "src" / "pkg" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1'\n",
+                encoding="utf-8",
+            )
+            base = '[package]\nname = "pkg"\nversion = "1"\nmodule = "pkg"\n'
+            (root / "droidpy.toml").write_text(base, encoding="utf-8")
+            self.assertEqual(load_config(root).stdlib_exclude, ())
+            (root / "droidpy.toml").write_text(
+                base
+                + '[python]\nstdlib_exclude = ["unittest", "xmlrpc/", "pydoc.py", "unittest"]\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                load_config(root).stdlib_exclude,
+                ("unittest", "xmlrpc", "pydoc.py"),
+            )
+            for bad, needle in [
+                ("stdlib_exclude = \"unittest\"", "list of relative"),
+                ("stdlib_exclude = [\"\"]", "list of relative"),
+                ("stdlib_exclude = [\"../escape\"]", "relative path"),
+                ("stdlib_exclude = [\"/abs\"]", "relative path"),
+                ("stdlib_exclude = [\"a\\\\b\"]", "relative path"),
+                ("stdlib_exclude = [\"droidpy_loader.py\"]", "cannot remove"),
+            ]:
+                (root / "droidpy.toml").write_text(
+                    base + "[python]\n" + bad + "\n", encoding="utf-8"
+                )
+                with self.assertRaises(ConfigError) as ctx:
+                    load_config(root)
+                self.assertIn(needle, str(ctx.exception))
+
     def test_bind_config_validation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

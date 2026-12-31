@@ -224,10 +224,17 @@ def build_app_wheel(config: ProjectConfig, output: Path) -> Path:
     return output
 
 
-def build_stdlib_zip(prefix: Path, python_version: str, output: Path) -> tuple[int, int]:
+def build_stdlib_zip(
+    prefix: Path,
+    python_version: str,
+    output: Path,
+    *,
+    exclude: tuple[str, ...] = (),
+) -> tuple[int, int]:
     stdlib = prefix / "lib" / f"python{python_version}"
     if not (stdlib / "os.py").is_file():
         raise PayloadError(f"CPython stdlib not found under {stdlib}")
+    excluded = tuple(item.strip("/") for item in exclude if item.strip("/"))
     entries: dict[str, bytes] = {}
     for path in sorted(stdlib.rglob("*")):
         if not path.is_file() or path.is_symlink():
@@ -239,6 +246,8 @@ def build_stdlib_zip(prefix: Path, python_version: str, output: Path) -> tuple[i
         if any(part.startswith("config-") for part in parts):
             continue
         if relative.endswith((".pyc", ".pyo")):
+            continue
+        if any(relative == item or relative.startswith(item + "/") for item in excluded):
             continue
         entries[relative] = path.read_bytes()
     entries["droidpy_loader.py"] = LOADER_SOURCE.read_bytes()
@@ -659,7 +668,10 @@ def prepare_runtime_payload(
     wheels_dir = staging / "wheels"
     wheels_dir.mkdir(parents=True)
     stdlib_count, stdlib_size = build_stdlib_zip(
-        prefix, python_version, staging / "stdlib.zip"
+        prefix,
+        python_version,
+        staging / "stdlib.zip",
+        exclude=config.stdlib_exclude,
     )
     _ = stdlib_count
     if include_app:

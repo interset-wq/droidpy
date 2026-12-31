@@ -139,6 +139,11 @@ static void start_runtime_common(
     config.install_signal_handlers = 0;
     config.write_bytecode = 0;
     config.parse_argv = 0;
+    /* The loader owns sys.path (stdlib zip + native dir + wheels); skip the
+     * site import and user-site probing to shorten Python startup. */
+    config.site_import = 0;
+    config.user_site_directory = 0;
+    config.pathconfig_warnings = 0;
     PyStatus status = PyConfig_SetBytesString(&config, &config.prefix, payload_utf8);
     if (!PyStatus_Exception(status)) {
         status = PyConfig_SetBytesString(&config, &config.exec_prefix, payload_utf8);

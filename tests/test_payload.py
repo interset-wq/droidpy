@@ -134,6 +134,7 @@ class PayloadTests(unittest.TestCase):
             stdlib = prefix / "lib" / "python3.14"
             stdlib.mkdir(parents=True)
             (stdlib / "os.py").write_text("", encoding="utf-8")
+            (stdlib / "extra.py").write_text("", encoding="utf-8")
             (stdlib / "test").mkdir()
             (stdlib / "test" / "test_bad.py").write_text("", encoding="utf-8")
             dynload = stdlib / "lib-dynload"
@@ -166,7 +167,8 @@ class PayloadTests(unittest.TestCase):
                 {"idna/__init__.py": b"VALUE = 1\n"},
             )
             (project / "droidpy.toml").write_text(
-                '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n',
+                '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n'
+                '[python]\nstdlib_exclude = ["extra.py"]\n',
                 encoding="utf-8",
             )
             config = load_config(project)
@@ -224,7 +226,36 @@ class PayloadTests(unittest.TestCase):
             self.assertIn("os.py", names)
             self.assertIn("droidpy_loader.py", names)
             self.assertIn("_droidpy_runtime.py", names)
+            self.assertNotIn("extra.py", names)
             self.assertNotIn("test/test_bad.py", names)
+
+    def test_stdlib_exclude_trims_opt_in_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prefix = root / "prefix"
+            stdlib = prefix / "lib" / "python3.14"
+            (stdlib / "xmlrpc").mkdir(parents=True)
+            (stdlib / "unittest").mkdir()
+            (stdlib / "os.py").write_text("", encoding="utf-8")
+            (stdlib / "pydoc.py").write_text("", encoding="utf-8")
+            (stdlib / "xmlrpc" / "__init__.py").write_text("", encoding="utf-8")
+            (stdlib / "unittest" / "__init__.py").write_text("", encoding="utf-8")
+            output = root / "stdlib.zip"
+            count, size = build_stdlib_zip(
+                prefix,
+                "3.14",
+                output,
+                exclude=("xmlrpc", "pydoc.py"),
+            )
+            with zipfile.ZipFile(output) as archive:
+                names = set(archive.namelist())
+            self.assertIn("os.py", names)
+            self.assertIn("unittest/__init__.py", names)
+            self.assertIn("droidpy_loader.py", names)
+            self.assertNotIn("pydoc.py", names)
+            self.assertNotIn("xmlrpc/__init__.py", names)
+            self.assertGreater(count, 0)
+            self.assertGreater(size, 0)
 
     def test_payload_wheel_files_mode_and_shared_feature_zip(self):
         def make_prefix(base: Path) -> Path:

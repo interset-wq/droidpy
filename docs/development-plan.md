@@ -426,10 +426,33 @@ exhausted on hardware.
       app examples. Blocked on registering `DROIDPY_DEVICE_RUNNER_JSON` and
       `DROIDPY_EMULATOR_RUNNER_JSON` runners; the app flows remain covered by
       the local verification matrix and are part of the P4.5 gate below.
-- [ ] **Performance**: record cold/warm start, payload extraction, bridge
+- [x] **Performance**: record cold/warm start, payload extraction, bridge
       call and AAR size for new examples; optimize the startup hot path
       (payload copy, optional stdlib trimming) without regressing correctness;
       update `docs/benchmarks.md`.
+      - [x] Added `scripts/benchmark-app-startup.sh` (cold/warm payload and
+        Python-init extraction JSON from `DroidpyBridge` logcat) and a
+        `--es benchmark 1` consumer mode for 2,000-call bridge throughput.
+      - [x] Optimized the startup hot path: wheel extraction reads whole zip
+        entries and caches created directories; CPython startup disables
+        automatic `site`/user-site probing (`site_import = 0`). On the arm64
+        Huawei DIO-AN00, ReadLater `trafilatura_core` extraction dropped from
+        1,028 ms to 606 ms, cold initialization from 1,933 ms to 1,375 ms, and
+        warm initialization from 819 ms to about 738 ms; measured payload copy
+        remained 40-71 ms and warm verification 8-12 ms. Consumer smoke and
+        ReadLater offline sample passed on arm64.
+      - [x] Added opt-in `[python] stdlib_exclude` trimming (relative module
+        paths, payload id updates; loader/runtime internals protected) with
+        config/payload tests. Host measurements: excluding `unittest`,
+        `xmlrpc`, `pydoc.py`, `doctest.py` saved 144,862 B (5.5% of
+        `stdlib.zip`); four additional medium modules saved 302,103 B (11.4%);
+        the default stdlib skip list remains unchanged.
+      - Verified 2026-12-31: arm64 release APKs cold/warm benchmarks for
+        ReadLater, PocketTube and PicPocket; x86_64 API 36 emulator single
+        cold/warm runs and consumer bridge benchmark (58/57 us per call vs
+        23/13 us on arm64, software emulation noisy); AAR sizes both ABIs;
+        offline suite: 205 passed, 5 skipped. Details and measurement caveats
+        are in `docs/benchmarks.md`.
 - [ ] **v1.0 readiness gate**: all examples and apps build and pass their
       verified flows on the arm64 device and x86_64 emulator API 29/36 as
       applicable; expand the self-hosted device/emulator smoke workflows to
