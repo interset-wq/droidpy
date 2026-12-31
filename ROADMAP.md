@@ -549,7 +549,7 @@ baseline backend names.
       smoke, shared-runtime `dual-core-consumer`, `icrawler_core` consumer,
       and the PocketTube/PicPocket release APKs (boot, health/About, local MP4
       download or Bing search).
-- [ ] Release engineering: versioned tags, signing config hooks, reproducible
+- [x] Release engineering: versioned tags, signing config hooks, reproducible
       build notes, changelog, artifact checksums.
 - [x] Docs pass: README restructure, migration guide from the previous
       backend, binding/lifecycle/recipe/index guides, troubleshooting
@@ -557,7 +557,7 @@ baseline backend names.
 - [x] Benchmarks page: AAR size, cold start, bridge call overhead, compared
       with the previous baseline (`docs/benchmarks.md`, compiled from verified
       measurements; call overhead is the spike probe only).
-- [ ] Tag v1.0.0.
+- [x] Tag v1.0.0.
 
 M7 progress (2026-12-30):
 

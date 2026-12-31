@@ -4,10 +4,11 @@ The Python distribution is `droidpy` (import package and CLI:
 `droidpy`). Releases are published to PyPI by
 `.github/workflows/publish.yml` through PyPI Trusted Publishing; no API token
 is stored in the repository. The PyPI project `droidpy` has its trusted
-publisher configured; 0.2.0 was published via `workflow_dispatch` from
-`main` on 2026-12-31 (the earlier 0.1.0 release used the legacy distribution
-name). Re-running a release for an already-published version will fail on
-PyPI because release files are immutable.
+publisher configured; 1.0.0 was published from `main` on 2026-12-31 through
+the GitHub release flow, after 0.2.0 was published via `workflow_dispatch`
+(the earlier 0.1.0 release used the legacy distribution name). Re-running a
+release for an already-published version will fail on PyPI because release
+files are immutable.
 
 ## Version sources
 
@@ -218,15 +219,16 @@ Verification script for a clean AAR comparison:
 ```
 
 Verified on 2026-12-31 in this checkout with `hello_core` (Python 3.14.8,
-AGP 9.3.1, Gradle 9.5.0, NDK 28.2.13676358, CMake 3.22.1):
+AGP 9.3.1, Gradle 9.5.0, NDK 28.2.13676358, CMake 3.22.1) at the `1.0.0`
+release commit:
 
 - two clean `arm64-v8a` AAR builds were bit-identical:
-  `sha256=0ea944a79f456694cde2ceb152a54f27ea37d2063a230e38f5ad9fadef11e3b8`;
+  `sha256=af73c8294dceaff157cf1f8685d30b36e314fcb29110e2851c9be29329aa5efc`;
 - two clean `x86_64` AAR builds were bit-identical:
-  `sha256=52b0fdfd3ba619b58020cb76d64f07c7414d0ca1416d3e37e245b9a1d51073f6`;
-- two clean `tests/android-consumer` debug APK builds (same `arm64-v8a` AAR
-  input, `./gradlew :app:assembleDebug` after deleting `app/build`) were
-  bit-identical: size `10,974,262 B`,
+  `sha256=0e60ce9976bfceca7ec165cf172d0523ada6a36b6a5e5d7edab8f3dc4f81339a`;
+- earlier 0.2.0-era verification: two clean `tests/android-consumer` debug
+  APK builds (same `arm64-v8a` AAR input, `./gradlew :app:assembleDebug` after
+  deleting `app/build`) were bit-identical: size `10,974,262 B`,
   `sha256=464ed3c0dc9eb9d697fca0d1a9af0f3963b1a374673c6e06f3d03f5ce7adbfc2`;
 - the signing hook was verified on a ReadLater `arm64-v8a` release APK with a
   temporary keystore and `apksigner verify --print-certs` (certificate

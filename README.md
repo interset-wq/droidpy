@@ -235,8 +235,9 @@ Current state (2026-12-31); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
 - Offline test suite: 205 passed, 5 skipped. Live preflight: 16 passed.
-- PyPI: `droidpy` 0.2.0 published 2026-12-31 (wheel SHA-256
-  `7811d3b64544...`, sdist `b1bbb29fc9ed...`) via the `publish` workflow.
+- PyPI: `droidpy` 1.0.0 released 2026-12-31 via the GitHub release /
+  `publish` flow; the previous 0.2.0 release (wheel SHA-256
+  `7811d3b64544...`, sdist `b1bbb29fc9ed...`) was published the same day.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,
   extras, HTTP), `fastapi_core`, `fastapi_v2`, `ytdlp_core`, `icrawler_core`,
   `trafilatura_core` (typed `ReadClient`, offline HTML and a real URL fetch),
@@ -354,10 +355,10 @@ Not yet verified:
   paths (see `examples/trafilatura_core` and
   [docs/troubleshooting.md](docs/troubleshooting.md)).
 - GPL/AGPL dependencies are rejected. License inventory: [`NOTICE`](NOTICE).
-- `droidpy` 0.2.0 is published on PyPI (`pip install droidpy`, 2026-12-31);
-  the earlier 0.1.0 release predates M5/M6.5 and used the legacy distribution
-  name. See [`CHANGELOG.md`](CHANGELOG.md) and
-  [docs/release.md](docs/release.md).
+- `droidpy` 1.0.0 is published on PyPI (`pip install droidpy`, 2026-12-31);
+  0.2.0 was the prior release, and the earlier 0.1.0 release predates M5/M6.5
+  and used the legacy distribution name. See [`CHANGELOG.md`](CHANGELOG.md)
+  and [docs/release.md](docs/release.md).
 - A single-ABI AAR is roughly 9+ MB before app wheels.
 
 ## Repository layout

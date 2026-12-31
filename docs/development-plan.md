@@ -462,7 +462,7 @@ exhausted on hardware.
         are in `docs/benchmarks.md`.
       - Hosted CI run `52947256694` passed all app-builds jobs (tests,
         build-aar and emulator-smoke workflows also green for `f6dd7dd`).
-- [ ] **v1.0 readiness gate**: all examples and apps build and pass their
+- [x] **v1.0 readiness gate**: all examples and apps build and pass their
       verified flows on the arm64 device and x86_64 emulator API 29/36 as
       applicable; expand the self-hosted device/emulator smoke workflows to
       the app examples and run them; docs reflect verified vs unverified;
@@ -485,11 +485,14 @@ exhausted on hardware.
       - [x] Docs/checklist audit: README verified/unverified lists, release
         checklist (hosted + self-hosted smoke, checksums, SBOM/audit,
         reproducibility), benchmarks and CI runner notes updated.
-      - [ ] Final release action (pending explicit user approval): bump
+      - [x] Final release action (approved by user 2026-12-31): bump
         `pyproject.toml`/`droidpy/__init__.py` to `1.0.0`, move
         `CHANGELOG.md` Unreleased to `## [1.0.0] - 2026-12-31`, run the
-        offline suite and distribution build, commit, then tag `v1.0.0` /
-        create the GitHub release only after approval.
+        offline suite and distribution build, push the release commit after
+        hosted CI is green, tag `v1.0.0`, and create the GitHub release that
+        triggers `publish.yml`. Release artifacts carry `SHA256SUMS`; the
+        1.0.0 release includes the P4.1-P4.4 release engineering, supply
+        chain, CI matrix, startup optimization and smoke coverage above.
 
 Exit: v1.0.0 released with a green verification matrix, reproducible-enough
 build notes, SBOM/checksums, and no known P0/P1 compatibility blockers.
@@ -506,8 +509,9 @@ build notes, SBOM/checksums, and no known P0/P1 compatibility blockers.
 
 ## Open decisions and external blockers
 
-- **PyPI release**: tagging/publishing 0.2.0 or 1.0 requires explicit user
-  approval (`publish.yml` publishes on release publication).
+- **PyPI release**: `1.0.0` was explicitly approved and released 2026-12-31;
+  future tags/releases still require explicit user approval (`publish.yml`
+  publishes on release publication).
 - **CI runners**: self-hosted arm64 device and KVM runners must be registered
   outside the repository; until then workflows skip cleanly.
 - **GitHub Pages**: enabled with GitHub Actions publishing; `wheel-farm`

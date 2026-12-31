@@ -3,7 +3,7 @@
 All notable changes to `droidpy` are documented here. Artifact
 versions of the examples and apps are independent of the tool version.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-31
 
 ### Added
 
