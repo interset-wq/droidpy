@@ -133,6 +133,48 @@ class RuntimeArtifactTests(unittest.TestCase):
         self.assertIn("getPythonTraceback", debug)
         self.assertIn("isDebuggable", debug)
 
+    def test_platform_surface_includes_p31_operations(self):
+        java = (ROOT / "droidpy" / "runtime" / "android" / "java" /
+                "io" / "github" / "intersetwq" / "droidpy" / "runtime" /
+                "DroidpyPlatform.java").read_text(encoding="utf-8")
+        c_source = (ROOT / "droidpy" / "runtime" / "android" / "c" /
+                    "droidpy_platform.c").read_text(encoding="utf-8")
+        for method in (
+            "networkType",
+            "batteryLevel",
+            "appVersion",
+            "setClipboard",
+            "getClipboard",
+            "shareText",
+            "createNotificationChannel",
+            "notifyWithId",
+            "pickDocument",
+            "createDocument",
+            "persistUriPermission",
+            "releaseUriPermission",
+            "copyContentToFile",
+            "copyFileToContent",
+            "handleActivityResult",
+            "nativeDocumentResult",
+        ):
+            self.assertIn(method + "(", java, method)
+        for function in (
+            "network_type",
+            "battery_level",
+            "set_clipboard",
+            "get_clipboard",
+            "share_text",
+            "create_notification_channel",
+            "notify_with_id",
+            "pick_document",
+            "create_document",
+            "persist_uri_permission",
+            "release_uri_permission",
+            "copy_content_to_file",
+            "copy_file_to_content",
+        ):
+            self.assertIn(function, c_source, function)
+
     def test_generated_bridge_exposes_diagnostics(self):
         config = load_config(ROOT / "examples" / "hello_core")
         bridge = render_bridge_java(config)

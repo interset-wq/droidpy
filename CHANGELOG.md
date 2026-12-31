@@ -31,6 +31,16 @@ versions of the examples and apps are independent of the tool version.
   native modules, preloaded shared libraries and live handles; generated
   bridge classes expose `diagnostics()`; `DroidpyDebug.format(context, error)`
   adds Python tracebacks for `DroidpyException` only in debuggable builds.
+- Expanded curated platform API (`droidpy_android` and `DroidpyPlatform`)
+  with SAF document pick/open/create helpers, persistent URI permission and
+  content-URI copy helpers, clipboard read/write and share-text chooser,
+  notification channels with channel-aware notification ids, and device/
+  network metadata (network type, battery level/charging, app version/code,
+  device model). New `[android.extras]` flags `documents`, `clipboard`,
+  `notifications` and `device` generate matching Java/Kotlin helper classes
+  (`DroidpyDocuments`, `DroidpyClipboard`, `DroidpyNotifications`,
+  `DroidpyDevice`) without requiring the Python runtime to start. Verified
+  through `tests/android-consumer` on the arm64 device and x86_64 emulator.
 - `droidpy inspect --app <dir> [--abi ABI]` checks app Gradle module, wrapper,
   `useLegacyPackaging`, `minSdk`, ABI filters, AAR references/ABIs, runtime
   layout and bridge class; `droidpy doctor` runs the same app check when
@@ -85,6 +95,10 @@ versions of the examples and apps are independent of the tool version.
 
 ### Fixed
 
+- JNI Java-to-Python string conversion now combines UTF-16 surrogate pairs
+  into Unicode code points, so non-BMP text (for example emoji) round-trips
+  between Java `String` values, callbacks and Python without
+  `UnicodeEncodeError`.
 - `scripts/ci-wheel-farm.sh` now passes discovered recipe paths (not recipe
   display names) to `find_recipe`, so recipes whose name casing differs from
   their directory (such as `PyYAML` in `recipes/pyyaml`) are built instead of

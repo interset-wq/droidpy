@@ -5,6 +5,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "droidpy_bridge_internal.h"
@@ -289,14 +290,35 @@ static PyObject *jstring_to_py(JNIEnv *env, jstring value) {
         return Py_NewRef(Py_None);
     }
     jsize length = (*env)->GetStringLength(env, value);
+    if (length <= 0) {
+        return PyUnicode_FromStringAndSize("", 0);
+    }
     const jchar *chars = (*env)->GetStringChars(env, value, NULL);
     if (chars == NULL) {
         PyErr_SetString(PyExc_RuntimeError, "failed to read Java string");
         return NULL;
     }
-    PyObject *result = PyUnicode_FromKindAndData(
-            PyUnicode_2BYTE_KIND, chars, (Py_ssize_t) length);
+    Py_UCS4 *buffer = (Py_UCS4 *) malloc((size_t) length * sizeof(Py_UCS4));
+    if (buffer == NULL) {
+        (*env)->ReleaseStringChars(env, value, chars);
+        return PyErr_NoMemory();
+    }
+    Py_ssize_t count = 0;
+    for (jsize index = 0; index < length; index++) {
+        Py_UCS4 ch = (Py_UCS4) chars[index];
+        if (ch >= 0xD800 && ch <= 0xDBFF && index + 1 < length) {
+            Py_UCS4 low = (Py_UCS4) chars[index + 1];
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+                ch = 0x10000 + ((ch - 0xD800) << 10) + (low - 0xDC00);
+                index++;
+            }
+        }
+        buffer[count++] = ch;
+    }
     (*env)->ReleaseStringChars(env, value, chars);
+    PyObject *result = PyUnicode_FromKindAndData(
+            PyUnicode_4BYTE_KIND, buffer, count);
+    free(buffer);
     return result;
 }
 

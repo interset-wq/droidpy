@@ -68,21 +68,30 @@ class ExtrasConfigTests(unittest.TestCase):
                 root,
                 "\n[android.extras]\n"
                 "files = true\nmedia_store = true\npermissions = true\n"
-                "foreground_service = true\nrecovery = true\n",
+                "foreground_service = true\nrecovery = true\n"
+                "documents = true\nclipboard = true\nnotifications = true\n"
+                "device = true\n",
             )
             config = load_config(root)
             extras = config.android.extras
             self.assertTrue(extras.enabled)
             self.assertTrue(extras.files and extras.media_store and extras.permissions)
             self.assertTrue(extras.foreground_service and extras.recovery)
+            self.assertTrue(
+                extras.documents and extras.clipboard and extras.notifications and extras.device
+            )
             files = render_extras(config)
             self.assertEqual(
                 sorted(files),
                 [
+                    "DroidpyClipboard.java",
+                    "DroidpyDevice.java",
+                    "DroidpyDocuments.java",
                     "DroidpyFileProvider.java",
                     "DroidpyFiles.java",
                     "DroidpyForegroundService.java",
                     "DroidpyMedia.java",
+                    "DroidpyNotifications.java",
                     "DroidpyPermissions.java",
                 ],
             )
@@ -98,6 +107,17 @@ class ExtrasConfigTests(unittest.TestCase):
             self.assertIn("DroidpyForegroundService extends Service", files["DroidpyForegroundService.java"])
             self.assertIn("FOREGROUND_SERVICE_TYPE_DATA_SYNC", files["DroidpyForegroundService.java"])
             self.assertIn("ACTION_CANCEL", files["DroidpyForegroundService.java"])
+            self.assertIn("ACTION_OPEN_DOCUMENT", files["DroidpyDocuments.java"])
+            self.assertIn("ACTION_CREATE_DOCUMENT", files["DroidpyDocuments.java"])
+            self.assertIn("handleActivityResult", files["DroidpyDocuments.java"])
+            self.assertIn("takePersistableUriPermission", files["DroidpyDocuments.java"])
+            self.assertIn("openOutputStream", files["DroidpyDocuments.java"])
+            self.assertIn("ClipboardManager", files["DroidpyClipboard.java"])
+            self.assertIn("ACTION_SEND", files["DroidpyClipboard.java"])
+            self.assertIn("NotificationChannel", files["DroidpyNotifications.java"])
+            self.assertIn('DEFAULT_CHANNEL_ID = "droidpy_pkg"', files["DroidpyNotifications.java"])
+            self.assertIn("BATTERY_PROPERTY_CAPACITY", files["DroidpyDevice.java"])
+            self.assertIn("getActiveNetwork", files["DroidpyDevice.java"])
             manifest = render_manifest(config)
             self.assertIn("android.permission.FOREGROUND_SERVICE", manifest)
             self.assertIn("android.permission.POST_NOTIFICATIONS", manifest)
@@ -121,6 +141,15 @@ class ExtrasConfigTests(unittest.TestCase):
             manifest = render_manifest(config, include_runtime=False)
             self.assertNotIn("FOREGROUND_SERVICE", manifest)
             self.assertIn("DroidpyFileProvider", manifest)
+            self._write_project(root, "\n[android.extras]\nclipboard = true\ndevice = true\n")
+            config = load_config(root)
+            self.assertEqual(
+                sorted(render_extras(config)),
+                ["DroidpyClipboard.java", "DroidpyDevice.java"],
+            )
+            manifest = render_manifest(config, include_runtime=False)
+            self.assertIn("ACCESS_NETWORK_STATE", manifest)
+            self.assertNotIn("POST_NOTIFICATIONS", manifest)
 
     def test_unknown_extra_and_wrong_type_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

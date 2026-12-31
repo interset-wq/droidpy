@@ -36,11 +36,14 @@ and registered as the built-in Python module `droidpy_android`.
 | Area | Functions |
 | --- | --- |
 | Context | `package_name() -> str`, `files_dir() -> str`, `cache_dir() -> str`, `sdk_int() -> int` |
-| Connectivity | `is_network_connected() -> bool` |
-| Notifications | `notifications_enabled() -> bool`, `notify(title, text) -> bool`, `cancel_notification() -> None` |
+| Connectivity | `is_network_connected() -> bool`, `network_type() -> str` |
+| Device metadata | `battery_level() -> int`, `is_charging() -> bool`, `app_version() -> str`, `app_version_code() -> int`, `device_model() -> str` |
+| Clipboard / share | `set_clipboard(text) -> bool`, `get_clipboard() -> str | None`, `share_text(text, title=None, mime=None) -> bool` |
+| Notifications | `notifications_enabled() -> bool`, `create_notification_channel(channel_id, name, importance="default") -> bool`, `notification_channel_exists(channel_id) -> bool`, `notify(title, text, channel_id=None, notification_id=None) -> bool`, `cancel_notification(notification_id=None) -> None` |
 | Permissions | `has_permission(permission) -> bool`, `request_permission(permission, callback) -> bool` |
 | Foreground service | `start_foreground(job_id, title, text) -> bool`, `update_foreground(job_id, title, text) -> bool`, `stop_foreground() -> None`, `is_foreground_running() -> bool`, `cancel_foreground() -> bool`, `set_foreground_cancel_listener(callback_or_none) -> None` |
 | Files | `content_uri(path) -> str`, `open_file(path, mime=None) -> bool`, `share_file(path, mime=None, title=None) -> bool` |
+| SAF documents | `pick_document(mime, callback) -> bool`, `create_document(display_name, mime, callback) -> bool`, `persist_uri_permission(uri, read=True, write=False) -> bool`, `release_uri_permission(uri) -> bool`, `copy_content_to_file(content_uri, path) -> int`, `copy_file_to_content(path, content_uri) -> int` |
 | MediaStore | `save_to_gallery(path, display_name=None, mime=None, album=None) -> str` |
 
 Semantics:
@@ -63,6 +66,33 @@ Semantics:
 - `save_to_gallery` uses scoped MediaStore on API 29+ and returns the
   content URI string; the API 24-28 legacy path needs
   `WRITE_EXTERNAL_STORAGE` and is not device verified.
+- `pick_document` and `create_document` launch `ACTION_OPEN_DOCUMENT` /
+  `ACTION_CREATE_DOCUMENT` (SAF) and invoke `callback(uri, name, error)`.
+  Success passes URI and display-name strings with `error=None`; cancel passes
+  `(None, None, "cancelled")`. Apps forward `Activity.onActivityResult` to
+  `DroidpyPlatform.handleActivityResult(activity, requestCode, resultCode,
+  data)` and must call `DroidpyPlatform.setActivity(activity)` so an Activity
+  is available. Selected URIs have read/write persistable permission taken
+  best-effort (`SecurityException` is ignored when a provider does not offer
+  it). `persist_uri_permission` / `release_uri_permission` explicitly manage
+  persisted grants and return `False` when the grant is unavailable.
+- `copy_content_to_file(content_uri, path)` copies a content URI into a file
+  under `filesDir`/`cacheDir` and returns the byte count;
+  `copy_file_to_content(path, content_uri)` copies an app file into a writable
+  content URI (a SAF create result or a scoped MediaStore row, for example).
+- `get_clipboard` returns plain text or `None` when no text is available;
+  Android 10+ only allows clipboard reads while the app has focus.
+  `share_text` opens the system share chooser (`text/plain` by default).
+- Notification channels require API 26+; `create_notification_channel` returns
+  `False` below API 26. Importance accepts `min`, `low`, `default` or `high`.
+  `notify` without arguments uses the default `droidpy_platform` channel and
+  notification id; pass `channel_id` and/or `notification_id` for
+  channel-aware notifications. A missing custom channel is created with low
+  importance as a fallback. `cancel_notification()` cancels the default id;
+  pass an id to cancel a specific notification.
+- `network_type` returns `wifi`, `cellular`, `ethernet`, `vpn`, `bluetooth`,
+  `other`, `none` or `unknown`; `battery_level` returns 0-100 or `-1` when
+  unavailable.
 - Java exceptions map to Python: `IllegalArgumentException` -> `ValueError`,
   `IOException` -> `OSError`, other Java exceptions -> `RuntimeError`.
   Optional string arguments may be omitted or `None`.
@@ -90,8 +120,15 @@ be hidden.
 
 The generated `[android.extras]` helpers remain available in each core's own
 namespace (`DroidpyFiles`, `DroidpyMedia`, `DroidpyPermissions`,
-`DroidpyForegroundService`) for app code that uses their Java API. Their
-`DroidpyPermissions.requestPython` now takes a runtime `DroidpyObject`.
+`DroidpyForegroundService`, `DroidpyDocuments`, `DroidpyClipboard`,
+`DroidpyNotifications`, `DroidpyDevice`) for app code that uses their Java or
+Kotlin API. Their `DroidpyPermissions.requestPython` takes a runtime
+`DroidpyObject`. `DroidpyDocuments` mirrors the SAF helpers with an explicit
+app-chosen `requestCode` and Java `DocumentCallback`; forward
+`onActivityResult` to `DroidpyDocuments.handleActivityResult(...)`.
+`DroidpyClipboard`, `DroidpyNotifications` and `DroidpyDevice` mirror the
+clipboard/share, channel/notification and metadata operations without
+requiring the Python runtime to be started.
 
 ## Verified
 
@@ -107,7 +144,18 @@ production examples exercise the platform layer:
 - PNG save to MediaStore (`Pictures/DroidpyTest`) and content readback and
   cleanup;
 - foreground service start/update/cancel callback/stop/restart, plus
-  notification active check and cancellation.
+  notification active check and cancellation;
+- P3.1 additions exercised by `tests/android-consumer` on both the arm64
+  Huawei DIO-AN00 (Android 12) and x86_64 API 36 `notes_test` emulator on
+  2026-12-31 (`DROIDPY_PLATFORM_RESULT: PASS metadata=ok clipboard=ok
+  channels=ok copy=ok picker=py-cancel+extra-cancel`,
+  `DROIDPY_TEST_RESULT: PASS`): network/battery/app metadata, clipboard
+  write/read (including a non-BMP emoji, which also exposed and fixed
+  Java-to-Python UTF-16 surrogate-pair conversion in the JNI bridge),
+  notification channel creation and channel-aware notification ids, SAF stream
+  copies between provider URIs and app files plus scoped MediaStore downloads,
+  SAF picker cancel callbacks for both `droidpy_android` and
+  `DroidpyDocuments`, and text sharing through both surfaces.
 
 Spike results (2026-12-30):
 

@@ -163,7 +163,7 @@ small-machine Gradle settings used for the 8 GB build host.
 
 ## Test and CI timings
 
-- Offline host suite at P1.1 (2026-12-31): 165 passed, 5 skipped (~27 s locally); at P2.2/Flet reuse (2026-12-31): 192 passed, 5 skipped (~29 s locally); at M7: 158 passed, 5 skipped (~25 s locally); at M6.5: 140 passed, 5 skipped (~18 s locally).
+- Offline host suite at P1.1 (2026-12-31): 165 passed, 5 skipped (~27 s locally); at P2.2/Flet reuse (2026-12-31): 193 passed, 5 skipped (~29 s locally); at M7: 158 passed, 5 skipped (~25 s locally); at M6.5: 140 passed, 5 skipped (~18 s locally).
 - Live preflight suite: 16 passed.
 - Local x86_64 emulator boot in earlier M1 checks: about 80 s.
 

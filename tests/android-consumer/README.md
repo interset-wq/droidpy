@@ -6,7 +6,9 @@ It starts the embedded Python service, calls `/health`, checks auth, posts and
 lists greetings over HTTP, then exercises the generated typed `HelloClient`
 API directly: string/bytes conversion, exception mapping (`ValueError`,
 `TypeError`) and futures. It logs `DROIDPY_TYPED_RESULT` for the typed pass,
-`DROIDPY_EXTRAS_RESULT` for the generated extras helpers and
+`DROIDPY_EXTRAS_RESULT` for the generated extras helpers,
+`DROIDPY_PLATFORM_RESULT` for `droidpy_android` and the expanded extras
+(document picker/copies, clipboard/share, channels, device metadata) and
 `DROIDPY_TEST_RESULT: PASS` or `FAIL` under the `DroidpyDemo` logcat tag
 once all checks pass. The app enables `packaging.jniLibs.useLegacyPackaging =
 true` so the self-hosted runtime can load Python extension modules from

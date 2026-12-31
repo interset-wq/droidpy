@@ -37,3 +37,7 @@ media_store = true
 permissions = true
 foreground_service = true
 recovery = true
+documents = true
+clipboard = true
+notifications = true
+device = true

@@ -12,6 +12,10 @@ media_store = true         # DroidpyMedia
 permissions = true         # DroidpyPermissions
 foreground_service = true  # DroidpyForegroundService
 recovery = true            # droidpy_recovery.py Python helper in the AAR
+documents = true           # DroidpyDocuments (SAF picker + content copies)
+clipboard = true           # DroidpyClipboard (clipboard + share text)
+notifications = true       # DroidpyNotifications (channels + ids)
+device = true              # DroidpyDevice (network/battery/app metadata)
 ```
 
 The generated manifest fragment is merged into the consuming app: it declares
@@ -173,6 +177,73 @@ instead of a vanished job. The app can then offer a retry (submitting the same
 URL again) or let the user dismiss it. `icrawler_core` search jobs are
 ephemeral and not journaled because their result directories are temporary.
 
+## SAF documents and content copies (`documents = true`)
+
+`DroidpyDocuments` wraps `ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT`
+with explicit app-chosen request codes and content-URI stream copies:
+
+```kotlin
+DroidpyDocuments.pickDocument(this, 1001, "text/plain") { uri, name, error ->
+    // error == "cancelled" when the picker was dismissed
+}
+DroidpyDocuments.createDocument(this, 1002, "report.txt", "text/plain") { uri, name, error ->
+    if (uri != null) {
+        DroidpyDocuments.copyFromFile(this, File(filesDir, "report.txt"), uri)
+    }
+}
+
+override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    if (DroidpyDocuments.handleActivityResult(this, requestCode, resultCode, data)) return
+    super.onActivityResult(requestCode, resultCode, data)
+}
+```
+
+- Picked URIs take persistable read/write permission best-effort;
+  `persistPermission` / `releasePermission` manage grants explicitly.
+- `copyToFile(context, uri, file)` and `copyFromFile(context, file, uri)`
+  copy content-URI streams to/from regular files under `filesDir`/`cacheDir`
+  and return the byte count.
+- No storage permission is needed for SAF or scoped MediaStore rows on
+  API 29+.
+
+## Clipboard, share text and metadata (`clipboard = true`, `device = true`)
+
+```kotlin
+DroidpyClipboard.copyText(this, "copied")
+val text = DroidpyClipboard.getText(this) // null when unavailable
+DroidpyClipboard.shareText(this, "hello", "Subject", "text/plain")
+
+val network = DroidpyDevice.networkType(this) // wifi, cellular, vpn, none...
+val battery = DroidpyDevice.batteryLevel(this) // 0-100 or -1
+val charging = DroidpyDevice.isCharging(this)
+val version = DroidpyDevice.appVersion(this)
+val code = DroidpyDevice.appVersionCode(this)
+val model = DroidpyDevice.deviceModel()
+```
+
+- Android 10+ only lets the foreground app read clipboard text; `getText`
+  returns `null` otherwise.
+- `DroidpyDevice.networkType` needs `ACCESS_NETWORK_STATE` (declared by the
+  runtime manifest and by the extra's manifest fragment).
+
+## Notification channels (`notifications = true`)
+
+`DroidpyNotifications` creates channels and posts notifications with
+explicit channel and notification ids:
+
+```java
+DroidpyNotifications.createChannel(context, "downloads", "Downloads", "low");
+DroidpyNotifications.notify(context, "downloads", 2001, "Download", "42%");
+DroidpyNotifications.cancel(context, 2001);
+```
+
+- `createChannel`/`hasChannel` require API 26+ and return `false` below it.
+- Importance accepts `min`, `low`, `default` or `high`; a missing channel is
+  created with low importance when `notify` runs.
+- `DEFAULT_CHANNEL_ID` is `droidpy_<core-suffix>`; `DEFAULT_NOTIFICATION_ID`
+  is a stable per-core hash. `notify` returns `areNotificationsEnabled()`;
+  request `POST_NOTIFICATIONS` on Android 13+ for visible notifications.
+
 ## Limits
 
 - MediaStore legacy API 24-28 path needs `WRITE_EXTERNAL_STORAGE` and was not
@@ -193,9 +264,13 @@ ephemeral and not journaled because their result directories are temporary.
 `tests/android-consumer` exercises the helpers on the `x86_64` `notes_test`
 emulator (Android 16) and the `arm64-v8a` Huawei DIO-AN00 (Android 12):
 `DroidpyFiles` open/share via content URI, `DroidpyMedia` image and video
-saves plus cleanup, `DroidpyPermissions` request callback, and
-`DroidpyForegroundService` start/update/cancel/stop. Both targets logged
-`DROIDPY_EXTRAS_RESULT: PASS` and `DROIDPY_TEST_RESULT: PASS`.
+saves plus cleanup, `DroidpyPermissions` request callback,
+`DroidpyForegroundService` start/update/cancel/stop, and the P3.1 additions
+`DroidpyDocuments` (picker cancel via forwarded `onActivityResult`, content
+copies to/from MediaStore downloads), `DroidpyClipboard`, `DroidpyNotifications`
+and `DroidpyDevice`. Both targets log `DROIDPY_EXTRAS_RESULT: PASS`,
+`DROIDPY_PLATFORM_RESULT: PASS metadata=ok clipboard=ok channels=ok copy=ok
+picker=py-cancel+extra-cancel` and `DROIDPY_TEST_RESULT: PASS`.
 
 End-to-end app checks on the Huawei device: PocketTube ran a throttled local
 MP4 download after pressing Home with the `droidpy_jobs_ytdlpcore`

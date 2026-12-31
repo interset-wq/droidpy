@@ -2,21 +2,37 @@ package io.github.intersetwq.droidpy.consumer;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
 import android.widget.TextView;
 
-import io.github.intersetwq.droidpy.hellocore.HelloClient;
-import io.github.intersetwq.droidpy.hellocore.HelloCore;
+import io.github.intersetwq.droidpy.hellocore.DroidpyClipboard;
+import io.github.intersetwq.droidpy.hellocore.DroidpyDevice;
+import io.github.intersetwq.droidpy.hellocore.DroidpyDocuments;
 import io.github.intersetwq.droidpy.hellocore.DroidpyException;
 import io.github.intersetwq.droidpy.hellocore.DroidpyFiles;
 import io.github.intersetwq.droidpy.hellocore.DroidpyForegroundService;
 import io.github.intersetwq.droidpy.hellocore.DroidpyMedia;
+import io.github.intersetwq.droidpy.hellocore.DroidpyNotifications;
 import io.github.intersetwq.droidpy.hellocore.DroidpyPermissions;
+import io.github.intersetwq.droidpy.hellocore.HelloClient;
+import io.github.intersetwq.droidpy.hellocore.HelloCore;
+import io.github.intersetwq.droidpy.runtime.DroidpyBridge;
+import io.github.intersetwq.droidpy.runtime.DroidpyObject;
+import io.github.intersetwq.droidpy.runtime.DroidpyPlatform;
+import io.github.intersetwq.droidpy.runtime.DroidpyScope;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -37,6 +53,20 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class MainActivity extends Activity {
     private static final String TAG = "DroidpyDemo";
+
+    public static final class DocumentCallbackSink {
+        final CountDownLatch latch = new CountDownLatch(1);
+        volatile String uri;
+        volatile String name;
+        volatile String error;
+
+        public void onResult(String uri, String name, String error) {
+            this.uri = uri;
+            this.name = name;
+            this.error = error;
+            latch.countDown();
+        }
+    }
 
     private static void log(String message) {
         Log.i(TAG, message);
@@ -256,9 +286,311 @@ public class MainActivity extends Activity {
         return "files=ok, media=image+video, permissions=ok, service=started+cancelled";
     }
 
+    private static void writeBytes(File file, byte[] data) throws Exception {
+        try (FileOutputStream output = new FileOutputStream(file)) {
+            output.write(data);
+        }
+    }
+
+    private static Uri insertDownload(Activity activity, String name) {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+        values.put(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                Environment.DIRECTORY_DOWNLOADS + "/DroidpyTest");
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri uri = activity.getContentResolver()
+                .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        check(uri != null, "downloads insert failed");
+        return uri;
+    }
+
+    private static void finishDownload(Activity activity, Uri uri) {
+        ContentValues done = new ContentValues();
+        done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        activity.getContentResolver().update(uri, done, null, null);
+    }
+
+    private static String validNetworkType(String value) {
+        check(
+                Arrays.asList(
+                        "wifi", "cellular", "ethernet", "vpn", "bluetooth", "other", "none",
+                        "unknown").contains(value),
+                "network type mismatch: " + value);
+        return value;
+    }
+
+    private static String verifyPlatform(Activity activity, String dataDir) throws Exception {
+        long focusDeadline = System.currentTimeMillis() + 5000;
+        while (!activity.hasWindowFocus() && System.currentTimeMillis() < focusDeadline) {
+            Thread.sleep(50);
+        }
+        final String clipPy = "droidpy python clip \uD83D\uDE80 " + randomToken();
+        final String clipExtra = "droidpy extra clip " + randomToken();
+        final byte[] copyBytes =
+                "droidpy platform stream copy".getBytes(StandardCharsets.UTF_8);
+        File source = new File(activity.getFilesDir(), "platform-source.txt");
+        writeBytes(source, copyBytes);
+
+        String netType;
+        int battery;
+        boolean charging;
+        String appVersion;
+        long appVersionCode;
+        String model;
+        String pyUri;
+        boolean pyPickerCancelled = false;
+        boolean extraPickerCancelled = false;
+
+        try (DroidpyScope scope = DroidpyScope.open()) {
+            DroidpyObject mod = DroidpyBridge.module("droidpy_android");
+            check(
+                    activity.getPackageName().equals(
+                            mod.callAttr("package_name").toString()),
+                    "python package mismatch");
+            check(
+                    activity.getFilesDir().getAbsolutePath().equals(
+                            mod.callAttr("files_dir").toString()),
+                    "python files_dir mismatch");
+            check(
+                    activity.getCacheDir().getAbsolutePath().equals(
+                            mod.callAttr("cache_dir").toString()),
+                    "python cache_dir mismatch");
+            check(mod.callAttr("sdk_int").toLong() == Build.VERSION.SDK_INT,
+                    "python sdk_int mismatch");
+            netType = validNetworkType(mod.callAttr("network_type").toString());
+            battery = (int) mod.callAttr("battery_level").toLong();
+            check(battery >= -1 && battery <= 100,
+                    "python battery level out of range: " + battery);
+            charging = mod.callAttr("is_charging").toBoolean();
+            appVersion = mod.callAttr("app_version").toString();
+            appVersionCode = mod.callAttr("app_version_code").toLong();
+            model = mod.callAttr("device_model").toString();
+            check("1.0".equals(appVersion), "python app version mismatch: " + appVersion);
+            check(appVersionCode == 1L, "python app version code mismatch: " + appVersionCode);
+            check(!model.isEmpty(), "python device model missing");
+
+            check(mod.callAttr("set_clipboard", clipPy).toBoolean(),
+                    "python clipboard write failed");
+            check(clipPy.equals(mod.callAttr("get_clipboard").toString()),
+                    "python clipboard read mismatch");
+
+            if (Build.VERSION.SDK_INT >= 26) {
+                check(
+                        mod.callAttr(
+                                        "create_notification_channel",
+                                        "droidpy_consumer_py",
+                                        "Consumer Py",
+                                        "default")
+                                .toBoolean(),
+                        "python channel create failed");
+                check(
+                        mod.callAttr("notification_channel_exists", "droidpy_consumer_py")
+                                .toBoolean(),
+                        "python channel missing");
+            } else {
+                check(
+                        !mod.callAttr(
+                                        "create_notification_channel",
+                                        "droidpy_consumer_py",
+                                        "Consumer Py",
+                                        "default")
+                                .toBoolean(),
+                        "channel API should be unavailable");
+            }
+            mod.callAttr(
+                    "notify", "Droidpy platform", "Python notification", "droidpy_consumer_py",
+                    4242L);
+            mod.callAttr("cancel_notification", 4242L);
+            mod.callAttr("notify", "Droidpy platform", "Legacy notification");
+            mod.callAttr("cancel_notification");
+
+            File pyDest = new File(activity.getFilesDir(), "platform-python-copy.txt");
+            if (pyDest.exists()) {
+                pyDest.delete();
+            }
+            pyUri = mod.callAttr("content_uri", source.getAbsolutePath()).toString();
+            long pyCopied = mod.callAttr(
+                    "copy_content_to_file", pyUri, pyDest.getAbsolutePath()).toLong();
+            check(pyCopied == copyBytes.length,
+                    "python copy_content_to_file size mismatch: " + pyCopied);
+            check(
+                    Arrays.equals(readAll(new java.io.FileInputStream(pyDest)), copyBytes),
+                    "python copy_content_to_file content mismatch");
+            boolean rejectedOutside = false;
+            try {
+                mod.callAttr("copy_content_to_file", pyUri, "/system/build.prop");
+            } catch (RuntimeException expected) {
+                rejectedOutside = true;
+            }
+            check(rejectedOutside, "python copy_content_to_file outside path should fail");
+            check(!mod.callAttr("persist_uri_permission", pyUri, true, false).toBoolean(),
+                    "python persist_uri_permission should fail for private provider");
+            check(!mod.callAttr("release_uri_permission", pyUri).toBoolean(),
+                    "python release_uri_permission should be false");
+
+            if (Build.VERSION.SDK_INT >= 29) {
+                Uri destination = insertDownload(
+                        activity, "droidpy-python-" + System.currentTimeMillis() + ".txt");
+                try {
+                    long written = mod.callAttr(
+                            "copy_file_to_content", source.getAbsolutePath(),
+                            destination.toString()).toLong();
+                    check(written == copyBytes.length,
+                            "python copy_file_to_content size mismatch: " + written);
+                    finishDownload(activity, destination);
+                    byte[] roundTrip = readAll(
+                            activity.getContentResolver().openInputStream(destination));
+                    check(Arrays.equals(roundTrip, copyBytes),
+                            "python copy_file_to_content content mismatch");
+                } finally {
+                    activity.getContentResolver().delete(destination, null, null);
+                }
+                check(countRows(activity, destination) == 0,
+                        "python download cleanup failed");
+            }
+
+            DocumentCallbackSink sink = new DocumentCallbackSink();
+            DroidpyObject wrapped = DroidpyBridge.wrapCallback(sink, "onResult");
+            mod.callAttr("pick_document", "text/plain", wrapped);
+            activity.runOnUiThread(() -> {
+                for (int code = 51000; code < 51010; code++) {
+                    activity.finishActivity(code);
+                }
+            });
+            if (sink.latch.await(8, TimeUnit.SECONDS)) {
+                check("cancelled".equals(sink.error),
+                        "python pick_document error mismatch: " + sink.error);
+                pyPickerCancelled = true;
+            }
+
+            boolean rejectedCreate = false;
+            try {
+                DocumentCallbackSink dummy = new DocumentCallbackSink();
+                DroidpyObject dummyWrapped = DroidpyBridge.wrapCallback(dummy, "onResult");
+                mod.callAttr("create_document", " ", "text/plain", dummyWrapped);
+            } catch (RuntimeException expected) {
+                rejectedCreate = true;
+            }
+            check(rejectedCreate, "python create_document empty name should fail");
+        }
+
+        check(DroidpyDevice.networkType(activity).equals(netType),
+                "extra network type mismatch");
+        check(DroidpyDevice.batteryLevel(activity) == battery,
+                "extra battery level mismatch");
+        check(DroidpyDevice.isCharging(activity) == charging,
+                "extra charging mismatch");
+        check(appVersion.equals(DroidpyDevice.appVersion(activity)),
+                "extra app version mismatch");
+        check(appVersionCode == DroidpyDevice.appVersionCode(activity),
+                "extra app version code mismatch");
+        check(model.equals(DroidpyDevice.deviceModel()), "extra device model mismatch");
+
+        check(DroidpyClipboard.copyText(activity, clipExtra), "extra clipboard write failed");
+        check(clipExtra.equals(DroidpyClipboard.getText(activity)),
+                "extra clipboard read mismatch");
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            check(
+                    DroidpyNotifications.createChannel(
+                            activity, "droidpy_consumer_extra", "Consumer Extra", "high"),
+                    "extra channel create failed");
+            check(DroidpyNotifications.hasChannel(activity, "droidpy_consumer_extra"),
+                    "extra channel missing");
+            NotificationManager manager = (NotificationManager) activity.getSystemService(
+                    Context.NOTIFICATION_SERVICE);
+            check(manager != null
+                            && manager.getNotificationChannel("droidpy_consumer_extra") != null,
+                    "extra channel not registered");
+        }
+        DroidpyNotifications.notify(
+                activity, "droidpy_consumer_extra", 4243, "Droidpy", "Extra notification");
+        DroidpyNotifications.cancel(activity, 4243);
+
+        File extraDest = new File(activity.getFilesDir(), "platform-extra-copy.txt");
+        if (extraDest.exists()) {
+            extraDest.delete();
+        }
+        long extraCopied = DroidpyDocuments.copyToFile(activity, Uri.parse(pyUri), extraDest);
+        check(extraCopied == copyBytes.length,
+                "extra copyToFile size mismatch: " + extraCopied);
+        check(Arrays.equals(readAll(new java.io.FileInputStream(extraDest)), copyBytes),
+                "extra copyToFile content mismatch");
+        check(!DroidpyDocuments.persistPermission(
+                        activity, Uri.parse(pyUri), true, false),
+                "extra persistPermission should fail for private provider");
+        check(!DroidpyDocuments.releasePermission(activity, Uri.parse(pyUri)),
+                "extra releasePermission should be false");
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            Uri destination = insertDownload(
+                    activity, "droidpy-extra-" + System.currentTimeMillis() + ".txt");
+            try {
+                long written = DroidpyDocuments.copyFromFile(activity, extraDest, destination);
+                check(written == copyBytes.length,
+                        "extra copyFromFile size mismatch: " + written);
+                finishDownload(activity, destination);
+                byte[] roundTrip = readAll(
+                        activity.getContentResolver().openInputStream(destination));
+                check(Arrays.equals(roundTrip, copyBytes),
+                        "extra copyFromFile content mismatch");
+            } finally {
+                activity.getContentResolver().delete(destination, null, null);
+            }
+            check(countRows(activity, destination) == 0, "extra download cleanup failed");
+        }
+
+        CountDownLatch extraPick = new CountDownLatch(1);
+        AtomicReference<String> extraError = new AtomicReference<>("");
+        check(
+                DroidpyDocuments.pickDocument(
+                        activity,
+                        8801,
+                        "text/plain",
+                        (uri, name, error) -> {
+                            extraError.set(error);
+                            extraPick.countDown();
+                        }),
+                "extra pickDocument start failed");
+        activity.runOnUiThread(() -> activity.finishActivity(8801));
+        if (extraPick.await(8, TimeUnit.SECONDS)) {
+            check("cancelled".equals(extraError.get()),
+                    "extra pickDocument error mismatch: " + extraError.get());
+            extraPickerCancelled = true;
+        }
+
+        check(DroidpyClipboard.shareText(activity, "hello from extras"),
+                "extra shareText failed");
+        try (DroidpyScope scope = DroidpyScope.open()) {
+            DroidpyObject mod = DroidpyBridge.module("droidpy_android");
+            check(
+                    mod.callAttr(
+                                    "share_text", "hello from python", "Droidpy title",
+                                    "text/plain")
+                            .toBoolean(),
+                    "python share_text failed");
+        }
+
+        return "metadata=ok clipboard=ok channels=ok copy=ok picker="
+                + (pyPickerCancelled ? "py-cancel" : "py-timeout")
+                + "+"
+                + (extraPickerCancelled ? "extra-cancel" : "extra-timeout");
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (!DroidpyPlatform.handleActivityResult(this, requestCode, resultCode, data)) {
+            DroidpyDocuments.handleActivityResult(this, requestCode, resultCode, data);
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        DroidpyPlatform.setActivity(this);
         final TextView view = new TextView(this);
         view.setText("Starting droidpy demo...");
         setContentView(view);
@@ -302,6 +634,15 @@ public class MainActivity extends Activity {
                     throw error;
                 }
                 detail += "extras=" + extrasDetail + "\n";
+                String platformDetail;
+                try {
+                    platformDetail = verifyPlatform(MainActivity.this, dataDir);
+                    log("DROIDPY_PLATFORM_RESULT: PASS " + platformDetail);
+                } catch (Throwable error) {
+                    log("DROIDPY_PLATFORM_RESULT: FAIL " + Log.getStackTraceString(error));
+                    throw error;
+                }
+                detail += "platform=" + platformDetail + "\n";
                 if (list.contains("Hello, Android!")) {
                     result = "PASS";
                 }

@@ -15,9 +15,22 @@ static jmethodID g_files_dir = NULL;
 static jmethodID g_cache_dir = NULL;
 static jmethodID g_sdk_int = NULL;
 static jmethodID g_is_network_connected = NULL;
+static jmethodID g_network_type = NULL;
+static jmethodID g_battery_level = NULL;
+static jmethodID g_is_charging = NULL;
+static jmethodID g_app_version = NULL;
+static jmethodID g_app_version_code = NULL;
+static jmethodID g_device_model = NULL;
+static jmethodID g_set_clipboard = NULL;
+static jmethodID g_get_clipboard = NULL;
+static jmethodID g_share_text = NULL;
 static jmethodID g_notifications_enabled = NULL;
+static jmethodID g_create_notification_channel = NULL;
+static jmethodID g_notification_channel_exists = NULL;
 static jmethodID g_notify = NULL;
+static jmethodID g_notify_with_id = NULL;
 static jmethodID g_cancel_notification = NULL;
+static jmethodID g_cancel_notification_with_id = NULL;
 static jmethodID g_has_permission = NULL;
 static jmethodID g_request_permission = NULL;
 static jmethodID g_start_foreground = NULL;
@@ -30,6 +43,12 @@ static jmethodID g_content_uri = NULL;
 static jmethodID g_open_file = NULL;
 static jmethodID g_share_file = NULL;
 static jmethodID g_save_to_gallery = NULL;
+static jmethodID g_pick_document = NULL;
+static jmethodID g_create_document = NULL;
+static jmethodID g_persist_uri_permission = NULL;
+static jmethodID g_release_uri_permission = NULL;
+static jmethodID g_copy_content_to_file = NULL;
+static jmethodID g_copy_file_to_content = NULL;
 
 typedef struct PermissionCallbackEntry {
     jlong token;
@@ -39,6 +58,15 @@ typedef struct PermissionCallbackEntry {
 
 static PermissionCallbackEntry *g_permission_callbacks = NULL;
 static jlong g_next_permission_token = 1;
+
+typedef struct DocumentCallbackEntry {
+    jlong token;
+    PyObject *callback;
+    struct DocumentCallbackEntry *next;
+} DocumentCallbackEntry;
+
+static DocumentCallbackEntry *g_document_callbacks = NULL;
+static jlong g_next_document_token = 1;
 
 static PyObject *g_cancel_callback = NULL;
 static jlong g_cancel_token = 0;
@@ -169,14 +197,35 @@ static PyObject *jstring_to_py(JNIEnv *env, jstring value) {
         return Py_NewRef(Py_None);
     }
     jsize length = (*env)->GetStringLength(env, value);
+    if (length <= 0) {
+        return PyUnicode_FromStringAndSize("", 0);
+    }
     const jchar *chars = (*env)->GetStringChars(env, value, NULL);
     if (chars == NULL) {
         PyErr_SetString(PyExc_RuntimeError, "failed to read Java string");
         return NULL;
     }
-    PyObject *result = PyUnicode_FromKindAndData(
-            PyUnicode_2BYTE_KIND, chars, (Py_ssize_t) length);
+    Py_UCS4 *buffer = (Py_UCS4 *) malloc((size_t) length * sizeof(Py_UCS4));
+    if (buffer == NULL) {
+        (*env)->ReleaseStringChars(env, value, chars);
+        return PyErr_NoMemory();
+    }
+    Py_ssize_t count = 0;
+    for (jsize index = 0; index < length; index++) {
+        Py_UCS4 ch = (Py_UCS4) chars[index];
+        if (ch >= 0xD800 && ch <= 0xDBFF && index + 1 < length) {
+            Py_UCS4 low = (Py_UCS4) chars[index + 1];
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+                ch = 0x10000 + ((ch - 0xD800) << 10) + (low - 0xDC00);
+                index++;
+            }
+        }
+        buffer[count++] = ch;
+    }
     (*env)->ReleaseStringChars(env, value, chars);
+    PyObject *result = PyUnicode_FromKindAndData(
+            PyUnicode_4BYTE_KIND, buffer, count);
+    free(buffer);
     return result;
 }
 
@@ -210,6 +259,22 @@ static PyObject *call_int0(jmethodID method) {
     }
     release_env(attached);
     return PyLong_FromLong((long) result);
+}
+
+static PyObject *call_long0(jmethodID method) {
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jlong result = (*env)->CallStaticLongMethod(env, g_platform_class, method);
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        release_env(attached);
+        return NULL;
+    }
+    release_env(attached);
+    return PyLong_FromLongLong((long long) result);
 }
 
 static PyObject *call_string0(jmethodID method) {
@@ -270,6 +335,213 @@ static PyObject *call_bool1_str(jmethodID method, PyObject *arg) {
     }
     release_env(attached);
     return PyBool_FromLong(result ? 1 : 0);
+}
+
+static PyObject *call_bool1_str_long(
+        jmethodID method, PyObject *arg, jlong value) {
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jstring jarg = to_jstring(env, arg);
+    if (jarg == NULL && PyErr_Occurred()) {
+        release_env(attached);
+        return NULL;
+    }
+    jboolean result = (*env)->CallStaticBooleanMethod(
+            env, g_platform_class, method, jarg, value);
+    if (jarg != NULL) {
+        (*env)->DeleteLocalRef(env, jarg);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        release_env(attached);
+        return NULL;
+    }
+    release_env(attached);
+    return PyBool_FromLong(result ? 1 : 0);
+}
+
+static PyObject *call_bool1_str2_bool(
+        jmethodID method, PyObject *arg, jboolean first, jboolean second) {
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jstring jarg = to_jstring(env, arg);
+    if (jarg == NULL && PyErr_Occurred()) {
+        release_env(attached);
+        return NULL;
+    }
+    jboolean result = (*env)->CallStaticBooleanMethod(
+            env, g_platform_class, method, jarg, first, second);
+    if (jarg != NULL) {
+        (*env)->DeleteLocalRef(env, jarg);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        release_env(attached);
+        return NULL;
+    }
+    release_env(attached);
+    return PyBool_FromLong(result ? 1 : 0);
+}
+
+static PyObject *call_long2_str(jmethodID method, PyObject *arg1, PyObject *arg2) {
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jstring jarg1 = to_jstring(env, arg1);
+    if (jarg1 == NULL && PyErr_Occurred()) {
+        release_env(attached);
+        return NULL;
+    }
+    jstring jarg2 = to_jstring(env, arg2);
+    if (jarg2 == NULL && PyErr_Occurred()) {
+        if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+        release_env(attached);
+        return NULL;
+    }
+    jlong result = (*env)->CallStaticLongMethod(
+            env, g_platform_class, method, jarg1, jarg2);
+    if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+    if (jarg2 != NULL) (*env)->DeleteLocalRef(env, jarg2);
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        release_env(attached);
+        return NULL;
+    }
+    release_env(attached);
+    return PyLong_FromLongLong((long long) result);
+}
+
+static PyObject *call_bool2_str_long(
+        jmethodID method, PyObject *arg1, PyObject *arg2, jlong value) {
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jstring jarg1 = to_jstring(env, arg1);
+    if (jarg1 == NULL && PyErr_Occurred()) {
+        release_env(attached);
+        return NULL;
+    }
+    jstring jarg2 = to_jstring(env, arg2);
+    if (jarg2 == NULL && PyErr_Occurred()) {
+        if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+        release_env(attached);
+        return NULL;
+    }
+    jboolean result = (*env)->CallStaticBooleanMethod(
+            env, g_platform_class, method, jarg1, jarg2, value);
+    if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+    if (jarg2 != NULL) (*env)->DeleteLocalRef(env, jarg2);
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        release_env(attached);
+        return NULL;
+    }
+    release_env(attached);
+    return PyBool_FromLong(result ? 1 : 0);
+}
+
+static PyObject *call_bool3_str_long(
+        jmethodID method, PyObject *arg1, PyObject *arg2, PyObject *arg3, jlong value) {
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jstring jarg1 = to_jstring(env, arg1);
+    if (jarg1 == NULL && PyErr_Occurred()) {
+        release_env(attached);
+        return NULL;
+    }
+    jstring jarg2 = to_jstring(env, arg2);
+    if (jarg2 == NULL && PyErr_Occurred()) {
+        if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+        release_env(attached);
+        return NULL;
+    }
+    jstring jarg3 = to_jstring(env, arg3);
+    if (jarg3 == NULL && PyErr_Occurred()) {
+        if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+        if (jarg2 != NULL) (*env)->DeleteLocalRef(env, jarg2);
+        release_env(attached);
+        return NULL;
+    }
+    jboolean result = (*env)->CallStaticBooleanMethod(
+            env, g_platform_class, method, jarg1, jarg2, jarg3, value);
+    if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+    if (jarg2 != NULL) (*env)->DeleteLocalRef(env, jarg2);
+    if (jarg3 != NULL) (*env)->DeleteLocalRef(env, jarg3);
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        release_env(attached);
+        return NULL;
+    }
+    release_env(attached);
+    return PyBool_FromLong(result ? 1 : 0);
+}
+
+static PyObject *call_bool3_str_int(
+        jmethodID method, PyObject *arg1, PyObject *arg2, PyObject *arg3, jint value) {
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jstring jarg1 = to_jstring(env, arg1);
+    if (jarg1 == NULL && PyErr_Occurred()) {
+        release_env(attached);
+        return NULL;
+    }
+    jstring jarg2 = to_jstring(env, arg2);
+    if (jarg2 == NULL && PyErr_Occurred()) {
+        if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+        release_env(attached);
+        return NULL;
+    }
+    jstring jarg3 = to_jstring(env, arg3);
+    if (jarg3 == NULL && PyErr_Occurred()) {
+        if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+        if (jarg2 != NULL) (*env)->DeleteLocalRef(env, jarg2);
+        release_env(attached);
+        return NULL;
+    }
+    jboolean result = (*env)->CallStaticBooleanMethod(
+            env, g_platform_class, method, jarg1, jarg2, jarg3, value);
+    if (jarg1 != NULL) (*env)->DeleteLocalRef(env, jarg1);
+    if (jarg2 != NULL) (*env)->DeleteLocalRef(env, jarg2);
+    if (jarg3 != NULL) (*env)->DeleteLocalRef(env, jarg3);
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        release_env(attached);
+        return NULL;
+    }
+    release_env(attached);
+    return PyBool_FromLong(result ? 1 : 0);
+}
+
+static PyObject *call_void1_int(jmethodID method, jint value) {
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    (*env)->CallStaticVoidMethod(env, g_platform_class, method, value);
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        release_env(attached);
+        return NULL;
+    }
+    release_env(attached);
+    Py_RETURN_NONE;
 }
 
 static PyObject *call_string1_str(jmethodID method, PyObject *arg) {
@@ -454,25 +726,174 @@ static PyObject *py_is_network_connected(PyObject *self, PyObject *args) {
     return call_bool0(g_is_network_connected);
 }
 
+static PyObject *py_network_type(PyObject *self, PyObject *args) {
+    (void) self;
+    (void) args;
+    return call_string0(g_network_type);
+}
+
+static PyObject *py_battery_level(PyObject *self, PyObject *args) {
+    (void) self;
+    (void) args;
+    return call_int0(g_battery_level);
+}
+
+static PyObject *py_is_charging(PyObject *self, PyObject *args) {
+    (void) self;
+    (void) args;
+    return call_bool0(g_is_charging);
+}
+
+static PyObject *py_app_version(PyObject *self, PyObject *args) {
+    (void) self;
+    (void) args;
+    return call_string0(g_app_version);
+}
+
+static PyObject *py_app_version_code(PyObject *self, PyObject *args) {
+    (void) self;
+    (void) args;
+    return call_long0(g_app_version_code);
+}
+
+static PyObject *py_device_model(PyObject *self, PyObject *args) {
+    (void) self;
+    (void) args;
+    return call_string0(g_device_model);
+}
+
+static PyObject *py_set_clipboard(PyObject *self, PyObject *args) {
+    PyObject *text;
+    if (!PyArg_ParseTuple(args, "O", &text)) {
+        return NULL;
+    }
+    return call_bool1_str(g_set_clipboard, text);
+}
+
+static PyObject *py_get_clipboard(PyObject *self, PyObject *args) {
+    (void) self;
+    (void) args;
+    return call_string0(g_get_clipboard);
+}
+
+static PyObject *py_share_text(PyObject *self, PyObject *args) {
+    PyObject *text;
+    PyObject *title = Py_None;
+    PyObject *mime = Py_None;
+    if (!PyArg_ParseTuple(args, "O|OO", &text, &title, &mime)) {
+        return NULL;
+    }
+    return call_bool3_str(g_share_text, text, title, mime);
+}
+
 static PyObject *py_notifications_enabled(PyObject *self, PyObject *args) {
     (void) self;
     (void) args;
     return call_bool0(g_notifications_enabled);
 }
 
+static PyObject *py_create_notification_channel(PyObject *self, PyObject *args) {
+    PyObject *channel_id;
+    PyObject *name;
+    PyObject *importance = Py_None;
+    if (!PyArg_ParseTuple(args, "OO|O", &channel_id, &name, &importance)) {
+        return NULL;
+    }
+    return call_bool3_str(
+            g_create_notification_channel, channel_id, name, importance);
+}
+
+static PyObject *py_notification_channel_exists(PyObject *self, PyObject *args) {
+    PyObject *channel_id;
+    if (!PyArg_ParseTuple(args, "O", &channel_id)) {
+        return NULL;
+    }
+    return call_bool1_str(g_notification_channel_exists, channel_id);
+}
+
+static int parse_notification_id(PyObject *value, jint *out) {
+    if (value == Py_None) {
+        *out = -1;
+        return 0;
+    }
+    long long parsed = PyLong_AsLongLong(value);
+    if (parsed == -1 && PyErr_Occurred()) {
+        return -1;
+    }
+    if (parsed < 0 || parsed > 0x7fffffffLL) {
+        PyErr_SetString(PyExc_ValueError, "notification_id must be between 0 and 2147483647");
+        return -1;
+    }
+    *out = (jint) parsed;
+    return 0;
+}
+
 static PyObject *py_notify(PyObject *self, PyObject *args) {
     PyObject *title;
     PyObject *text;
-    if (!PyArg_ParseTuple(args, "OO", &title, &text)) {
+    PyObject *channel_id = Py_None;
+    PyObject *notification_id = Py_None;
+    if (!PyArg_ParseTuple(args, "OO|OO", &title, &text, &channel_id, &notification_id)) {
         return NULL;
     }
-    return call_bool2_str(g_notify, title, text);
+    if (channel_id == Py_None && notification_id == Py_None) {
+        return call_bool2_str(g_notify, title, text);
+    }
+    jint parsed_id = -1;
+    if (parse_notification_id(notification_id, &parsed_id) != 0) {
+        return NULL;
+    }
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jstring jtitle = to_jstring(env, title);
+    if (jtitle == NULL && PyErr_Occurred()) {
+        release_env(attached);
+        return NULL;
+    }
+    jstring jtext = to_jstring(env, text);
+    if (jtext == NULL && PyErr_Occurred()) {
+        if (jtitle != NULL) (*env)->DeleteLocalRef(env, jtitle);
+        release_env(attached);
+        return NULL;
+    }
+    jstring jchannel = to_jstring(env, channel_id);
+    if (jchannel == NULL && PyErr_Occurred()) {
+        if (jtitle != NULL) (*env)->DeleteLocalRef(env, jtitle);
+        if (jtext != NULL) (*env)->DeleteLocalRef(env, jtext);
+        release_env(attached);
+        return NULL;
+    }
+    jboolean result = (*env)->CallStaticBooleanMethod(
+            env, g_platform_class, g_notify_with_id, jtitle, jtext, jchannel, parsed_id);
+    if (jtitle != NULL) (*env)->DeleteLocalRef(env, jtitle);
+    if (jtext != NULL) (*env)->DeleteLocalRef(env, jtext);
+    if (jchannel != NULL) (*env)->DeleteLocalRef(env, jchannel);
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        release_env(attached);
+        return NULL;
+    }
+    release_env(attached);
+    return PyBool_FromLong(result ? 1 : 0);
 }
 
 static PyObject *py_cancel_notification(PyObject *self, PyObject *args) {
     (void) self;
-    (void) args;
-    return call_void0(g_cancel_notification);
+    PyObject *notification_id = Py_None;
+    if (!PyArg_ParseTuple(args, "|O", &notification_id)) {
+        return NULL;
+    }
+    if (notification_id == Py_None) {
+        return call_void0(g_cancel_notification);
+    }
+    jint parsed_id = -1;
+    if (parse_notification_id(notification_id, &parsed_id) != 0) {
+        return NULL;
+    }
+    return call_void1_int(g_cancel_notification_with_id, parsed_id);
 }
 
 static PyObject *py_has_permission(PyObject *self, PyObject *args) {
@@ -680,6 +1101,193 @@ static PyObject *py_save_to_gallery(PyObject *self, PyObject *args) {
     return call_string4_str(g_save_to_gallery, path, display_name, mime, album);
 }
 
+static void remove_document_callback(jlong token, PyObject **callback_out) {
+    DocumentCallbackEntry **link = &g_document_callbacks;
+    while (*link != NULL) {
+        DocumentCallbackEntry *entry = *link;
+        if (entry->token == token) {
+            *link = entry->next;
+            if (callback_out != NULL) {
+                *callback_out = entry->callback;
+            } else {
+                Py_XDECREF(entry->callback);
+            }
+            free(entry);
+            return;
+        }
+        link = &entry->next;
+    }
+}
+
+static jlong add_document_callback(PyObject *callback) {
+    DocumentCallbackEntry *entry = (DocumentCallbackEntry *) malloc(sizeof(*entry));
+    if (entry == NULL) {
+        PyErr_NoMemory();
+        return 0;
+    }
+    jlong token = g_next_document_token++;
+    if (g_next_document_token <= 0) {
+        g_next_document_token = 1;
+    }
+    entry->token = token;
+    entry->callback = Py_NewRef(callback);
+    entry->next = g_document_callbacks;
+    g_document_callbacks = entry;
+    return token;
+}
+
+static PyObject *py_pick_document(PyObject *self, PyObject *args) {
+    (void) self;
+    PyObject *mime;
+    PyObject *callback;
+    if (!PyArg_ParseTuple(args, "OO", &mime, &callback)) {
+        return NULL;
+    }
+    if (!PyCallable_Check(callback)) {
+        PyErr_SetString(PyExc_TypeError, "callback must be callable");
+        return NULL;
+    }
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jlong token = add_document_callback(callback);
+    if (token == 0) {
+        release_env(attached);
+        return NULL;
+    }
+    jstring jmime = to_jstring(env, mime);
+    if (jmime == NULL && PyErr_Occurred()) {
+        remove_document_callback(token, NULL);
+        release_env(attached);
+        return NULL;
+    }
+    jboolean result = (*env)->CallStaticBooleanMethod(
+            env, g_platform_class, g_pick_document, jmime, token);
+    if (jmime != NULL) {
+        (*env)->DeleteLocalRef(env, jmime);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        remove_document_callback(token, NULL);
+        release_env(attached);
+        return NULL;
+    }
+    if (!result) {
+        remove_document_callback(token, NULL);
+    }
+    release_env(attached);
+    return PyBool_FromLong(result ? 1 : 0);
+}
+
+static PyObject *py_create_document(PyObject *self, PyObject *args) {
+    (void) self;
+    PyObject *display_name;
+    PyObject *mime;
+    PyObject *callback;
+    if (!PyArg_ParseTuple(args, "OOO", &display_name, &mime, &callback)) {
+        return NULL;
+    }
+    if (!PyCallable_Check(callback)) {
+        PyErr_SetString(PyExc_TypeError, "callback must be callable");
+        return NULL;
+    }
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jlong token = add_document_callback(callback);
+    if (token == 0) {
+        release_env(attached);
+        return NULL;
+    }
+    jstring jname = to_jstring(env, display_name);
+    if (jname == NULL && PyErr_Occurred()) {
+        remove_document_callback(token, NULL);
+        release_env(attached);
+        return NULL;
+    }
+    jstring jmime = to_jstring(env, mime);
+    if (jmime == NULL && PyErr_Occurred()) {
+        if (jname != NULL) (*env)->DeleteLocalRef(env, jname);
+        remove_document_callback(token, NULL);
+        release_env(attached);
+        return NULL;
+    }
+    jboolean result = (*env)->CallStaticBooleanMethod(
+            env, g_platform_class, g_create_document, jname, jmime, token);
+    if (jname != NULL) (*env)->DeleteLocalRef(env, jname);
+    if (jmime != NULL) (*env)->DeleteLocalRef(env, jmime);
+    if ((*env)->ExceptionCheck(env)) {
+        raise_java_exception(env);
+        remove_document_callback(token, NULL);
+        release_env(attached);
+        return NULL;
+    }
+    if (!result) {
+        remove_document_callback(token, NULL);
+    }
+    release_env(attached);
+    return PyBool_FromLong(result ? 1 : 0);
+}
+
+static PyObject *py_persist_uri_permission(PyObject *self, PyObject *args) {
+    (void) self;
+    PyObject *uri;
+    PyObject *read = Py_None;
+    PyObject *write = Py_None;
+    if (!PyArg_ParseTuple(args, "O|OO", &uri, &read, &write)) {
+        return NULL;
+    }
+    int read_flag = 1;
+    int write_flag = 0;
+    if (read != Py_None) {
+        read_flag = PyObject_IsTrue(read);
+        if (read_flag < 0) {
+            return NULL;
+        }
+    }
+    if (write != Py_None) {
+        write_flag = PyObject_IsTrue(write);
+        if (write_flag < 0) {
+            return NULL;
+        }
+    }
+    return call_bool1_str2_bool(
+            g_persist_uri_permission, uri, (jboolean) read_flag, (jboolean) write_flag);
+}
+
+static PyObject *py_release_uri_permission(PyObject *self, PyObject *args) {
+    (void) self;
+    PyObject *uri;
+    if (!PyArg_ParseTuple(args, "O", &uri)) {
+        return NULL;
+    }
+    return call_bool1_str(g_release_uri_permission, uri);
+}
+
+static PyObject *py_copy_content_to_file(PyObject *self, PyObject *args) {
+    (void) self;
+    PyObject *uri;
+    PyObject *path;
+    if (!PyArg_ParseTuple(args, "OO", &uri, &path)) {
+        return NULL;
+    }
+    return call_long2_str(g_copy_content_to_file, uri, path);
+}
+
+static PyObject *py_copy_file_to_content(PyObject *self, PyObject *args) {
+    (void) self;
+    PyObject *path;
+    PyObject *uri;
+    if (!PyArg_ParseTuple(args, "OO", &path, &uri)) {
+        return NULL;
+    }
+    return call_long2_str(g_copy_file_to_content, path, uri);
+}
+
 JNIEXPORT void JNICALL
 Java_io_github_intersetwq_droidpy_runtime_DroidpyPlatform_nativeRegister(
         JNIEnv *env, jclass cls) {
@@ -703,9 +1311,32 @@ Java_io_github_intersetwq_droidpy_runtime_DroidpyPlatform_nativeRegister(
     CACHE_METHOD(g_cache_dir, "cacheDir", "()Ljava/lang/String;");
     CACHE_METHOD(g_sdk_int, "sdkInt", "()I");
     CACHE_METHOD(g_is_network_connected, "isNetworkConnected", "()Z");
+    CACHE_METHOD(g_network_type, "networkType", "()Ljava/lang/String;");
+    CACHE_METHOD(g_battery_level, "batteryLevel", "()I");
+    CACHE_METHOD(g_is_charging, "isCharging", "()Z");
+    CACHE_METHOD(g_app_version, "appVersion", "()Ljava/lang/String;");
+    CACHE_METHOD(g_app_version_code, "appVersionCode", "()J");
+    CACHE_METHOD(g_device_model, "deviceModel", "()Ljava/lang/String;");
+    CACHE_METHOD(
+            g_set_clipboard, "setClipboard",
+            "(Ljava/lang/String;)Z");
+    CACHE_METHOD(g_get_clipboard, "getClipboard", "()Ljava/lang/String;");
+    CACHE_METHOD(
+            g_share_text, "shareText",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
     CACHE_METHOD(g_notifications_enabled, "notificationsEnabled", "()Z");
+    CACHE_METHOD(
+            g_create_notification_channel, "createNotificationChannel",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
+    CACHE_METHOD(
+            g_notification_channel_exists, "notificationChannelExists",
+            "(Ljava/lang/String;)Z");
     CACHE_METHOD(g_notify, "notify", "(Ljava/lang/String;Ljava/lang/String;)Z");
+    CACHE_METHOD(
+            g_notify_with_id, "notifyWithId",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)Z");
     CACHE_METHOD(g_cancel_notification, "cancelNotification", "()V");
+    CACHE_METHOD(g_cancel_notification_with_id, "cancelNotificationWithId", "(I)V");
     CACHE_METHOD(g_has_permission, "hasPermission", "(Ljava/lang/String;)Z");
     CACHE_METHOD(g_request_permission, "requestPermission", "(Ljava/lang/String;J)Z");
     CACHE_METHOD(
@@ -728,6 +1359,24 @@ Java_io_github_intersetwq_droidpy_runtime_DroidpyPlatform_nativeRegister(
     CACHE_METHOD(
             g_save_to_gallery, "saveToGallery",
             "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+    CACHE_METHOD(
+            g_pick_document, "pickDocument",
+            "(Ljava/lang/String;J)Z");
+    CACHE_METHOD(
+            g_create_document, "createDocument",
+            "(Ljava/lang/String;Ljava/lang/String;J)Z");
+    CACHE_METHOD(
+            g_persist_uri_permission, "persistUriPermission",
+            "(Ljava/lang/String;ZZ)Z");
+    CACHE_METHOD(
+            g_release_uri_permission, "releaseUriPermission",
+            "(Ljava/lang/String;)Z");
+    CACHE_METHOD(
+            g_copy_content_to_file, "copyContentToFile",
+            "(Ljava/lang/String;Ljava/lang/String;)J");
+    CACHE_METHOD(
+            g_copy_file_to_content, "copyFileToContent",
+            "(Ljava/lang/String;Ljava/lang/String;)J");
 #undef CACHE_METHOD
 }
 
@@ -760,6 +1409,39 @@ Java_io_github_intersetwq_droidpy_runtime_DroidpyPlatform_nativePermissionResult
         Py_XDECREF(py_permission);
         Py_XDECREF(py_granted);
         Py_XDECREF(py_denied);
+        Py_DECREF(callback);
+    }
+    PyGILState_Release(gil);
+}
+
+JNIEXPORT void JNICALL
+Java_io_github_intersetwq_droidpy_runtime_DroidpyPlatform_nativeDocumentResult(
+        JNIEnv *env, jclass cls, jlong token, jstring uri, jstring name, jstring error) {
+    (void) cls;
+    if (!Py_IsInitialized()) {
+        return;
+    }
+    PyGILState_STATE gil = PyGILState_Ensure();
+    PyObject *callback = NULL;
+    remove_document_callback((jlong) token, &callback);
+    if (callback != NULL) {
+        PyObject *py_uri = jstring_to_py(env, uri);
+        PyObject *py_name = jstring_to_py(env, name);
+        PyObject *py_error = jstring_to_py(env, error);
+        if (py_uri != NULL && py_name != NULL && py_error != NULL) {
+            PyObject *result = PyObject_CallFunctionObjArgs(
+                    callback, py_uri, py_name, py_error, NULL);
+            if (result == NULL) {
+                PyErr_Print();
+            } else {
+                Py_DECREF(result);
+            }
+        } else {
+            PyErr_Print();
+        }
+        Py_XDECREF(py_uri);
+        Py_XDECREF(py_name);
+        Py_XDECREF(py_error);
         Py_DECREF(callback);
     }
     PyGILState_Release(gil);
@@ -801,12 +1483,34 @@ static PyMethodDef DroidpyAndroidMethods[] = {
      "Return the Android SDK level."},
     {"is_network_connected", py_is_network_connected, METH_NOARGS,
      "Return whether an internet-capable network is active."},
+    {"network_type", py_network_type, METH_NOARGS,
+     "Return the active network type: wifi, cellular, ethernet, vpn, bluetooth, other, none or unknown."},
+    {"battery_level", py_battery_level, METH_NOARGS,
+     "Return the battery percentage (0-100) or -1 when unavailable."},
+    {"is_charging", py_is_charging, METH_NOARGS,
+     "Return whether the device battery is charging."},
+    {"app_version", py_app_version, METH_NOARGS,
+     "Return the application versionName."},
+    {"app_version_code", py_app_version_code, METH_NOARGS,
+     "Return the application versionCode."},
+    {"device_model", py_device_model, METH_NOARGS,
+     "Return the device model name."},
+    {"set_clipboard", py_set_clipboard, METH_VARARGS,
+     "Copy plain text to the system clipboard."},
+    {"get_clipboard", py_get_clipboard, METH_NOARGS,
+     "Return clipboard text or None when unavailable."},
+    {"share_text", py_share_text, METH_VARARGS,
+     "Share text through the system chooser."},
     {"notifications_enabled", py_notifications_enabled, METH_NOARGS,
      "Return whether app notifications are enabled."},
+    {"create_notification_channel", py_create_notification_channel, METH_VARARGS,
+     "Create a notification channel (API 26+)."},
+    {"notification_channel_exists", py_notification_channel_exists, METH_VARARGS,
+     "Return whether a notification channel exists (API 26+)."},
     {"notify", py_notify, METH_VARARGS,
-     "Post a platform notification."},
-    {"cancel_notification", py_cancel_notification, METH_NOARGS,
-     "Cancel the platform notification."},
+     "Post a notification, optionally on a channel with an explicit id."},
+    {"cancel_notification", py_cancel_notification, METH_VARARGS,
+     "Cancel the default or explicit notification id."},
     {"has_permission", py_has_permission, METH_VARARGS,
      "Return whether an Android permission is granted."},
     {"request_permission", py_request_permission, METH_VARARGS,
@@ -831,6 +1535,18 @@ static PyMethodDef DroidpyAndroidMethods[] = {
      "Share a file through the system chooser."},
     {"save_to_gallery", py_save_to_gallery, METH_VARARGS,
      "Save a file to MediaStore and return its content URI."},
+    {"pick_document", py_pick_document, METH_VARARGS,
+     "Open the SAF document picker and invoke callback(uri, name, error)."},
+    {"create_document", py_create_document, METH_VARARGS,
+     "Open the SAF create-document picker and invoke callback(uri, name, error)."},
+    {"persist_uri_permission", py_persist_uri_permission, METH_VARARGS,
+     "Take persistable read/write permission for a content URI."},
+    {"release_uri_permission", py_release_uri_permission, METH_VARARGS,
+     "Release persistable permission for a content URI."},
+    {"copy_content_to_file", py_copy_content_to_file, METH_VARARGS,
+     "Copy a content URI into a file under filesDir/cacheDir and return the byte count."},
+    {"copy_file_to_content", py_copy_file_to_content, METH_VARARGS,
+     "Copy a file under filesDir/cacheDir into a writable content URI and return the byte count."},
     {NULL, NULL, 0, NULL}
 };
 

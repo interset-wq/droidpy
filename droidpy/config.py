@@ -46,6 +46,10 @@ class ExtrasConfig:
     permissions: bool = False
     foreground_service: bool = False
     recovery: bool = False
+    documents: bool = False
+    clipboard: bool = False
+    notifications: bool = False
+    device: bool = False
 
     @property
     def enabled(self) -> bool:
@@ -56,6 +60,10 @@ class ExtrasConfig:
                 self.permissions,
                 self.foreground_service,
                 self.recovery,
+                self.documents,
+                self.clipboard,
+                self.notifications,
+                self.device,
             )
         )
 
@@ -369,7 +377,17 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
     raw_extras = android_table.get("extras", {})
     if not isinstance(raw_extras, dict):
         raise ConfigError("[android.extras] must be a table")
-    allowed_extras = ("files", "media_store", "permissions", "foreground_service", "recovery")
+    allowed_extras = (
+        "files",
+        "media_store",
+        "permissions",
+        "foreground_service",
+        "recovery",
+        "documents",
+        "clipboard",
+        "notifications",
+        "device",
+    )
     unknown_extras = sorted(set(raw_extras) - set(allowed_extras))
     if unknown_extras:
         raise ConfigError(

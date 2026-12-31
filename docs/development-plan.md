@@ -22,7 +22,7 @@ builds, arm64 device and x86_64 emulator checks).
   `regex`, `aiohttp`, `frozenlist`, `multidict`, `propcache`, `yarl`,
   `zstandard`, `cffi`, `cryptography` (plus `zlib`, `libxml2`, `libxslt`,
   `libjpeg-turbo`, `libyaml`, `libffi`, `openssl` library recipes).
-- Offline suite: 192 passed, 5 skipped. Live preflight: 16 passed.
+- Offline suite: 193 passed, 5 skipped. Live preflight: 16 passed.
 - Known gaps:
   - pure-Python wheels are imported from `.whl` zip files by default, so
     libraries that read package data with `Path(__file__)` or
@@ -252,25 +252,44 @@ Huawei DIO-AN00 (Android 12, API 31) and logged
 the x86_64 debug AAR (9,692,392 B) / APK (19,122,775 B) ran on the API 36
 `notes_test` emulator (`cp314-x86_64-ab9de85410f3`) and also produced a
 debug Python traceback (`SCAFFOLD_RESULT: FAIL ValueError: name is required`)
-and UI diagnostics card. Offline suite: 192 passed, 5 skipped.
+and UI diagnostics card. Offline suite: 193 passed, 5 skipped.
 
 ## P3 - Platform extras and background reliability
 
 ### P3.1 Expand the curated platform API
 
-- [ ] Extend `droidpy_android` and generated Java/Kotlin extras with the
+- [x] Extend `droidpy_android` and generated Java/Kotlin extras with the
       most requested operations, each tested in `android-consumer`:
-  - SAF document picker/open/save helpers with persistent URI permission
+  - [x] SAF document picker/open/save helpers with persistent URI permission
     handling and stream/copy helpers (beyond the current private-file
-    `DroidpyFiles`);
-  - clipboard read/write and share-text chooser;
-  - notification channels and channel-aware notifications;
-  - basic device/network metadata (network type, battery state, app version).
-- [ ] Keep the fixed native surface auditable; every new operation updates
+    `DroidpyFiles`): `pick_document`, `create_document`,
+    `persist_uri_permission`, `release_uri_permission`,
+    `copy_content_to_file`, `copy_file_to_content`; generated
+    `DroidpyDocuments`;
+  - [x] clipboard read/write and share-text chooser: `set_clipboard`,
+    `get_clipboard`, `share_text`; generated `DroidpyClipboard`;
+  - [x] notification channels and channel-aware notifications:
+    `create_notification_channel`, `notification_channel_exists`, optional
+    channel/id for `notify`/`cancel_notification`; generated
+    `DroidpyNotifications`;
+  - [x] basic device/network metadata (network type, battery state, app
+    version): `network_type`, `battery_level`, `is_charging`,
+    `app_version`, `app_version_code`, `device_model`; generated
+    `DroidpyDevice`.
+- [x] Keep the fixed native surface auditable; every new operation updates
       `DroidpyPlatform`, the JNI C module, docs and tests.
 
 Exit: new helpers pass consumer checks on arm64 and x86_64; manifest
 permissions are documented; no arbitrary Java reflection is introduced.
+
+Verified 2026-12-31: `tests/android-consumer` on the arm64-v8a Huawei
+DIO-AN00 (Android 12) and the x86_64 API 36 `notes_test` emulator logged
+`DROIDPY_PLATFORM_RESULT: PASS metadata=ok clipboard=ok channels=ok copy=ok
+picker=py-cancel+extra-cancel` and `DROIDPY_TEST_RESULT: PASS` (existing
+extras also passed). SAF picker open and create/cancel callbacks, clipboard
+round-trip with a non-BMP emoji, channels and notification ids, MediaStore
+content copies and text sharing were exercised through both `droidpy_android`
+and the generated extras. Offline suite: 193 passed, 5 skipped.
 
 ### P3.2 Controlled Python-to-Java callbacks
 
