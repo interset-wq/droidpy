@@ -564,6 +564,7 @@ public final class DroidpyPermissions {
 
 _FOREGROUND_SERVICE_JAVA = r'''package __NS__;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -571,6 +572,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
@@ -592,7 +594,12 @@ public final class DroidpyForegroundService extends Service {
         void onCancel(String jobId);
     }
 
+    public interface TimeoutListener {
+        void onTimeout(String jobId, int foregroundServiceType);
+    }
+
     private static volatile CancelListener cancelListener;
+    private static volatile TimeoutListener timeoutListener;
     private static volatile boolean running;
     private static volatile String lastJobId = "";
     private static volatile String lastTitle = "";
@@ -600,6 +607,33 @@ public final class DroidpyForegroundService extends Service {
 
     public static void setCancelListener(CancelListener listener) {
         cancelListener = listener;
+    }
+
+    public static void setTimeoutListener(TimeoutListener listener) {
+        timeoutListener = listener;
+    }
+
+    /**
+     * Returns whether notifications from this app will be visible on Android
+     * 13+ (POST_NOTIFICATIONS granted and app notifications enabled). The
+     * foreground service still runs when this returns false.
+     */
+    public static boolean notificationsAllowed(Context context) {
+        if (context == null) {
+            return false;
+        }
+        Context app = context.getApplicationContext();
+        if (app == null) {
+            app = context;
+        }
+        if (Build.VERSION.SDK_INT >= 33
+                && app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        NotificationManager manager =
+                (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+        return manager != null && manager.areNotificationsEnabled();
     }
 
     public static boolean isRunning() {
@@ -708,14 +742,61 @@ public final class DroidpyForegroundService extends Service {
         String title = lastTitle.isEmpty() ? "Background work" : lastTitle;
         String text = lastText.isEmpty() ? "Running in background" : lastText;
         Notification notification = buildNotification(lastJobId, title, text);
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(
-                    NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "startForeground rejected", error);
+            running = false;
+            stopSelf(startId);
+            return START_NOT_STICKY;
         }
         running = true;
         return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onTimeout(int startId) {
+        handleTimeout(startId, 0);
+    }
+
+    @Override
+    public void onTimeout(int startId, int foregroundServiceType) {
+        handleTimeout(startId, foregroundServiceType);
+    }
+
+    private void handleTimeout(int startId, int foregroundServiceType) {
+        String jobId = lastJobId;
+        TimeoutListener timeout = timeoutListener;
+        if (timeout != null) {
+            try {
+                timeout.onTimeout(jobId, foregroundServiceType);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "timeout listener failed", error);
+            }
+        } else {
+            CancelListener cancel = cancelListener;
+            if (cancel != null) {
+                try {
+                    cancel.onCancel(jobId);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "cancel listener failed", error);
+                }
+            }
+        }
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } catch (RuntimeException error) {
+            Log.w(TAG, "stopForeground after timeout failed", error);
+        }
+        running = false;
+        stopSelf(startId);
     }
 
     @Override

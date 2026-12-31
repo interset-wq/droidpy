@@ -377,6 +377,12 @@ public final class DroidpyPlatform {
     }
 
     public static boolean notificationsEnabled() {
+        Context context = requireContext();
+        if (Build.VERSION.SDK_INT >= 33
+                && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
         ensureChannel(CHANNEL_ID);
         NotificationManager manager = notificationManager();
         return manager != null && manager.areNotificationsEnabled();

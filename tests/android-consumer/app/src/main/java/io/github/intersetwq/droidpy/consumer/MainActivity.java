@@ -257,7 +257,20 @@ public class MainActivity extends Activity {
         check(!DroidpyPermissions.handleResult(activity, 9901, new String[0], new int[0]),
                 "no pending permission request should remain");
 
-        // DroidpyForegroundService: start, cancel listener, stop.
+        // DroidpyForegroundService: notification visibility helper, start,
+        // cancel listener, timeout listener registration, stop.
+        NotificationManager notificationManager = (NotificationManager) activity.getSystemService(
+                Context.NOTIFICATION_SERVICE);
+        boolean notificationPermission = Build.VERSION.SDK_INT < 33
+                || DroidpyPermissions.has(activity, Manifest.permission.POST_NOTIFICATIONS);
+        boolean expectedNotificationsAllowed = notificationPermission
+                && notificationManager != null
+                && notificationManager.areNotificationsEnabled();
+        check(DroidpyForegroundService.notificationsAllowed(activity)
+                        == expectedNotificationsAllowed,
+                "foreground notification visibility mismatch");
+        DroidpyForegroundService.setTimeoutListener((jobId, fgsType) -> {});
+        DroidpyForegroundService.setTimeoutListener(null);
         CountDownLatch cancelLatch = new CountDownLatch(1);
         AtomicReference<String> cancelledJob = new AtomicReference<>("");
         DroidpyForegroundService.setCancelListener(jobId -> {
@@ -726,6 +739,116 @@ public class MainActivity extends Activity {
                 + refsBefore + "->" + refsAfter;
     }
 
+    private static String pyString(String value) {
+        return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'";
+    }
+
+    private void runBackgroundStart(String dataDir) {
+        try {
+            File directory = new File(dataDir);
+            new File(directory, "background.json").delete();
+            File heartbeat = new File(directory, "background-heartbeat.txt");
+            heartbeat.delete();
+            HelloClient.initialize(getApplicationContext());
+            DroidpyPlatform.setActivity(this);
+            DroidpyPlatform.clearHosts();
+            DroidpyPlatform.registerHost("background", (method, args) -> {
+                log(String.valueOf(args[0]));
+                return null;
+            });
+            String script = String.join("\n",
+                    "import droidpy_android as android",
+                    "from droidpy_recovery import JobJournal",
+                    "journal = JobJournal(" + pyString(dataDir) + ", filename='background.json')",
+                    "journal.begin('bg-job', kind='background', "
+                            + "payload={'label': 'long job'}, state='running')",
+                    "journal.update('bg-job', progress=0.25, stage='working')",
+                    "android.call_host('background', 'log', "
+                            + "'DROIDPY_BACKGROUND_JOURNAL state=running')");
+            try (DroidpyScope scope = DroidpyScope.open()) {
+                DroidpyObject globals = DroidpyBridge.newDict();
+                DroidpyBridge.module("builtins").callAttr("exec", script, globals);
+            }
+            check(DroidpyForegroundService.start(
+                            getApplicationContext(),
+                            "bg-job",
+                            "Background job",
+                            "Running"),
+                    "background foreground service start rejected");
+            log("DROIDPY_BACKGROUND_START notifications="
+                    + DroidpyForegroundService.notificationsAllowed(
+                            getApplicationContext()));
+            new Thread(() -> {
+                int tick = 0;
+                while (true) {
+                    try {
+                        tick++;
+                        byte[] payload = (tick + " " + System.currentTimeMillis())
+                                .getBytes(StandardCharsets.UTF_8);
+                        writeBytes(heartbeat, payload);
+                        DroidpyForegroundService.update(
+                                getApplicationContext(),
+                                "bg-job",
+                                "Background job",
+                                "tick " + tick);
+                        if (tick % 2 == 0) {
+                            log("DROIDPY_BACKGROUND_TICK " + tick);
+                        }
+                        Thread.sleep(1000);
+                    } catch (InterruptedException stop) {
+                        break;
+                    } catch (Throwable error) {
+                        log("DROIDPY_BACKGROUND_RESULT: FAIL "
+                                + Log.getStackTraceString(error));
+                        break;
+                    }
+                }
+            }, "droidpy-background-demo").start();
+        } catch (Throwable error) {
+            log("DROIDPY_BACKGROUND_RESULT: FAIL " + Log.getStackTraceString(error));
+        }
+    }
+
+    private void runBackgroundRecover(String dataDir) {
+        try {
+            File heartbeat = new File(dataDir, "background-heartbeat.txt");
+            check(heartbeat.isFile() && heartbeat.length() > 0,
+                    "background heartbeat missing before recovery");
+            HelloClient.initialize(getApplicationContext());
+            DroidpyPlatform.setActivity(this);
+            DroidpyPlatform.clearHosts();
+            DroidpyPlatform.registerHost("background", (method, args) -> {
+                log(String.valueOf(args[0]));
+                return null;
+            });
+            String script = String.join("\n",
+                    "import droidpy_android as android",
+                    "from droidpy_recovery import JobJournal",
+                    "journal = JobJournal(" + pyString(dataDir) + ", filename='background.json')",
+                    "recovered = journal.recover()",
+                    "assert len(recovered) == 1, recovered",
+                    "job = recovered[0]",
+                    "assert job['id'] == 'bg-job', job",
+                    "assert job['state'] == 'interrupted', job",
+                    "assert job['error'] == 'Interrupted when the app process stopped', job",
+                    "assert job['progress'] == 0.25 and job['label'] == 'long job', job",
+                    "assert journal.recover() == []",
+                    "android.call_host('background', 'log', "
+                            + "'DROIDPY_BACKGROUND_RESULT: PASS job=' + job['id'] "
+                            + "+ ' state=' + job['state'] "
+                            + "+ ' progress=' + str(job['progress']) "
+                            + "+ ' error=' + job['error'])");
+            try (DroidpyScope scope = DroidpyScope.open()) {
+                DroidpyObject globals = DroidpyBridge.newDict();
+                DroidpyBridge.module("builtins").callAttr("exec", script, globals);
+            }
+            check(!DroidpyForegroundService.isRunning(),
+                    "foreground service should not be running after force-stop");
+        } catch (Throwable error) {
+            log("DROIDPY_BACKGROUND_RESULT: FAIL " + Log.getStackTraceString(error));
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -741,8 +864,22 @@ public class MainActivity extends Activity {
         final TextView view = new TextView(this);
         view.setText("Starting droidpy demo...");
         setContentView(view);
+        final String backgroundMode = getIntent() == null
+                ? null
+                : getIntent().getStringExtra("background");
 
         new Thread(() -> {
+            if (backgroundMode != null) {
+                String dataDir = getFilesDir().getAbsolutePath() + "/droidpy-demo";
+                if ("start".equals(backgroundMode)) {
+                    runBackgroundStart(dataDir);
+                } else if ("recover".equals(backgroundMode)) {
+                    runBackgroundRecover(dataDir);
+                } else {
+                    log("DROIDPY_BACKGROUND_RESULT: FAIL unknown mode " + backgroundMode);
+                }
+                return;
+            }
             String result = "FAIL";
             String detail = "";
             try {

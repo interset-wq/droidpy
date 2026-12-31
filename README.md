@@ -172,8 +172,11 @@ also exposes SAF document picker/open/save helpers with content copies,
 clipboard and share-text, notification channels with channel-aware ids,
 network/battery/app metadata, and explicit named host callbacks
 (`DroidpyPlatform.registerHost` + `droidpy_android.call_host`, with optional
-main-thread dispatch). See [docs/background-work.md](docs/background-work.md)
-and [docs/platform.md](docs/platform.md).
+main-thread dispatch). The foreground-service recipe covers Android 14+
+`dataSync` type/permission rules, `POST_NOTIFICATIONS` visibility checks and
+Android 15 `onTimeout` handling, with `JobJournal` recovery after process
+death; see [docs/background-work.md](docs/background-work.md) and
+[docs/platform.md](docs/platform.md).
 
 ## Shared runtime
 

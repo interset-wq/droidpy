@@ -10,9 +10,13 @@ API directly: string/bytes conversion, exception mapping (`ValueError`,
 `DROIDPY_PLATFORM_RESULT` for `droidpy_android` and the expanded extras
 (document picker/copies, clipboard/share, channels, device metadata) and
 `DROIDPY_TEST_RESULT: PASS` or `FAIL` under the `DroidpyDemo` logcat tag
-once all checks pass. The app enables `packaging.jniLibs.useLegacyPackaging =
-true` so the self-hosted runtime can load Python extension modules from
-`nativeLibraryDir`.
+once all checks pass. It also has background-job modes for the P3.3
+recovery check: `--es background start` records a `running` job in
+`JobJournal`, starts `DroidpyForegroundService` and writes a heartbeat; after
+Home and `am force-stop`, `--es background recover` reloads the journal,
+calls `recover()` and logs `DROIDPY_BACKGROUND_RESULT: PASS ...`. The app
+enables `packaging.jniLibs.useLegacyPackaging = true` so the self-hosted
+runtime can load Python extension modules from `nativeLibraryDir`.
 
 ## One-command smoke test
 

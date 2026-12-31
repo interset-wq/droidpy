@@ -107,6 +107,11 @@ class ExtrasConfigTests(unittest.TestCase):
             self.assertIn("DroidpyForegroundService extends Service", files["DroidpyForegroundService.java"])
             self.assertIn("FOREGROUND_SERVICE_TYPE_DATA_SYNC", files["DroidpyForegroundService.java"])
             self.assertIn("ACTION_CANCEL", files["DroidpyForegroundService.java"])
+            self.assertIn("notificationsAllowed", files["DroidpyForegroundService.java"])
+            self.assertIn("POST_NOTIFICATIONS", files["DroidpyForegroundService.java"])
+            self.assertIn("TimeoutListener", files["DroidpyForegroundService.java"])
+            self.assertIn("onTimeout(int startId, int foregroundServiceType)", files["DroidpyForegroundService.java"])
+            self.assertIn("startForeground rejected", files["DroidpyForegroundService.java"])
             self.assertIn("ACTION_OPEN_DOCUMENT", files["DroidpyDocuments.java"])
             self.assertIn("ACTION_CREATE_DOCUMENT", files["DroidpyDocuments.java"])
             self.assertIn("handleActivityResult", files["DroidpyDocuments.java"])
@@ -197,6 +202,52 @@ class RecoveryHelperTests(unittest.TestCase):
         )
         # A second recovery is a no-op.
         self.assertEqual(reloaded.recover(), [])
+
+    def test_running_background_job_recovers_after_process_death(self) -> None:
+        journal = JobJournal(self.root, filename="jobs.json")
+        journal.begin(
+            "bg",
+            kind="background",
+            payload={"title": "Long job", "source": "sample"},
+            state="running",
+        )
+        journal.update("bg", progress=0.4, stage="encode")
+        journal.begin("done", kind="background", state="running")
+        journal.finish("done", state="cancelled", error=None)
+        journal.begin("failed", kind="background", state="queued")
+        journal.finish("failed", state="error", error="boom")
+        # A crash can leave a stale temp file next to the real journal.
+        (self.root / "jobs.json.tmp").write_text("{truncated", encoding="utf-8")
+
+        # Simulate process death: reload from disk without calling finish().
+        reloaded = JobJournal(self.root, filename="jobs.json")
+        interrupted = reloaded.recover()
+        self.assertEqual([item["id"] for item in interrupted], ["bg"])
+        record = reloaded.get("bg")
+        self.assertEqual(record["state"], "interrupted")
+        self.assertEqual(record["error"], "Interrupted when the app process stopped")
+        self.assertEqual(record["progress"], 0.4)
+        self.assertEqual(record["stage"], "encode")
+        self.assertEqual(record["title"], "Long job")
+        self.assertEqual(reloaded.get("done")["state"], "cancelled")
+        self.assertEqual(reloaded.get("failed")["state"], "error")
+        self.assertEqual(reloaded.get("failed")["error"], "boom")
+        self.assertEqual(reloaded.recover(), [])
+
+        # Recovery persists the interrupted state for the next process.
+        third = JobJournal(self.root, filename="jobs.json")
+        self.assertEqual(third.recover(), [])
+        self.assertEqual(third.get("bg")["state"], "interrupted")
+        self.assertEqual(third.get("bg")["error"], "Interrupted when the app process stopped")
+
+    def test_custom_active_states(self) -> None:
+        journal = JobJournal(self.root, filename="custom.json", active_states=("encoding",))
+        journal.begin("a", state="encoding")
+        journal.begin("b", state="running")
+        reloaded = JobJournal(self.root, filename="custom.json", active_states=("encoding",))
+        interrupted = reloaded.recover()
+        self.assertEqual([item["id"] for item in interrupted], ["a"])
+        self.assertEqual(reloaded.get("b")["state"], "running")
 
     def test_prune_and_corrupt_file(self) -> None:
         path = self.root / "jobs.json"

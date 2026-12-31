@@ -96,6 +96,18 @@ versions of the examples and apps are independent of the tool version.
   rejects collisions when two features bundle the same original library name.
   `droidpy wheel verify` accepts bundled libraries referenced by DT_NEEDED.
 
+- Background execution and recovery hardening for Android 14+/15:
+  generated `DroidpyForegroundService` and runtime `DroidpyPlatformService`
+  catch rejected `startForeground` calls, handle both `Service.onTimeout`
+  overloads (Android 15 `dataSync` budget) by notifying listeners and stopping,
+  and expose `notificationsAllowed(context)` / `notifications_enabled()` with
+  the Android 13+ `POST_NOTIFICATIONS` rule. `JobJournal` now treats
+  `running` as an active state, ignores stale temp files, and documents the
+  process-death recovery guarantees; `tests/android-consumer` adds start and
+  recover modes to verify a background job continues after Home and recovers
+  as `interrupted` after force-stop. `docs/background-work.md` records the
+  WorkManager evaluation and the dependency-free foreground-service recipe.
+
 ### Changed
 
 - Full AAR payload wheel assets no longer duplicate `.so` files that are

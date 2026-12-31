@@ -182,6 +182,13 @@ class RuntimeArtifactTests(unittest.TestCase):
             "host_count",
         ):
             self.assertIn(function, c_source, function)
+        service_java = (ROOT / "droidpy" / "runtime" / "android" / "java" /
+                        "io" / "github" / "intersetwq" / "droidpy" / "runtime" /
+                        "DroidpyPlatformService.java").read_text(encoding="utf-8")
+        for method in ("onTimeout(int startId)", "onTimeout(int startId, int foregroundServiceType)",
+                       "startForeground rejected"):
+            self.assertIn(method, service_java, method)
+        self.assertIn("Manifest.permission.POST_NOTIFICATIONS", java)
         bridge_source = (ROOT / "droidpy" / "runtime" / "android" / "c" /
                          "droidpy_bridge.c").read_text(encoding="utf-8")
         bridge_java = (ROOT / "droidpy" / "runtime" / "android" / "java" /

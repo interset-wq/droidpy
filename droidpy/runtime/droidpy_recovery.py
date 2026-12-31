@@ -15,6 +15,7 @@ from typing import Any, Iterable
 
 DEFAULT_ACTIVE_STATES = (
     "queued",
+    "running",
     "extracting",
     "downloading",
     "processing",

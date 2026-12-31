@@ -323,16 +323,36 @@ suite: 193 passed, 5 skipped.
 
 ### P3.3 Background execution
 
-- [ ] Evaluate and implement a WorkManager-compatible background helper or a
+- [x] Evaluate and implement a WorkManager-compatible background helper or a
       documented foreground-service recipe for long-running jobs on Android
       14+ (including foreground-service type limits and notification
-      permission rules).
-- [ ] Extend recovery tests for process death during a background job and
-      document the supported guarantees.
+      permission rules). Decision: keep the AAR dependency-free and document
+      the foreground-service recipe plus WorkManager-as-launcher integration
+      in `docs/background-work.md`. Generated and runtime services catch
+      rejected `startForeground` calls, handle Android 15 `onTimeout`
+      callbacks, and expose `notificationsAllowed`/`notifications_enabled`
+      with the Android 13+ `POST_NOTIFICATIONS` rule.
+- [x] Extend recovery tests for process death during a background job and
+      document the supported guarantees: `running` is an active journal
+      state, stale temp files are ignored, unit tests cover interrupted
+      preservation/idempotency/custom states, and `tests/android-consumer`
+      start/recover modes verify background continuation after Home and
+      `interrupted` recovery after `am force-stop`.
 
 Exit: a long-running example job continues in the background with the
 documented Android 14+/15 constraints and recovers/records interruption state
 correctly after force-stop.
+
+Verified 2026-12-31: on the arm64 Huawei DIO-AN00 (Android 12) and x86_64
+API 36 `notes_test` emulator, the consumer background job stayed foreground
+after Home (heartbeat and notification ticks continued), reported
+`notifications=false` when `POST_NOTIFICATIONS` was denied and `true` after
+granting it, and after force-stop plus relaunch logged
+`DROIDPY_BACKGROUND_RESULT: PASS job=bg-job state=interrupted progress=0.25
+error=Interrupted when the app process stopped`; normal consumer suites logged
+`DROIDPY_TEST_RESULT: PASS`; offline suite: 195 passed, 5 skipped. Android 15
+`onTimeout` is compile-verified; the 6-hour `dataSync` budget was not
+exhausted on hardware.
 
 ## P4 - Release engineering, CI, performance and v1.0
 

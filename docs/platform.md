@@ -59,7 +59,14 @@ Semantics:
   service. The cancel listener runs on the service/main thread through a
   native callback under the GIL. Android 12+ background-start restrictions
   still apply: start it while the app has a foreground activity or another
-  allowed exemption.
+  allowed exemption. `startForeground` failures inside the service are caught
+  and stop the service instead of crashing, and on Android 15+ `onTimeout`
+  dispatches the cancel listener and stops the service when the `dataSync`
+  budget is exhausted. `notifications_enabled()` requires
+  `POST_NOTIFICATIONS` on Android 13+ and app notifications enabled; the
+  service still runs when it returns `False` but the notification may be
+  hidden. Background-job recovery guarantees and the Android 14+/15 recipe
+  are documented in `docs/background-work.md`.
 - File functions accept only regular files under `filesDir` or `cacheDir`
   and validate canonical paths. Content URIs use the runtime
   `DroidpyFileProvider` with authority
@@ -136,8 +143,11 @@ The runtime sources merged into a self-contained or runtime AAR declare:
 Python, then calls `DroidpyPlatform.initialize(context)`; Python calls before
 initialization raise `RuntimeError`. Android 13+ apps still need to request
 `POST_NOTIFICATIONS` (via `request_permission`) before notifications are
-visible; the foreground service can run without it, but the notification may
-be hidden.
+visible; `notifications_enabled()` returns `False` until the permission is
+granted, and the foreground service can run without it, but the notification
+may be hidden. Generated extras services expose the same visibility check as
+`DroidpyForegroundService.notificationsAllowed(context)` plus a
+`TimeoutListener` for the Android 15 `dataSync` timeout.
 
 ## Host callbacks (Python to Java/Kotlin)
 
@@ -214,6 +224,16 @@ production examples exercise the platform layer:
   copies between provider URIs and app files plus scoped MediaStore downloads,
   SAF picker cancel callbacks for both `droidpy_android` and
   `DroidpyDocuments`, and text sharing through both surfaces.
+- P3.3 background checks on both targets: a journaled `running` background
+  job kept `DroidpyForegroundService` foreground and the process alive after
+  Home (heartbeat and notification updates continued), `notificationsAllowed`
+  was false with `POST_NOTIFICATIONS` denied and true after granting it on
+  API 36, and after `am force-stop` plus relaunch `JobJournal.recover()`
+  reported `bg-job` as `interrupted` with progress and error preserved
+  (`DROIDPY_BACKGROUND_RESULT: PASS job=bg-job state=interrupted
+  progress=0.25 error=Interrupted when the app process stopped`). Android 15
+  `onTimeout` handling is compile-verified; the 6-hour `dataSync` budget was
+  not exhausted on hardware.
 
 Spike results (2026-12-30):
 

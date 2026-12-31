@@ -143,14 +143,52 @@ public final class DroidpyPlatformService extends Service {
         String title = lastTitle.isEmpty() ? "Background work" : lastTitle;
         String text = lastText.isEmpty() ? "Running in background" : lastText;
         Notification notification = buildNotification(lastJobId, title, text);
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(
-                    NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+        } catch (RuntimeException error) {
+            Log.w(TAG, "startForeground rejected", error);
+            running = false;
+            stopSelf(startId);
+            return START_NOT_STICKY;
         }
         running = true;
         return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onTimeout(int startId) {
+        handleTimeout(startId);
+    }
+
+    @Override
+    public void onTimeout(int startId, int foregroundServiceType) {
+        handleTimeout(startId);
+    }
+
+    private void handleTimeout(int startId) {
+        String jobId = lastJobId;
+        CancelListener listener = cancelListener;
+        if (listener != null) {
+            try {
+                listener.onCancel(jobId);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "cancel listener failed", error);
+            }
+        }
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } catch (RuntimeException error) {
+            Log.w(TAG, "stopForeground after timeout failed", error);
+        }
+        running = false;
+        stopSelf(startId);
     }
 
     @Override

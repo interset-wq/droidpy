@@ -105,8 +105,12 @@ process alive while Python work runs:
 DroidpyForegroundService.setCancelListener { jobId ->
     // cancel the job in the core over the loopback API
 }
+DroidpyForegroundService.setTimeoutListener { jobId, fgsType ->
+    // Android 15+ ended the dataSync budget; stop/cancel the job and
+    // record a terminal state in the job journal.
+}
 val started = DroidpyForegroundService.start(
-    applicationContext, jobId, "Downloading", "42% · 2 MB/s",
+    applicationContext, jobId, "Downloading", "42% - 2 MB/s",
 )
 DroidpyForegroundService.update(applicationContext, jobId, "Downloading", "80%")
 DroidpyForegroundService.stop(applicationContext)
@@ -118,7 +122,18 @@ DroidpyForegroundService.stop(applicationContext)
   `android:foregroundServiceType="dataSync"` and a per-core notification
   channel id.
 - `start`/`update`/`cancel` return `false` instead of throwing when Android
-  rejects a start or update.
+  rejects a start or update. `startForeground` failures inside
+  `onStartCommand` (missing type permission, restricted start) are caught,
+  logged and stop the service instead of crashing the app.
+- `notificationsAllowed(context)` reports whether the notification will be
+  visible: on Android 13+ it requires the `POST_NOTIFICATIONS` runtime
+  permission and app notifications enabled. The foreground service still
+  runs when it returns `false`; the notification is hidden or only visible in
+  the system task manager.
+- `cancel(context, jobId)` triggers the same path as the notification Cancel
+  action (useful for tests). `isRunning()` reflects service state.
+- `setCancelListener` and `setTimeoutListener` are process-global; listeners
+  run on the main thread and should hand work off to a worker.
 - **Android 12+ background-start rules:** call `start` from a foreground
   activity or another allowed user-initiated path. Starting from the
   background without an exemption fails with
@@ -126,20 +141,71 @@ DroidpyForegroundService.stop(applicationContext)
   service calls `startForeground` immediately in `onStartCommand`, uses the
   `dataSync` type on API 29+ and returns `START_NOT_STICKY` so the system does
   not resurrect a finished process; recovery handles process death instead.
-- On Android 13+ request `POST_NOTIFICATIONS` with `DroidpyPermissions` so the
-  notification is visible; the service still runs if the user denies it.
-- `cancel(context, jobId)` triggers the same path as the notification Cancel
-  action (useful for tests). `isRunning()` reflects service state.
-- `setCancelListener` is process-global; the listener runs on the main thread
-  and should hand work off to a worker.
+- **Android 13+ notification permission:** request `POST_NOTIFICATIONS` with
+  `DroidpyPermissions` while the activity is visible. Denial does not stop
+  the foreground service, but the user cannot see progress or tap Cancel.
+  Check `notificationsAllowed` before deciding whether to prompt or show an
+  in-app explanation.
+- **Android 14+ (API 34):** every foreground service needs a declared type
+  and matching permission. The generated manifest already declares
+  `android:foregroundServiceType="dataSync"` and
+  `FOREGROUND_SERVICE_DATA_SYNC`; do not remove them or start the service
+  from a background broadcast/receiver without an exemption.
+- **Android 15+ (API 35):** `dataSync` foreground services have a cumulative
+  time budget (6 hours per 24 hours) and the system calls
+  `Service.onTimeout(startId, type)` when it is exhausted. The generated and
+  runtime services handle both `onTimeout` overloads, invoke
+  `TimeoutListener` (falling back to `CancelListener` when no timeout listener
+  is set), remove the notification and stop themselves. Treat the timeout as
+  a normal user-visible failure or stopping point; do not try to restart the
+  service in a loop. Android 16 keeps the same model for the targets verified
+  here.
 
-### App pattern
+### Long-running background job recipe (no AndroidX dependency)
 
-PocketTube and PicPocket watch their active jobs returned by the core. When an
-active download/search appears they call the native channel method
-`startForeground` (which calls `DroidpyForegroundService.start` and asks for
-`POST_NOTIFICATIONS` on Android 13+); when no job is active they call
-`stopForeground`. PocketTube also forwards the notification Cancel action to
+droidpy AARs intentionally stay dependency-free (only
+`com.android.library`/`com.android.application`). Do not add WorkManager to
+the generated AAR. If an app already uses `androidx.work`, a Worker can be a
+thin launcher: start the droidpy core, record the job with `JobJournal`, and
+run the work through this foreground-service recipe. WorkManager itself does
+not remove the need for a foreground service for long jobs, does not keep the
+in-process Python runtime alive after process death, and executing Python
+from several Workers would violate the single-runtime model.
+
+Recommended flow:
+
+1. While the activity is visible, request `POST_NOTIFICATIONS` if
+   `DroidpyForegroundService.notificationsAllowed(context)` is false.
+2. In Python, create a `JobJournal` and call `begin(job_id, kind=...,
+   payload=...)` before starting work. Use an active state such as
+   `"running"` or `"processing"` and persist state/progress changes.
+3. From the foreground activity, call `DroidpyForegroundService.start(...)`
+   (or `droidpy_android.start_foreground(...)`) with the same job id. If it
+   returns `false`, keep the job running in the visible app and surface the
+   restriction; do not retry in a loop.
+4. Update the notification with progress. Forward the Cancel action and the
+   Android 15 timeout listener to the core (for example through the loopback
+   API), finish the journal record with `cancelled`/`error`, and call
+   `stop(context)` when no active job remains.
+5. On every core start call `journal.recover()` before serving requests and
+   show interrupted jobs in the UI. A retry creates a new attempt or resets
+   the job explicitly; recovery itself never restarts work.
+
+Python side sketch:
+
+```python
+from droidpy_recovery import JobJournal
+
+journal = JobJournal(data_dir, filename="jobs.json")
+for job in journal.recover():
+    ui_jobs.append(job)  # state="interrupted", error=...
+journal.begin(job_id, kind="download", payload={"source": url}, state="running")
+journal.update(job_id, progress=0.25, state="running")
+journal.finish(job_id, state="finished", progress=1.0)
+```
+
+`PocketTube` (`ytdlp_core`) and `KCC Android` follow this pattern; PocketTube
+also forwards the notification Cancel action to
 `POST /api/v1/jobs/<id>/cancel` using the loopback port and token.
 
 Only start the service while the app is in the foreground; do not call
@@ -161,10 +227,29 @@ journal.finish(job_id, state="finished", progress=1.0)
 interrupted = journal.recover()   # active states -> "interrupted"
 ```
 
-`recover()` changes every job in `queued`, `extracting`, `downloading`,
-`processing` or `searching` to `state="interrupted"` with error
+`recover()` changes every job in `queued`, `running`, `extracting`,
+`downloading`, `processing` or `searching` to `state="interrupted"` with error
 `Interrupted when the app process stopped`. It is idempotent and persists the
-journal atomically (write temp file, then replace).
+journal atomically (write temp file, then replace). Pass `active_states=...`
+to use a custom state set; the active list is matched exactly.
+
+Supported guarantees:
+
+- Each `begin`/`update`/`finish` writes the full journal through a temp file
+  rename, so a crash between calls leaves the last committed record set. A
+  stale `.tmp` file left by a crash is ignored on load.
+- Reloading in a fresh process and calling `recover()` preserves each job's
+  payload and progress while setting `state="interrupted"` and the error
+  text. It never modifies `finished`, `cancelled`, `error` or custom states.
+- `recover()` is idempotent: a second call returns no jobs and leaves already
+  interrupted records untouched.
+- Recovery is explicit, not automatic: jobs are not retried or resumed by
+  the helper. The app decides whether to offer retry or dismiss.
+- Android force-stop stops the process and the `START_NOT_STICKY`
+  foreground service; on next launch the journal still has the active record
+  and `recover()` surfaces it as interrupted. A notification Cancel action or
+  an Android 15 `dataSync` timeout should be handled by the app and recorded
+  explicitly (for example as `cancelled` or `error`) before stopping.
 
 The `ytdlp_core` example records download jobs in `jobs.json`, throttles
 progress writes to once per second, persists every state transition, and calls
@@ -252,9 +337,13 @@ DroidpyNotifications.cancel(context, 2001);
 - `DroidpyPermissions` handles one permission per request code and requires
   the activity to forward `onRequestPermissionsResult`.
 - `DroidpyForegroundService` uses the `dataSync` type; other types (media
-  playback, location, etc.) are out of scope.
+  playback, location, etc.) are out of scope. Short-lived background work that
+  should continue after process death without a foreground service is not
+  provided because in-process Python cannot run without the app process.
 - The journal does not retry jobs automatically; recovery only records and
   surfaces the interrupted state.
+- The Android 15 `onTimeout` path is implemented and compile-checked, but the
+  6-hour `dataSync` budget was not exhausted on the test devices.
 - On the Huawei DIO-AN00 (Android 12) test device `ContentResolver.delete`
   returned 0 for app-owned MediaStore rows even though the rows were removed;
   check removal with a follow-up query rather than trusting the delete count.
@@ -280,3 +369,27 @@ PicPocket ran a Bing `cat` search in the background with the
 `droidpy_jobs_icrawlercore` notification, which disappeared after the search
 finished. The notification Cancel action itself was exercised by the consumer
 cancel-listener check, not by tapping the notification in either app.
+
+P3.3 background-job checks (2026-12-31) on the `arm64-v8a` Huawei DIO-AN00
+(Android 12) and the `x86_64` API 36 `notes_test` emulator:
+
+- `tests/android-consumer` runs a long background job mode
+  (`am start -S -n .../.MainActivity --es background start`) that records a
+  `running` `bg-job` in `JobJournal`, starts `DroidpyForegroundService`, and
+  writes a heartbeat while updating the notification.
+- After Home the process stayed alive, `DroidpyForegroundService` remained
+  `isForeground=true` with the `droidpy_jobs_hellocore` notification
+  (`android.text=tick 7/8`), and the heartbeat file advanced. On the API 36
+  emulator with `POST_NOTIFICATIONS` denied the log showed
+  `DROIDPY_BACKGROUND_START notifications=false` and the service still ran;
+  after `pm grant ... POST_NOTIFICATIONS` it logged `notifications=true` and
+  the notification became visible in `dumpsys notification`.
+- After `am force-stop` (process gone) a relaunch with
+  `--es background recover` reloaded `background.json`, called `recover()`
+  and logged both targets:
+  `DROIDPY_BACKGROUND_RESULT: PASS job=bg-job state=interrupted
+  progress=0.25 error=Interrupted when the app process stopped`.
+- The normal consumer suite still logs `DROIDPY_EXTRAS_RESULT: PASS`,
+  `DROIDPY_PLATFORM_RESULT: PASS ...`, `DROIDPY_HOST_RESULT: PASS ...` and
+  `DROIDPY_TEST_RESULT: PASS` on both targets; offline suite: 195 passed,
+  5 skipped.
