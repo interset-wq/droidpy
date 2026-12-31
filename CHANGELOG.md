@@ -37,6 +37,14 @@ versions of the examples and apps are independent of the tool version.
   rejects collisions when two features bundle the same original library name.
   `droidpy wheel verify` accepts bundled libraries referenced by DT_NEEDED.
 
+### Changed
+
+- Full AAR payload wheel assets no longer duplicate `.so` files that are
+  already packaged in `jniLibs`; only pure Python source/metadata remains in
+  each wheel asset. This shrinks the `aiohttp_core` AAR by about 5.8 MB
+  (arm64/x86_64) and the clean debug APK by about 5.8 MB, and avoids
+  extracting unused native files under `wheel_files = "extract"`.
+
 ### Fixed
 
 - `scripts/ci-wheel-farm.sh` now passes discovered recipe paths (not recipe

@@ -466,6 +466,91 @@ class PayloadTests(unittest.TestCase):
             self.assertNotIn(f"nativepkg/_ext{suffix}", names)
             self.assertNotIn("nativepkg.libs/libcustom.so", names)
 
+    def test_full_payload_wheel_asset_omits_native_libraries(self):
+        from droidpy.payload import native_library_namespace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prefix = root / "prefix"
+            (prefix / "include" / "python3.14").mkdir(parents=True)
+            (prefix / "include" / "python3.14" / "Python.h").write_text("", encoding="utf-8")
+            stdlib = prefix / "lib" / "python3.14"
+            (stdlib / "lib-dynload").mkdir(parents=True)
+            (stdlib / "os.py").write_text("", encoding="utf-8")
+            suffix = ".cpython-314-aarch64-linux-android.so"
+            (stdlib / "lib-dynload" / f"_ssl{suffix}").write_bytes(b"ssl")
+            for name in (
+                "libpython3.14.so",
+                "libpython3.so",
+                "libssl_python.so",
+                "libcrypto_python.so",
+                "libsqlite3_python.so",
+            ):
+                (prefix / "lib" / name).write_bytes(b"lib")
+            project = root / "project"
+            (project / "src" / "demo").mkdir(parents=True)
+            (project / "src" / "demo" / "__init__.py").write_text(
+                "def start(data_dir, token):\n    return 1\n\n"
+                "def stop():\n    pass\n\n"
+                "def version():\n    return '1.0'\n",
+                encoding="utf-8",
+            )
+            (project / "droidpy.toml").write_text(
+                '[package]\nname = "demo"\nversion = "1.0"\nmodule = "demo"\n',
+                encoding="utf-8",
+            )
+            config = load_config(project)
+            wheel = root / "nativepkg-1.0-cp314-cp314-android_24_arm64_v8a.whl"
+            with zipfile.ZipFile(wheel, "w") as archive:
+                archive.writestr("nativepkg/__init__.py", b"VALUE = 1\n")
+                archive.writestr(f"nativepkg/_ext{suffix}", b"extension")
+                archive.writestr("nativepkg.libs/libcustom.so", b"shared")
+                archive.writestr(
+                    "nativepkg-1.0.dist-info/METADATA",
+                    "Metadata-Version: 2.1\nName: nativepkg\nVersion: 1.0\nLicense: MIT\n",
+                )
+            report = {
+                "ok": True,
+                "packages": [
+                    {
+                        "name": "nativepkg",
+                        "version": "1.0",
+                        "kind": "native",
+                        "downloads": [
+                            {
+                                "filename": wheel.name,
+                                "path": str(wheel),
+                                "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+                            }
+                        ],
+                    }
+                ],
+            }
+            assets = root / "assets"
+            jni = root / "jni"
+            info = prepare_runtime_payload(
+                config,
+                abi="arm64-v8a",
+                python_version="3.14",
+                prefix=prefix,
+                report=report,
+                assets_dir=assets,
+                jni_dir=jni,
+                cache_dir=root / "cache",
+            )
+            namespace = native_library_namespace("demo")
+            self.assertTrue((jni / f"libdroidpy_ext_nativepkg._ext{suffix}").is_file())
+            self.assertTrue(
+                (jni / f"libdroidpy_dep_{namespace}__libcustom.so").is_file()
+            )
+            wheel_asset = assets / "droidpy" / info.payload_id / "wheels" / wheel.name
+            with zipfile.ZipFile(wheel_asset) as archive:
+                names = set(archive.namelist())
+            self.assertIn("nativepkg/__init__.py", names)
+            self.assertIn("nativepkg-1.0.dist-info/METADATA", names)
+            self.assertNotIn(f"nativepkg/_ext{suffix}", names)
+            self.assertNotIn("nativepkg.libs/libcustom.so", names)
+
     def test_shared_library_duplicate_across_wheels_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

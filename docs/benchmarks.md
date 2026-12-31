@@ -65,6 +65,23 @@ Notes:
   directories are deleted on upgrade, so extracted storage is bounded by the
   current payload.
 
+## Payload native library deduplication (2026-12-31)
+
+Full AAR payload wheels now omit `.so` files that are packaged separately in
+`jniLibs` (the wheel asset keeps Python modules and metadata). Rebuilding
+`aiohttp_core` for `arm64-v8a` with CPython 3.14 and `cryptography 51.0.1`:
+
+| Artifact | Before | After | Delta |
+| --- | --- | --- | --- |
+| arm64 `aiohttp_core` AAR | 21,503,793 B | 15,741,657 B | -5,762,136 B (-26.8%) |
+| arm64 clean debug APK | 23,545,867 B | 17,782,867 B | -5,763,000 B (-24.5%) |
+| x86_64 `aiohttp_core` AAR | 21,537,993 B | 15,875,846 B | -5,662,147 B (-26.3%) |
+| x86_64 clean debug APK | 23,747,269 B | 18,082,997 B | -5,664,272 B (-23.9%) |
+
+The arm64 device and `x86_64` `notes_test` emulator probes still logged
+`AIOHTTP_PROBE_RESULT` with `cryptography=51.0.1` and
+`DROIDPY_TEST_RESULT: PASS`.
+
 ## Shared runtime sizes (M6.5)
 
 | Artifact | `arm64-v8a` | `x86_64` |

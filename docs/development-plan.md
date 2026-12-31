@@ -22,7 +22,7 @@ builds, arm64 device and x86_64 emulator checks).
   `regex`, `aiohttp`, `frozenlist`, `multidict`, `propcache`, `yarl`,
   `zstandard`, `cffi`, `cryptography` (plus `zlib`, `libxml2`, `libxslt`,
   `libjpeg-turbo`, `libyaml`, `libffi`, `openssl` library recipes).
-- Offline suite: 175 passed, 5 skipped. Live preflight: 16 passed.
+- Offline suite: 176 passed, 5 skipped. Live preflight: 16 passed.
 - Known gaps:
   - pure-Python wheels are imported from `.whl` zip files by default, so
     libraries that read package data with `Path(__file__)` or

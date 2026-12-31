@@ -32,9 +32,9 @@ The native wheels come from the bundled PEP 503 index
 
 Verified on 2026-12-31 with the 0.2.0-era runtime (CPython 3.14.8):
 
-- `arm64-v8a` AAR 21,503,793 B; `tests/aiohttp-consumer` debug APK
-  23,545,867 B on the Huawei DIO-AN00 (Android 12): probe PASS.
-- `x86_64` AAR 21,537,993 B; debug APK 23,747,269 B on the `notes_test`
+- `arm64-v8a` AAR 15,741,657 B; `tests/aiohttp-consumer` clean debug APK
+  17,782,867 B on the Huawei DIO-AN00 (Android 12): probe PASS.
+- `x86_64` AAR 15,875,846 B; clean debug APK 18,082,997 B on the `notes_test`
   emulator (API 36, software emulation): probe PASS.
 - Probe output on both:
   `AIOHTTP_PROBE_RESULT: aiohttp=3.14.5 multidict=7.3.0 yarl=1.25.1

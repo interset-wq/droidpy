@@ -529,6 +529,18 @@ def _package_wheel_native(
     return modules, libraries
 
 
+def _copy_wheel_without_native(wheel: ResolvedWheel, destination: Path) -> None:
+    """Copy a wheel asset without native libraries already shipped in jniLibs."""
+    try:
+        with zipfile.ZipFile(wheel.path) as source, zipfile.ZipFile(destination, "w") as target:
+            for info in source.infolist():
+                if info.filename.endswith("/") or info.filename.endswith(".so"):
+                    continue
+                target.writestr(info, source.read(info))
+    except zipfile.BadZipFile as error:
+        raise PayloadError(f"invalid wheel {wheel.path}: {error}") from error
+
+
 def _package_wheel_pure(
     wheel: ResolvedWheel, destination: Path
 ) -> None:
@@ -655,7 +667,7 @@ def prepare_runtime_payload(
         )
         build_app_wheel(config, app_wheel)
         for wheel in wheels:
-            shutil.copy2(wheel.path, wheels_dir / wheel.filename)
+            _copy_wheel_without_native(wheel, wheels_dir / wheel.filename)
             modules, libraries = _package_wheel_native(
                 wheel,
                 python_version,
