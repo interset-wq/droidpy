@@ -15,6 +15,8 @@ bridge, and a self-hosted runtime.
   [`PicPocket`](apps/picpocket).
 - [`trafilatura_core`](examples/trafilatura_core) + Kotlin Compose app
   [`ReadLater`](apps/readlater).
+- [`aiohttp_core`](examples/aiohttp_core): `aiohttp` + `zstandard` resolved
+  from the bundled Android wheel index.
 
 ## Requirements
 
@@ -179,6 +181,7 @@ layout with POMs, properties and checksums. See
 | [`apps/picpocket`](apps/picpocket) | Expo/React Native app consuming `icrawler_core` |
 | [`apps/readlater`](apps/readlater) | Kotlin Compose app consuming `trafilatura_core` typed bindings |
 | [`tests/dual-core-consumer`](tests/dual-core-consumer) | One runtime + two feature AARs |
+| [`tests/aiohttp-consumer`](tests/aiohttp-consumer) | aiohttp/multidict/yarl/frozenlist/propcache/zstandard probe app |
 
 Native wheels come from local `.whl` files, a `wheelhouse`, a configured PEP
 503 index, or PyPI. `droidpy wheel build|verify|index` implements the recipes
@@ -192,7 +195,7 @@ Recipe details and the package compat list are in
 Current M7 state (2026-12-30); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
-- Offline test suite: 165 passed, 5 skipped. Live preflight: 16 passed.
+- Offline test suite: 172 passed, 5 skipped. Live preflight: 16 passed.
 - PyPI: `droidpy` 0.2.0 published 2026-12-31 (wheel SHA-256
   `7811d3b64544...`, sdist `b1bbb29fc9ed...`) via the `publish` workflow.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,

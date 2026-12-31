@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Single-ABI builds: pass -Pabi=x86_64 or -Pabi=arm64-v8a (default).
+def consumerAbi = (project.findProperty('abi') ?: 'arm64-v8a').toString()
+
+android {
+    namespace 'io.github.intersetwq.droidpy.aiohttpconsumer'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.intersetwq.droidpy.aiohttpconsumer'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        ndk {
+            abiFilters consumerAbi
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // droidpy loads Python extension modules from nativeLibraryDir.
+            useLegacyPackaging = true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation files('libs/aiohttp_core-0.1.0-android.aar')
+}

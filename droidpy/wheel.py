@@ -1139,6 +1139,17 @@ def verify_wheel(
 # PEP 503 simple index
 
 
+def _index_wheel_license(wheel: Path, name: str) -> tuple[str, list[str]]:
+    from .payload import PayloadError, _reject_forbidden_license, _wheel_metadata
+
+    license_text, classifiers = _wheel_metadata(wheel)
+    try:
+        _reject_forbidden_license(name, license_text, classifiers)
+    except PayloadError as error:
+        raise BuildError(str(error)) from error
+    return license_text or "UNKNOWN", list(classifiers)
+
+
 def build_index(wheels_dir: str | Path, output_dir: str | Path, base_url: str | None = None) -> Path:
     source = Path(wheels_dir).expanduser().resolve()
     target = Path(output_dir).expanduser().resolve()
@@ -1146,11 +1157,25 @@ def build_index(wheels_dir: str | Path, output_dir: str | Path, base_url: str | 
     if not wheels and not source.is_dir():
         raise BuildError(f"wheels directory not found: {source}")
     projects: dict[str, list[Path]] = {}
+    license_rows: dict[tuple[str, str], dict] = {}
     for wheel in wheels:
         parsed = parse_wheel_filename(wheel.name)
         if parsed is None:
             continue
         projects.setdefault(normalize_project_name(parsed["name"]), []).append(wheel)
+        license_text, classifiers = _index_wheel_license(wheel, parsed["name"])
+        key = (normalize_project_name(parsed["name"]), parsed["version"])
+        row = license_rows.setdefault(
+            key,
+            {
+                "name": parsed["name"],
+                "version": parsed["version"],
+                "license": license_text,
+                "classifiers": classifiers,
+                "wheels": [],
+            },
+        )
+        row["wheels"].append(wheel.name)
     target.mkdir(parents=True, exist_ok=True)
     copied: set[str] = set()
     for project, project_wheels in sorted(projects.items()):
@@ -1192,4 +1217,28 @@ def build_index(wheels_dir: str | Path, output_dir: str | Path, base_url: str | 
         + "\n</body>\n</html>\n",
         encoding="utf-8",
     )
+    rows = sorted(
+        license_rows.values(),
+        key=lambda row: (row["name"].lower(), row["version"], row["wheels"]),
+    )
+    for row in rows:
+        row["wheels"] = sorted(row["wheels"])
+    (target / "licenses.json").write_text(
+        json.dumps(rows, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    notice = [
+        "droidpy wheel index license summary",
+        "====================================",
+        "",
+        "Generated from wheel METADATA. GPL/AGPL wheels are rejected by build_index.",
+        "",
+    ]
+    for row in rows:
+        notice.append(f"{row['name']} {row['version']}: {row['license']}")
+        if row["classifiers"]:
+            for classifier in row["classifiers"]:
+                notice.append(f"  classifier: {classifier}")
+        for wheel_name in row["wheels"]:
+            notice.append(f"  wheel: {wheel_name}")
+    (target / "NOTICE").write_text("\n".join(notice) + "\n", encoding="utf-8")
     return target

@@ -45,10 +45,19 @@ def _write_minimal_project(root: Path, python_section: str = "") -> None:
     )
 
 
-def _pure_wheel(path: Path, name: str = "demo_pkg", version: str = "1.0.0") -> Path:
+def _pure_wheel(
+    path: Path,
+    name: str = "demo_pkg",
+    version: str = "1.0.0",
+    *,
+    license_text: str = "",
+) -> Path:
     dist = f"{name.replace('-', '_')}-{version}"
+    metadata = f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
+    if license_text:
+        metadata += f"License: {license_text}\n"
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr(f"{dist}.dist-info/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
+        archive.writestr(f"{dist}.dist-info/METADATA", metadata)
         archive.writestr(f"{dist}.dist-info/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
         archive.writestr(f"{dist}.dist-info/RECORD", "")
         archive.writestr(f"{dist}.dist-info/top_level.txt", "demo_pkg\n")
@@ -95,6 +104,23 @@ class RecipeTests(unittest.TestCase):
         libxslt = load_recipe(ROOT / "recipes" / "libxslt")
         self.assertEqual(libxslt.deps, ("libxml2",))
         self.assertTrue(any("{dep:libxml2}" in arg for arg in libxslt.cmake_args))
+
+        new_wheels = {
+            "aiohttp": "3.14.5",
+            "frozenlist": "1.8.0",
+            "multidict": "7.3.0",
+            "propcache": "0.5.4",
+            "yarl": "1.25.1",
+            "zstandard": "0.26.0",
+        }
+        for name, version in new_wheels.items():
+            recipe = load_recipe(ROOT / "recipes" / name)
+            self.assertEqual(recipe.name, name)
+            self.assertEqual(recipe.version, version)
+            self.assertEqual(recipe.kind, "python")
+            self.assertEqual(recipe.build_backend, "setuptools")
+            self.assertEqual(recipe.python_versions, ("3.14",))
+            self.assertEqual(recipe.test_import, name)
 
     def test_find_recipe_by_name_and_path(self) -> None:
         by_name = find_recipe("orjson", recipes_root=ROOT / "recipes")
@@ -280,6 +306,40 @@ class WheelIndexTests(unittest.TestCase):
                 project_page, (output / "demo-pkg" / "index.html").as_uri()
             )
             self.assertEqual(len(entries), 2)
+
+    def test_build_index_writes_license_inventory_and_rejects_gpl(self) -> None:
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wheels = root / "wheels"
+            wheels.mkdir()
+            _pure_wheel(
+                wheels / "demo_pkg-1.0.0-py3-none-any.whl",
+                license_text="MIT",
+            )
+            output = root / "index"
+            build_index(wheels, output)
+            rows = json.loads((output / "licenses.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["name"], "demo_pkg")
+            self.assertEqual(rows[0]["version"], "1.0.0")
+            self.assertEqual(rows[0]["license"], "MIT")
+            self.assertEqual(rows[0]["wheels"], ["demo_pkg-1.0.0-py3-none-any.whl"])
+            notice = (output / "NOTICE").read_text(encoding="utf-8")
+            self.assertIn("demo_pkg 1.0.0: MIT", notice)
+            self.assertIn("wheel: demo_pkg-1.0.0-py3-none-any.whl", notice)
+
+            bad = root / "bad"
+            bad.mkdir()
+            _pure_wheel(
+                bad / "bad_pkg-1.0.0-py3-none-any.whl",
+                name="bad_pkg",
+                license_text="GPL-3.0-only",
+            )
+            with self.assertRaises(Exception) as ctx:
+                build_index(bad, root / "bad-index")
+            self.assertIn("GPL", str(ctx.exception))
 
     def test_build_index_with_base_url(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

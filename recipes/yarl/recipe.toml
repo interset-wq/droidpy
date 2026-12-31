@@ -1,0 +1,12 @@
+# yarl: Cython URL parsing extension used by aiohttp.
+[recipe]
+name = "yarl"
+version = "1.25.1"
+kind = "python"
+source = "pypi"
+build-backend = "setuptools"
+python-versions = ["3.14"]
+abis = ["arm64-v8a", "x86_64"]
+min-sdk = 24
+build-requires = ["setuptools>=77", "wheel", "expandvars", "Cython>=3"]
+test-import = "yarl"

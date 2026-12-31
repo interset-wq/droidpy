@@ -21,8 +21,10 @@ compile_sdk = 36
 python_version = "3.14"
 
 [python]
-# Local wheels (pydantic-core for each ABI) are resolved via pip --find-links.
+# Local wheels (pydantic-core for each ABI) are resolved via pip --find-links;
+# the bundled GitHub Pages index is also consulted as a fallback.
 wheelhouse = "wheels"
+bundled_index = true
 requirements = [
     "fastapi==0.170.2",
     "pydantic==2.14.4",

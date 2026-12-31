@@ -15,13 +15,14 @@ builds, arm64 device and x86_64 emulator checks).
 - Tool version: 0.2.0 released on PyPI 2026-12-31 (the earlier 0.1.0
   release used the legacy distribution name).
 - Verified examples: `hello_core`, `fastapi_core`, `fastapi_v2`, `ytdlp_core`,
-  `icrawler_core`, `trafilatura_core`.
+  `icrawler_core`, `trafilatura_core`, `aiohttp_core`.
 - Verified apps: PocketTube (Flutter), PicPocket (Expo/React Native),
   ReadLater (Kotlin Jetpack Compose).
 - Native wheel recipes: `orjson`, `pydantic-core`, `lxml`, `pillow`, `pyyaml`,
-  `regex` (plus `zlib`, `libxml2`, `libxslt`, `libjpeg-turbo`, `libyaml`
+  `regex`, `aiohttp`, `frozenlist`, `multidict`, `propcache`, `yarl`,
+  `zstandard` (plus `zlib`, `libxml2`, `libxslt`, `libjpeg-turbo`, `libyaml`
   library recipes).
-- Offline suite: 165 passed, 5 skipped. Live preflight: 16 passed.
+- Offline suite: 172 passed, 5 skipped. Live preflight: 16 passed.
 - Known gaps:
   - pure-Python wheels are imported from `.whl` zip files by default, so
     libraries that read package data with `Path(__file__)` or
@@ -128,18 +129,24 @@ regression tests pass; verified on arm64 device and x86_64 emulator.
 
 - [ ] Add recipes in priority order, timeboxing each (one ABI at a time):
   - tier 1: `cryptography` (Rust + static OpenSSL recipe deps), `cffi`,
-    `zstandard`, `aiohttp`/`multidict` (native extensions);
+    `zstandard`, `aiohttp`/`multidict` (native extensions):
+    - [x] `zstandard 0.26.0`, `aiohttp 3.14.5`, `multidict 7.3.0`,
+      `frozenlist 1.8.0`, `propcache 0.5.4`, `yarl 1.25.1` built and verified
+      on arm64 device and x86_64 emulator;
+    - [ ] `cffi` (needs a static libffi library recipe);
+    - [ ] `cryptography` (Rust + static OpenSSL recipe deps);
   - tier 2 (only after tier 1 is verified): `numpy` (with an explicit BLAS
     decision), `greenlet`, and any library requested by users.
-- [ ] Extend `scripts`/workflows so `wheel-farm` builds all recipes for
+- [x] Extend `scripts`/workflows so `wheel-farm` builds all recipes for
       CPython 3.14 on `x86_64` and `arm64-v8a` sequentially and uploads
-      wheels per ABI.
-- [ ] Publish the generated PEP 503 index to GitHub Pages (external Pages
-      setting), keep `bundled_index = true` in `fastapi_v2`/new examples, and
-      verify a clean-cache `droidpy preflight` + `bind` resolves native
-      wheels from that index with no local wheelhouse.
-- [ ] Add license/NOTICE entries automatically from the index build and keep
-      GPL/AGPL rejection.
+      wheels per ABI (`scripts/ci-wheel-farm.sh`, `max-parallel: 1`).
+- [ ] Publish the generated PEP 503 index to GitHub Pages (Pages enabled,
+      workflow enabled via `DROIDPY_DEPLOY_PAGES=true`), keep
+      `bundled_index = true` in `fastapi_v2`/new examples, and verify a
+      clean-cache `droidpy preflight` + `bind` resolves native wheels from
+      that index with no local wheelhouse.
+- [x] Add license/NOTICE entries automatically from the index build and keep
+      GPL/AGPL rejection (`licenses.json` + `NOTICE` in the index).
 
 Exit: at least three new native wheels verified on device and emulator;
 a clean machine can bind an example using only `bundled_index = true`; README

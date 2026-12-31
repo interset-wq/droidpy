@@ -44,11 +44,15 @@ Android system libraries (`libc.so`, `libm.so`, `libdl.so`, `liblog.so`,
 -----------------------------------------------
 The following license identifiers were read from the wheel metadata of the
 packages used by the repository examples (hello_core, fastapi_core,
-fastapi_v2, ytdlp_core, icrawler_core, trafilatura_core):
+fastapi_v2, ytdlp_core, icrawler_core, trafilatura_core, aiohttp_core):
 
+  aiohappyeyeballs 2.7.1              PSF-2.0
+  aiohttp 3.14.5                      Apache-2.0 AND MIT
+  aiosignal 1.4.0                     Apache-2.0
   annotated-doc 0.0.7                 MIT
   annotated-types 0.9.0               MIT
   anyio 4.16.0                        MIT
+  attrs 26.1.0                        MIT
   beautifulsoup4 4.15.0               MIT
   bs4 0.0.2                           MIT
   certifi 2026.11.20                  MPL-2.0
@@ -58,14 +62,17 @@ fastapi_v2, ytdlp_core, icrawler_core, trafilatura_core):
   dateparser 1.5.1                    BSD-3-Clause
   fastapi 0.120.0                     MIT
   fastapi 0.170.2                     MIT
+  frozenlist 1.8.0                    Apache-2.0
   h11 0.16.0                          MIT
   htmldate 1.11.0                     Apache-2.0
   icrawler 0.6.10                     MIT
   idna 3.22                           BSD-3-Clause
   lxml 6.2.1                          BSD-3-Clause
+  multidict 7.3.0                     Apache-2.0
   opentelemetry-api 1.46.2            Apache-2.0
   orjson 3.13.0                       MPL-2.0 AND (Apache-2.0 OR MIT)
   pillow 13.0.0                       MIT-CMU
+  propcache 0.5.4                     Apache-2.0
   pydantic 1.10.24                    MIT
   pydantic 2.14.4                     MIT
   pydantic-core 2.50.5                MIT
@@ -84,10 +91,13 @@ fastapi_v2, ytdlp_core, icrawler_core, trafilatura_core):
   tzlocal 5.4.5                       MIT
   urllib3 2.8.1                       MIT
   uvicorn 0.34.0 / 0.58.0             BSD-3-Clause
+  yarl 1.25.1                         Apache-2.0
   yt-dlp 2026.12.12                   Unlicense
+  zstandard 0.26.0                    BSD-3-Clause
 
 The locally built native wheels in the repository (`orjson`, `pydantic-core`,
-`lxml`, `pillow`, `pyyaml`, `regex`) bundle the following static libraries:
+`lxml`, `pillow`, `pyyaml`, `regex`, `aiohttp`, `frozenlist`, `multidict`,
+`propcache`, `yarl`, `zstandard`) bundle the following static libraries:
 
   - orjson: no bundled third-party shared libraries (Rust/PyO3)
   - pydantic-core: no bundled third-party shared libraries (Rust/PyO3)
@@ -95,6 +105,12 @@ The locally built native wheels in the repository (`orjson`, `pydantic-core`,
   - pillow: libjpeg-turbo (BSD-3-Clause / IJG), zlib (zlib License)
   - pyyaml: libyaml (MIT)
   - regex: no bundled third-party shared libraries (C extension)
+  - aiohttp: vendored llhttp (MIT) compiled into the C extension
+  - frozenlist: no bundled third-party shared libraries (Cython extension)
+  - multidict: no bundled third-party shared libraries (C extension)
+  - propcache: no bundled third-party shared libraries (Cython extension)
+  - yarl: no bundled third-party shared libraries (Cython extension)
+  - zstandard: bundled zstd sources (BSD-3-Clause) linked statically
 
 The full license text for each Python package is included in its wheel under
 `*.dist-info/licenses/` or `*.dist-info/` (and in the PEP 503 index's wheel

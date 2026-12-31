@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       recipes:
-        description: Space-separated recipe names
-        default: "orjson pydantic-core lxml pillow pyyaml"
+        description: Space-separated recipe names (empty = all python recipes)
+        default: ""
       python-versions:
         description: Comma-separated Python major.minor versions
         default: "3.14"
@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         abi: [x86_64, arm64-v8a]
     steps:
@@ -44,26 +45,17 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           ABIS: ${{ matrix.abi }}
           PY_VERSIONS: ${{ inputs.python-versions || '3.14' }}
-          RECIPES: ${{ inputs.recipes || 'orjson pydantic-core lxml pillow pyyaml' }}
+          RECIPES: ${{ inputs.recipes || '' }}
           DROIDPY_PYTHON_PREFIX_3_13: ${{ vars.DROIDPY_PYTHON_PREFIX_3_13 }}
         run: |
           set -euo pipefail
           mkdir -p dist/wheels
           for py in ${PY_VERSIONS//,/ }; do
-            for recipe in $RECIPES; do
-              if python - "$recipe" "$py" "$ABIS" <<'PY'
-          import sys
-          from droidpy.wheel_recipes import find_recipe
-          recipe = find_recipe(sys.argv[1])
-          ok = sys.argv[2] in recipe.python_versions and sys.argv[3] in recipe.abis
-          raise SystemExit(0 if ok else 1)
-          PY
-              then
-                python -m droidpy wheel build "$recipe" --python "$py" --abis "$ABIS" -o dist/wheels
-              else
-                echo "Skipping $recipe for Python $py on $ABIS (not declared by the recipe)"
-              fi
-            done
+            if [ -n "${RECIPES// /}" ]; then
+              scripts/ci-wheel-farm.sh --python "$py" --abi "$ABIS" --out dist/wheels $RECIPES
+            else
+              scripts/ci-wheel-farm.sh --python "$py" --abi "$ABIS" --out dist/wheels
+            fi
           done
           for wheel in dist/wheels/*.whl; do
             py_tag=$(basename "$wheel" | cut -d- -f3)
@@ -90,7 +82,7 @@ jobs:
           pattern: wheels-*
           path: wheels
           merge-multiple: true
-      - name: Generate PEP 503 index
+      - name: Generate PEP 503 index and license inventory
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: python -m droidpy wheel index wheels --output index/simple
@@ -115,10 +107,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: wheel-index
-          path: index/simple
+          path: site/simple
       - uses: actions/configure-pages@v6
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: index/simple
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v5

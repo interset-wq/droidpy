@@ -138,6 +138,12 @@ transient `github.com` connection reset while fetching `xz-5.4.6-1` for
 | `pillow` | 13.0.0 | python / setuptools | 3.13, 3.14 | zlib, libjpeg-turbo | platform guessing and optional codecs disabled; JPEG + zlib enabled |
 | `pyyaml` | 6.0.5 | python / setuptools | 3.13, 3.14 | libyaml | builds the `_yaml` C extension |
 | `regex` | 2026.12.32 | python / setuptools | 3.14 | - | patches `timespec_get` to `clock_gettime` for API 24 |
+| `aiohttp` | 3.14.5 | python / setuptools | 3.14 | - | vendored llhttp C parser/writer extensions |
+| `frozenlist` | 1.8.0 | python / setuptools | 3.14 | - | Cython extension |
+| `multidict` | 7.3.0 | python / setuptools | 3.14 | - | C extension |
+| `propcache` | 0.5.4 | python / setuptools | 3.14 | - | Cython extension |
+| `yarl` | 1.25.1 | python / setuptools | 3.14 | - | Cython URL extension |
+| `zstandard` | 0.26.0 | python / setuptools | 3.14 | - | C extension over bundled zstd sources |
 | `zlib` | 1.3.1 | library / cmake | - | - | |
 | `libxml2` | 2.13.5 | library / cmake | - | - | no iconv/ICU/zlib/lzma |
 | `libxslt` | 1.1.43 | library / cmake | - | libxml2 | profiler enabled (needed by lxml) |
@@ -167,6 +173,31 @@ symbol, and only allowed `DT_NEEDED` entries (`libpython3.14.so`/`libpython3.13.
 `libc.so`, `libm.so`, `libdl.so`, `libz.so`). The CPython 3.13 wheels were
 built against the source-built prefixes described above (`x86_64` and
 `aarch64`).
+
+### aiohttp and zstandard additions (2026-12-31)
+
+Built with `droidpy wheel build` for CPython 3.14 and accepted by
+`droidpy wheel verify`:
+
+| Recipe | CPython | ABI | Wheel | Size |
+| --- | --- | --- | --- | --- |
+| `aiohttp 3.14.5` | 3.14 | `x86_64`, `arm64-v8a` | `aiohttp-3.14.5-cp314-cp314-android_24_<abi>.whl` | 571 KB / 556 KB |
+| `frozenlist 1.8.0` | 3.14 | `x86_64`, `arm64-v8a` | `frozenlist-1.8.0-cp314-cp314-android_24_<abi>.whl` | 169 KB / 164 KB |
+| `multidict 7.3.0` | 3.14 | `x86_64`, `arm64-v8a` | `multidict-7.3.0-cp314-cp314-android_24_<abi>.whl` | 146 KB / 143 KB |
+| `propcache 0.5.4` | 3.14 | `x86_64`, `arm64-v8a` | `propcache-0.5.4-cp314-cp314-android_24_<abi>.whl` | 56 KB / 53 KB |
+| `yarl 1.25.1` | 3.14 | `x86_64`, `arm64-v8a` | `yarl-1.25.1-cp314-cp314-android_24_<abi>.whl` | 105 KB / 103 KB |
+| `zstandard 0.26.0` | 3.14 | `x86_64`, `arm64-v8a` | `zstandard-0.26.0-cp314-cp314-android_24_<abi>.whl` | 852 KB / 705 KB |
+
+These recipes use the existing `setuptools` cross-build backend with
+`Cython`, `expandvars`/`pkgconfig` (where declared by the upstream build
+metadata) and the host Linux `cffi` build requirement for zstandard. All six
+native wheels were verified on the arm64 Huawei DIO-AN00 (Android 12) and the
+`x86_64` `notes_test` emulator (API 36) through `examples/aiohttp_core` +
+`tests/aiohttp-consumer`: the probe exercised an in-process aiohttp
+client/server round-trip, yarl URL building, frozenlist, propcache and
+zstandard compression, logging `DROIDPY_TEST_RESULT: PASS` on both. The
+example resolves them through `[python] bundled_index = true` without a local
+wheelhouse.
 
 A local index generated from these wheels resolved `fastapi_v2`'s
 `pydantic-core==2.50.5` and `orjson==3.13.0` as `native index <index-url>` in
@@ -226,6 +257,13 @@ bundled_index = true                               # also consult droidpy's shar
   dependency metadata from PyPI for the selected version. A package that exists
   only in a private index and not on PyPI cannot have its dependencies
   resolved automatically yet.
+- Generating the index also writes `licenses.json` and `NOTICE` in the index
+  root from each wheel's `METADATA`. GPL/AGPL classifiers or SPDX terms abort
+  index generation with an error.
+- `.github/workflows/wheel-farm.yml` now discovers all applicable python
+  recipes through `scripts/ci-wheel-farm.sh` (empty recipe input), builds one
+  ABI at a time per matrix job, uploads wheels, and deploys the generated
+  index to GitHub Pages when `DROIDPY_DEPLOY_PAGES=true`.
 
 ## Verification (2026-12-30)
 

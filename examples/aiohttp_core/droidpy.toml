@@ -1,0 +1,34 @@
+# aiohttp + zstandard acceptance core: verifies the bundled Android wheel index
+# (frozenlist, multidict, propcache, yarl, aiohttp, zstandard) on device and
+# emulator without a local wheelhouse.
+
+[package]
+name = "aiohttp_core"
+version = "0.1.0"
+module = "aiohttp_core"
+description = "aiohttp async HTTP + zstandard core resolved from the bundled index"
+
+[service]
+start = "start"
+stop = "stop"
+version = "version"
+
+[bind]
+exports = ["aiohttp_core.api.probe"]
+client_class = "AiohttpClient"
+
+[android]
+runtime = "droidpy"
+namespace = "io.github.intersetwq.droidpy.aiohttpcore"
+java_class = "AiohttpCore"
+abis = ["arm64-v8a", "x86_64"]
+min_sdk = 24
+compile_sdk = 36
+python_version = "3.14"
+
+[python]
+bundled_index = true
+requirements = [
+    "aiohttp==3.14.5",
+    "zstandard==0.26.0",
+]
