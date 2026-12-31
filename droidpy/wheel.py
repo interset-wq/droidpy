@@ -1111,19 +1111,27 @@ def verify_wheel(
         return {"ok": False, "path": str(path), "errors": ["not a zip archive"], "warnings": [], "files": []}
 
     pure = parsed["plat"] == ["any"] and parsed["abi"] == ["none"]
+    platform_only = parsed["abi"] == ["none"] and not pure
     if python_version and not pure:
         major, minor = python_version.split(".")
         expected_py = f"cp{major}{minor}"
-        abi3_ok = (
-            parsed["abi"] == ["abi3"]
-            and len(parsed["py"]) == 1
-            and re.fullmatch(r"cp3\d+", parsed["py"][0]) is not None
-            and int(parsed["py"][0][3:]) <= int(minor)
-        )
-        if not abi3_ok and (parsed["py"] != [expected_py] or parsed["abi"] != [expected_py]):
-            errors.append(
-                f"wheel tags {'.'.join(parsed['py'])}-{'.'.join(parsed['abi'])} do not match {expected_py}-{expected_py}"
+        if platform_only:
+            pure_tags = {f"py{major}", f"py{major}{minor}", "py3"}
+            if not any(tag in pure_tags for tag in parsed["py"]):
+                errors.append(
+                    f"wheel tags {'.'.join(parsed['py'])}-none do not match Python {major}.{minor}"
+                )
+        else:
+            abi3_ok = (
+                parsed["abi"] == ["abi3"]
+                and len(parsed["py"]) == 1
+                and re.fullmatch(r"cp3\d+", parsed["py"][0]) is not None
+                and int(parsed["py"][0][3:]) <= int(minor)
             )
+            if not abi3_ok and (parsed["py"] != [expected_py] or parsed["abi"] != [expected_py]):
+                errors.append(
+                    f"wheel tags {'.'.join(parsed['py'])}-{'.'.join(parsed['abi'])} do not match {expected_py}-{expected_py}"
+                )
     expected_platforms: list[str] = []
     if abis:
         for abi in abis:
@@ -1162,8 +1170,15 @@ def verify_wheel(
         if not pure and root_is_purelib is True:
             errors.append("native wheel declares Root-Is-Purelib: true")
         native_members = [name for name in names if name.endswith(".so")]
+        extension_members = [
+            name
+            for name in native_members
+            if re.search(r"(?:\.cpython-\d+-[^/]+|\.abi3)\.so$", name) is not None
+        ]
         if not pure and not native_members:
-            errors.append("native wheel contains no .so extension modules")
+            errors.append("native wheel contains no .so modules")
+        if platform_only and not native_members:
+            errors.append("platform wheel contains no shared libraries")
         bundled_libraries = {
             name.rsplit("/", 1)[-1]
             for name in native_members
@@ -1206,7 +1221,7 @@ def verify_wheel(
                 for problem in entry["problems"]:
                     errors.append(f"{member}: {problem}")
             so_files.append(entry)
-        if native_members and not any(entry.get("pyinit_symbols") for entry in so_files):
+        if extension_members and not any(entry.get("pyinit_symbols") for entry in so_files):
             errors.append("no .so exports a PyInit_* symbol")
     return {
         "ok": not errors,

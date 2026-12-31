@@ -13,9 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from droidpy._preflight_worker import (  # noqa: E402
+    _wheel_build_sort_key,
     local_wheel_requires_dist,
     marker_environment,
+    parse_simple_index_entries,
     parse_wheel_filename,
+    wheel_requires_dist_from_url,
     wheel_supports,
 )
 from droidpy.preflight import format_report  # noqa: E402
@@ -66,6 +69,64 @@ class WheelCompatibilityTests(unittest.TestCase):
     def test_desktop_wheel_is_not_android(self) -> None:
         item = wheel("cryptography-42.0.8-cp313-cp313-manylinux_2_28_aarch64.whl")
         self.assertIsNone(wheel_supports(item, "3.13", "arm64-v8a", 24))
+
+    def test_platform_shared_library_wheel(self) -> None:
+        # Flet's support-library wheels use py3-none-android_24_*.
+        item = wheel("flet_libjpeg-3.2.1-1-py3-none-android_24_arm64_v8a.whl")
+        self.assertEqual(item["build"], "1")
+        self.assertEqual(wheel_supports(item, "3.14", "arm64-v8a", 24), "android")
+        self.assertIsNone(wheel_supports(item, "3.14", "x86_64", 24))
+        self.assertIsNone(wheel_supports(item, "3.14", "arm64-v8a", 21))
+        self.assertIsNone(
+            wheel_supports(
+                wheel("demo-1.0-py3-none-manylinux_2_28_x86_64.whl"),
+                "3.14",
+                "x86_64",
+                24,
+            )
+        )
+
+    def test_higher_wheel_build_is_preferred(self) -> None:
+        wheels = [
+            {"tags": wheel("flet_libcpp_shared-27.3.13750724-4-py3-none-android_24_arm64_v8a.whl")},
+            {"tags": wheel("flet_libcpp_shared-27.3.13750724-11-py3-none-android_24_arm64_v8a.whl")},
+            {"tags": wheel("flet_libcpp_shared-27.3.13750724-2-py3-none-android_24_arm64_v8a.whl")},
+        ]
+        ordered = sorted(wheels, key=_wheel_build_sort_key, reverse=True)
+        self.assertEqual(ordered[0]["tags"]["build"], "11")
+
+    def test_simple_index_captures_requires_python(self) -> None:
+        entries = parse_simple_index_entries(
+            '<a rel="internal" href="demo-1.0-py3-none-any.whl#sha256='
+            + "a" * 64
+            + '" data-requires-python="&gt;=3.12">demo-1.0-py3-none-any.whl</a>',
+            "https://example.test/simple/demo/",
+        )
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["requires_python"], ">=3.12")
+        self.assertEqual(entries[0]["sha256"], "a" * 64)
+
+    def test_wheel_metadata_from_url_and_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "demo-1.0-py3-none-any.whl"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr(
+                    "demo-1.0.dist-info/METADATA",
+                    "Metadata-Version: 2.1\nName: demo\nVersion: 1.0\n"
+                    "Requires-Dist: flet-libjpeg==3.2.1\n",
+                )
+            cache = root / "cache"
+            result = wheel_requires_dist_from_url(path.as_uri(), cache)
+            self.assertEqual(result, ["flet-libjpeg==3.2.1"])
+            meta_files = list((cache / "wheel-meta").glob("*.json"))
+            self.assertEqual(len(meta_files), 1)
+            # Remove the wheel so the second call must use the cached metadata.
+            path.unlink()
+            self.assertEqual(
+                wheel_requires_dist_from_url(path.as_uri(), cache),
+                ["flet-libjpeg==3.2.1"],
+            )
 
     def test_marker_environment(self) -> None:
         env = marker_environment("3.13", "arm64-v8a")

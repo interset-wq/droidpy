@@ -22,7 +22,7 @@ builds, arm64 device and x86_64 emulator checks).
   `regex`, `aiohttp`, `frozenlist`, `multidict`, `propcache`, `yarl`,
   `zstandard`, `cffi`, `cryptography` (plus `zlib`, `libxml2`, `libxslt`,
   `libjpeg-turbo`, `libyaml`, `libffi`, `openssl` library recipes).
-- Offline suite: 187 passed, 5 skipped. Live preflight: 16 passed.
+- Offline suite: 192 passed, 5 skipped. Live preflight: 16 passed.
 - Known gaps:
   - pure-Python wheels are imported from `.whl` zip files by default, so
     libraries that read package data with `Path(__file__)` or
@@ -141,6 +141,16 @@ regression tests pass; verified on arm64 device and x86_64 emulator.
       `x86_64` `notes_test` emulator;
   - tier 2 (only after tier 1 is verified): `numpy` (with an explicit BLAS
     decision), `greenlet`, and any library requested by users.
+    - [x] Reuse Flet's prebuilt Android index (`https://pypi.flet.dev`) through
+      droidpy's custom-index path: accept platform-only shared-library wheels
+      (`py3-none-android_24_*`), read `Requires-Dist` from custom-index wheel
+      `METADATA` during preflight, and prefer the highest wheel build tag.
+      `numpy 2.5.4` plus `flet-libcpp-shared` resolved from the Flet index and
+      passed arm64-v8a device and x86_64 API 36 emulator runs (linalg/FFT plus
+      preloaded `libc++_shared.so`); `pillow 13.0.0` resolves its four
+      `flet-lib*` dependencies. See `docs/wheel-recipes.md`.
+    - [ ] `greenlet` (available on the Flet index for `cp314`/`android_24`;
+      not yet runtime-tested in a droidpy payload).
 - [x] Extend `scripts`/workflows so `wheel-farm` builds all recipes for
       CPython 3.14 on `x86_64` and `arm64-v8a` sequentially and uploads
       wheels per ABI (`scripts/ci-wheel-farm.sh`, `max-parallel: 1`).
@@ -242,7 +252,7 @@ Huawei DIO-AN00 (Android 12, API 31) and logged
 the x86_64 debug AAR (9,692,392 B) / APK (19,122,775 B) ran on the API 36
 `notes_test` emulator (`cp314-x86_64-ab9de85410f3`) and also produced a
 debug Python traceback (`SCAFFOLD_RESULT: FAIL ValueError: name is required`)
-and UI diagnostics card. Offline suite: 187 passed, 5 skipped.
+and UI diagnostics card. Offline suite: 192 passed, 5 skipped.
 
 ## P3 - Platform extras and background reliability
 

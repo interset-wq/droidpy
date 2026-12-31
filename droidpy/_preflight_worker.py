@@ -15,8 +15,10 @@ import gzip
 import hashlib
 import html
 import json
+import os
 import re
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -75,6 +77,7 @@ def parse_wheel_filename(filename: str) -> dict | None:
         "filename": filename,
         "name": parts[0],
         "version": parts[1],
+        "build": parts[2] if len(parts) >= 6 else None,
         "python": parts[-3].split("."),
         "abi": parts[-2].split("."),
         "platform": parts[-1].split("."),
@@ -102,9 +105,23 @@ def wheel_supports(wheel: dict, python_version: str, abi: str, min_sdk: int) -> 
     for py_tag in wheel["python"]:
         for abi_tag in wheel["abi"]:
             for plat_tag in wheel["platform"]:
-                if abi_tag == "none" and plat_tag == "any" and _pure_python_tag_ok(py_tag, python_version):
-                    return "pure"
                 if abi_tag == "none":
+                    if plat_tag == "any":
+                        if _pure_python_tag_ok(py_tag, python_version):
+                            return "pure"
+                        continue
+                    # Platform-specific data/shared-library wheels such as
+                    # Flet's flet-lib*.whl are tagged py3-none-android_24_*.
+                    match = re.match(r"^android_(\d+)_(.+)$", plat_tag)
+                    if not match:
+                        continue
+                    api, plat_abi = int(match.group(1)), match.group(2)
+                    if (
+                        api <= min_sdk
+                        and plat_abi == platform_abi
+                        and _pure_python_tag_ok(py_tag, python_version)
+                    ):
+                        return "android"
                     continue
                 match = re.match(r"^android_(\d+)_(.+)$", plat_tag)
                 if not match:
@@ -133,6 +150,86 @@ def local_wheel_requires_dist(path: str) -> list[str]:
             return [str(value) for value in message.get_all("Requires-Dist", [])]
     except (OSError, zipfile.BadZipFile):
         return []
+
+
+def wheel_requires_dist_from_url(
+    url: str,
+    cache_dir: str | Path | None,
+    expected_sha256: str | None = None,
+) -> list[str] | None:
+    """Read Requires-Dist from a wheel URL and cache only the metadata list.
+
+    Custom indexes such as pypi.flet.dev add platform support packages to the
+    wheel's own METADATA (not to PyPI's project metadata), so dependency
+    resolution must inspect the selected wheel when it comes from an index.
+    """
+    parsed = urlsplit(url)
+    key = expected_sha256 or hashlib.sha256(url.encode("utf-8")).hexdigest()
+    cache_path: Path | None = None
+    if cache_dir:
+        cache_path = Path(cache_dir) / "wheel-meta" / (key + ".json")
+        if cache_path.is_file():
+            try:
+                cached = json.loads(cache_path.read_text(encoding="utf-8"))
+                if isinstance(cached, dict) and isinstance(cached.get("requires_dist"), list):
+                    return [str(item) for item in cached["requires_dist"]]
+            except (OSError, ValueError):
+                pass
+    temp_path: Path | None = None
+    try:
+        if parsed.scheme == "file":
+            wheel_path = Path(unquote(parsed.path))
+            if not wheel_path.is_file():
+                return None
+            requires_dist = local_wheel_requires_dist(str(wheel_path))
+        elif parsed.scheme in ("http", "https"):
+            cache_root = Path(cache_dir) if cache_dir else Path(tempfile.gettempdir())
+            cache_root.mkdir(parents=True, exist_ok=True)
+            fd, name = tempfile.mkstemp(prefix="droidpy-wheel-", suffix=".whl", dir=cache_root)
+            os.close(fd)
+            temp_path = Path(name)
+            request = urllib.request.Request(
+                url,
+                headers={"User-Agent": "droidpy-preflight/0.1 (+https://github.com/)"},
+            )
+            with urllib.request.urlopen(request, timeout=120) as response, temp_path.open(
+                "wb"
+            ) as output:
+                while True:
+                    chunk = response.read(65536)
+                    if not chunk:
+                        break
+                    output.write(chunk)
+            if expected_sha256:
+                digest = hashlib.sha256()
+                with temp_path.open("rb") as handle:
+                    while True:
+                        chunk = handle.read(1 << 20)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+                if digest.hexdigest() != expected_sha256:
+                    return None
+            requires_dist = local_wheel_requires_dist(str(temp_path))
+        else:
+            return None
+    except (OSError, ValueError, urllib.error.URLError):
+        return None
+    finally:
+        if temp_path is not None:
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+    if cache_path is not None:
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(
+                json.dumps({"requires_dist": list(requires_dist)}), encoding="utf-8"
+            )
+        except OSError:
+            pass
+    return list(requires_dist)
 
 
 def marker_environment(python_version: str, abi: str) -> dict:
@@ -217,12 +314,28 @@ class Fetcher:
 # ---------------------------------------------------------------------------
 
 
+def _html_attr(attrs: str, name: str) -> str | None:
+    match = re.search(
+        r"\b" + re.escape(name) + r"\s*=\s*(?:\"([^\"]*)\"|'([^']*)')",
+        attrs,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    value = match.group(1) if match.group(1) is not None else match.group(2)
+    return html.unescape(value)
+
+
 def parse_simple_index_entries(html_text: str, base_url: str) -> list[dict]:
     """Parse a PEP 503 page into wheel entries with URLs and optional hashes."""
     entries: list[dict] = []
-    pattern = re.compile(r'<a\s+[^>]*href\s*=\s*"([^"]+)"[^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
+    pattern = re.compile(r"<a\s+([^>]*)>(.*?)</a>", re.IGNORECASE | re.DOTALL)
     for match in pattern.finditer(html_text):
-        href = html.unescape(match.group(1)).strip()
+        attrs = match.group(1)
+        href_value = _html_attr(attrs, "href")
+        if not href_value:
+            continue
+        href = href_value.strip()
         path_name = unquote(urlsplit(href).path.rsplit("/", 1)[-1])
         text = html.unescape(re.sub(r"<[^>]+>", "", match.group(2))).strip()
         filename = path_name if path_name.endswith(".whl") else text
@@ -239,6 +352,7 @@ def parse_simple_index_entries(html_text: str, base_url: str) -> list[dict]:
                 "filename": filename,
                 "url": urljoin(base_url, href),
                 "sha256": sha256,
+                "requires_python": _html_attr(attrs, "data-requires-python"),
             }
         )
     return entries
@@ -274,6 +388,18 @@ def _read_requirement_lines(path: Path, warnings: list[str]) -> list[str]:
             continue
         lines.append(line)
     return lines
+
+
+def _wheel_build_sort_key(wheel: dict) -> tuple[int, str]:
+    tags = wheel.get("tags") or {}
+    build = str(tags.get("build") or "")
+    digits = ""
+    for char in build:
+        if char.isdigit():
+            digits += char
+        else:
+            break
+    return (int(digits) if digits else -1, build)
 
 
 def resolve(request: dict, fetcher: Fetcher) -> dict:
@@ -454,6 +580,8 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
                     version = Version(tags["version"])
                 except InvalidVersion:
                     continue
+                if not requires_python_ok(entry.get("requires_python")):
+                    continue
                 files.append(
                     {
                         "kind": "wheel",
@@ -531,6 +659,7 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
                 continue
             entries = grouped[version]
             wheels = [entry for entry in entries if entry["kind"] == "wheel"]
+            wheels.sort(key=_wheel_build_sort_key, reverse=True)
             pure = next(
                 (
                     wheel
@@ -771,9 +900,27 @@ def resolve(request: dict, fetcher: Fetcher) -> dict:
             if candidate.get("requires_dist") is not None:
                 requires_dist = list(candidate["requires_dist"])
             else:
-                requires_dist = get_requires_dist(
-                    name, str(candidate["version_key"]), candidate["version"]
-                )
+                requires_dist = None
+                if candidate.get("source") in ("index", "mixed") or candidate.get("index_url"):
+                    for wheel in candidate.get("wheels") or []:
+                        wheel_url = wheel.get("url")
+                        if not wheel_url:
+                            continue
+                        fetched = wheel_requires_dist_from_url(
+                            str(wheel_url), cache_dir, wheel.get("sha256")
+                        )
+                        if fetched is not None:
+                            requires_dist = fetched
+                            break
+                if requires_dist is None:
+                    if candidate.get("index_url"):
+                        warnings.append(
+                            f"could not read wheel metadata for {name} "
+                            f"{candidate['version']} from the index; using PyPI metadata"
+                        )
+                    requires_dist = get_requires_dist(
+                        name, str(candidate["version_key"]), candidate["version"]
+                    )
             if requires_dist is None:
                 warnings.append(
                     f"could not fetch dependency metadata for {name} {candidate['version']}; "

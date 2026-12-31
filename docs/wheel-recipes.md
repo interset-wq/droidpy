@@ -314,10 +314,18 @@ bundled_index = true                               # also consult droidpy's shar
   payload (verifying available SHA-256 digests); no Gradle pip plugin is
   involved. Native Android wheels must be provided by a configured index,
   wheelhouse or local `.whl` file because PyPI publishes desktop wheels only.
-- Index pages do not carry `Requires-Dist` metadata; preflight still reads
-  dependency metadata from PyPI for the selected version. A package that exists
-  only in a private index and not on PyPI cannot have its dependencies
-  resolved automatically yet.
+- Index pages do not carry `Requires-Dist` metadata. For wheels selected from
+  a configured index (`index_url`/`extra_index_urls`), preflight downloads the
+  selected wheel once, reads its `METADATA` and caches only the dependency list
+  under `.droidpy/cache/preflight/wheel-meta/`; it falls back to PyPI JSON when
+  that is unavailable. This also picks up platform-only shared-library
+  dependencies added by indexes such as `pypi.flet.dev`.
+- Platform-specific wheels with `abi = none` (for example
+  `flet_libjpeg-3.2.1-1-py3-none-android_24_arm64_v8a.whl`) are accepted as
+  native Android wheels, and `droidpy wheel verify` accepts shared-library-only
+  wheels without requiring a `PyInit_*` symbol. When the same version has
+  several build tags, preflight prefers the highest build tag (for example
+  `...-11-...` over `...-4-...`).
 - Generating the index also writes `licenses.json` and `NOTICE` in the index
   root from each wheel's `METADATA`. GPL/AGPL classifiers or SPDX terms abort
   index generation with an error.
@@ -325,6 +333,88 @@ bundled_index = true                               # also consult droidpy's shar
   recipes through `scripts/ci-wheel-farm.sh` (empty recipe input), builds one
   ABI at a time per matrix job, uploads wheels, and deploys the generated
   index to GitHub Pages when `DROIDPY_DEPLOY_PAGES=true`.
+
+## Reusing prebuilt wheels from pypi.flet.dev
+
+Flet publishes prebuilt CPython 3.12/3.13/3.14 Android and iOS binary wheels
+for 100+ packages (numpy, pillow, pandas, scipy, cryptography, pydantic-core,
+aiohttp and others) at `https://pypi.flet.dev`, with a root PEP 503 layout
+(`https://pypi.flet.dev/<project>/`, no `/simple/`). droidpy's custom-index
+loader appends `/<project>/`, so it can consume the index directly:
+
+```toml
+[python]
+index_url = "https://pypi.flet.dev"
+requirements = ["numpy==2.5.4"]
+```
+
+Pure Python dependencies still resolve from PyPI (and the configured indexes)
+as usual. Binary wheels from Flet are `cp314-cp314-android_24_arm64_v8a` /
+`..._x86_64`, with CPython 3.14 ABI-compatible extension modules linking
+`libpython3.14.so`; pinned wheels and metadata digests are verified by
+preflight/packaging like any other index wheel.
+
+Native libraries needed by Flet extensions are published as separate
+`py3-none-android_24_*` packages and pulled in automatically by their wheel
+`Requires-Dist`, for example:
+
+- `numpy` -> `flet-libcpp-shared` (`opt/lib/libc++_shared.so`, needed by the
+  C++ parts of numpy);
+- `pillow` -> `flet-libjpeg`, `flet-libfreetype`, `flet-libwebp`,
+  `flet-libtiff` (each ships `opt/lib/lib*.so`).
+
+droidpy packages those shared libraries into `jniLibs` with the existing
+namespaced `libdroidpy_dep_<core>__<library>.so` naming and preloads them with
+`RTLD_GLOBAL` before importing extensions, so the Flet support wheels work
+without extra configuration. `flet-lib*` wheels carry SPDX
+`License-Expression` metadata; `NOTICE`/`licenses.json` include them and
+GPL/AGPL terms are still rejected.
+
+Practical notes:
+
+- Pin versions (`numpy==2.5.4`, `pillow==13.0.0`); Flet may publish several
+  wheel builds (`-1`, `-4`, `-11`) for one version. droidpy selects the
+  highest build tag for the requested version. Some rebuilds fix metadata
+  (for example the older `flet-libcpp-shared` build lacked a license field);
+  prefer current builds and audit `NOTICE` when mirroring a wheel.
+- The Flet index is a third-party prebuilt binary source (`mobile-forge`); for
+  reproducibility/trust-sensitive releases, copy the selected audited wheels
+  into your own PEP 503 index (`droidpy wheel index`) or local wheelhouse and
+  keep the exact hashes. Flet's own docs note that F-Droid does not trust the
+  index.
+- Only Android API 24+ wheels for `arm64-v8a`/`x86_64` and CPython `cp3XX`
+  matching the target are selected; iOS, armeabi-v7a and x86 wheels are
+  ignored by preflight.
+- Not every PyPI package has a Flet wheel; packages missing from the index
+  still need a local recipe or wheelhouse.
+
+Verified 2026-12-31 (arm64 device and x86_64 emulator; see
+`tests/test_preflight.py` and `tests/test_wheel.py` for offline coverage):
+
+- `droidpy wheel verify` accepted Flet's `aiohttp 3.14.5`, `cffi 2.1.1`,
+  `cryptography 48.0.0`, `numpy 2.5.4`, `pydantic-core 2.50.4` cp314 wheels
+  for both ABIs (correct tag, 16 KB pages, allowed dependencies).
+- `droidpy preflight` resolved `numpy==2.5.4` plus `flet-libcpp-shared`
+  27.3.13750724 from `index_url = "https://pypi.flet.dev"` and resolved
+  `pillow==13.0.0` plus `flet-libjpeg/freetype/webp/tiff`.
+- The scaffolded Compose probe with `numpy==2.5.4` from Flet built an
+  arm64-v8a release AAR (16,859,174 B) / APK (23,260,255 B) and ran on the
+  Huawei DIO-AN00 (Android 12): `SCAFFOLD_RESULT: PASS greeting=Hello, droidpy!
+  numpy=2.5.4 det=1.000 fft0=10.0`, with `libc++_shared.so` preloaded from
+  `libdroidpy_dep_scaffold_demo__libc++_shared.so` and numpy's nested extension
+  modules loaded. The payload's `NOTICE` metadata recorded
+  `flet-libcpp-shared 27.3.13750724` as `Apache-2.0 WITH LLVM-exception` and
+  `numpy 2.5.4` as `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`.
+- The same probe built an x86_64 debug AAR (18,497,110 B) / APK (28,575,016 B)
+  and ran on the x86_64 API 36 `notes_test` emulator: `SCAFFOLD_RESULT: PASS
+  greeting=Hello, droidpy! numpy=2.5.4 det=1.000 fft0=10.0` with payload
+  `cp314-x86_64-e691b63973c6`, wheel `flet_libcpp_shared-27.3.13750724-11-py3-none-android_24_x86_64.whl`
+  and `libc++_shared.so` preloaded.
+- `numpy 2.5.4`'s only external shared library is `libc++_shared.so` (no
+  external BLAS shared library is needed; the wheel includes `lapack_lite`),
+  so it is usable without an OpenBLAS recipe. `greenlet 3.5.6` and `pillow
+  13.0.0` are also published for `cp314-cp314-android_24_*` on Flet's index;
+  only pillow's dependency resolution has been checked so far.
 
 ## Verification (2026-12-30)
 

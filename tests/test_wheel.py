@@ -454,6 +454,35 @@ class WheelVerifyTests(unittest.TestCase):
             report = verify_wheel(path, python_version="3.14", abis=["x86_64"])
             self.assertFalse(report["ok"])
 
+    def test_platform_shared_library_wheel_is_accepted(self) -> None:
+        with zipfile.ZipFile(REAL_ORJSON_X86) as source:
+            member = next(name for name in source.namelist() if name.endswith(".so"))
+            elf_payload = source.read(member)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "flet_libdemo-1.0-1-py3-none-android_24_x86_64.whl"
+            dist = "flet_libdemo-1.0.dist-info"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr(f"{dist}/METADATA", "Metadata-Version: 2.1\nName: flet-libdemo\nVersion: 1.0\n")
+                archive.writestr(
+                    f"{dist}/WHEEL",
+                    "Wheel-Version: 1.0\nRoot-Is-Purelib: false\nTag: py3-none-android_24_x86_64\n",
+                )
+                archive.writestr(f"{dist}/RECORD", "")
+                archive.writestr("opt/lib/libdemo.so", elf_payload)
+            report = verify_wheel(path, python_version="3.14", abis=["x86_64"], min_sdk=24)
+            self.assertTrue(report["ok"], report["errors"])
+            self.assertFalse(report["pure"])
+            self.assertEqual([entry["path"] for entry in report["files"]], ["opt/lib/libdemo.so"])
+            wrong_py_path = Path(tmp) / "flet_libdemo-1.0-1-py310-none-android_24_x86_64.whl"
+            wrong_py_path.write_bytes(path.read_bytes())
+            wrong_py = verify_wheel(
+                wrong_py_path, python_version="3.14", abis=["x86_64"], min_sdk=24
+            )
+            self.assertFalse(wrong_py["ok"])
+            self.assertTrue(
+                any("do not match Python 3.14" in error for error in wrong_py["errors"])
+            )
+
 
 class WheelCliTests(unittest.TestCase):
     def _run(self, *args: str) -> subprocess.CompletedProcess[str]:

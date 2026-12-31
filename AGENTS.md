@@ -31,7 +31,7 @@ Run commands from the repository root unless noted. For a checkout without an
 editable install, prefix Python CLI calls with `PYTHONPATH=.`.
 
 ```bash
-# Offline suite (currently 187 passed, 5 skipped; ~30 s)
+# Offline suite (currently 192 passed, 5 skipped; ~30 s)
 python3 -m unittest discover -s tests
 python3 -m unittest tests.test_runtime_loader        # focused test
 

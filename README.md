@@ -206,7 +206,10 @@ Native wheels come from local `.whl` files, a `wheelhouse`, a configured PEP
 503 index, or PyPI. `droidpy wheel build|verify|index` implements the recipes
 in [`recipes/`](recipes/) and writes a self-hosted index; CPython 3.13 and
 3.14 are supported. droidpy never builds wheels from source during `bind`.
-Recipe details and the package compat list are in
+Prebuilt Android wheels from Flet (`https://pypi.flet.dev`, including numpy,
+pillow, pandas, scipy and their `flet-lib*` shared-library packages) can be
+reused directly with `index_url = "https://pypi.flet.dev"`. Recipe details,
+Flet reuse notes and the package compat list are in
 [docs/wheel-recipes.md](docs/wheel-recipes.md).
 
 ## Verified
@@ -214,7 +217,7 @@ Recipe details and the package compat list are in
 Current state (2026-12-31); full logs and historical results are in
 [`ROADMAP.md`](ROADMAP.md).
 
-- Offline test suite: 187 passed, 5 skipped. Live preflight: 16 passed.
+- Offline test suite: 192 passed, 5 skipped. Live preflight: 16 passed.
 - PyPI: `droidpy` 0.2.0 published 2026-12-31 (wheel SHA-256
   `7811d3b64544...`, sdist `b1bbb29fc9ed...`) via the `publish` workflow.
 - arm64 device (Huawei DIO-AN00, Android 12): `hello_core` (typed API,
@@ -239,6 +242,11 @@ Current state (2026-12-31); full logs and historical results are in
   namespaced `libdroidpy_dep_*` library on arm64 and x86_64 and passed with
   `preloaded=1` / `DROIDPY_TEST_RESULT: PASS`; unit tests cover packaging,
   collision rejection and the DT_NEEDED-accepting wheel verifier.
+- Flet prebuilt wheels: `numpy 2.5.4` + `flet-libcpp-shared` resolved from
+  `https://pypi.flet.dev` built a scaffolded Compose probe and passed on the
+  arm64 device and x86_64 API 36 emulator (`SCAFFOLD_RESULT: PASS
+  greeting=Hello, droidpy! numpy=2.5.4 det=1.000 fft0=10.0`); `pillow 13.0.0`
+  resolves four `flet-lib*` support wheels through preflight.
 - Native wheel recipes: `orjson`, `pydantic-core`, `lxml`, `pillow`, `pyyaml`,
   `regex`, `aiohttp 3.14.5`, `frozenlist 1.8.0`, `multidict 7.3.0`,
   `propcache 0.5.4`, `yarl 1.25.1`, `zstandard 0.26.0` and `cffi 2.1.1` build

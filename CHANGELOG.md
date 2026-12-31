@@ -36,6 +36,15 @@ versions of the examples and apps are independent of the tool version.
   layout and bridge class; `droidpy doctor` runs the same app check when
   `app/build.gradle(.kts)` exists. `docs/scaffolding.md` documents the
   generated API, threading rules and debugging workflow.
+- Reuse prebuilt Android wheels from custom indexes such as Flet
+  (`https://pypi.flet.dev`): platform-only shared-library wheels
+  (`py3-none-android_24_*`, e.g. `flet-libjpeg`, `flet-libcpp-shared`) are
+  accepted by preflight and `wheel verify`; preflight reads `Requires-Dist`
+  from the selected index wheel's `METADATA` so Flet's support packages are
+  resolved automatically; wheel builds are preferred by highest build tag.
+  Verified with `numpy 2.5.4` from Flet on arm64 device and `x86_64` emulator
+  (including `libc++_shared.so` preloading via the existing bundled-library
+  pipeline).
 - Opt-in pure-wheel extraction via `[python] wheel_files = "extract"` (the
   default remains `"zip"`). The payload manifest records the mode, payload ids
   include it, and the runtime atomically unpacks wheels into a versioned
