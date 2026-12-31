@@ -69,6 +69,8 @@ DROIDPY_BUNDLED_INDEX_URL="$PWD/dist/simple" PYTHONPATH=. python3 -m droidpy pre
 - **ASCII/English only** in tracked repository sources and docs (including
   comments): CI rejects CJK text. Communicate with the user in Chinese if
   needed, but never put Chinese in repo files.
+- **Low-frequency `gh` CLI**: use `gh` sparingly, at most 5 `gh` command
+  invocations per minute; batch queries and never poll in tight loops.
 - **One ABI per Android build** (`arm64-v8a` or `x86_64`); never run Gradle or
   Flutter builds in parallel or build multiple architectures at once (~7 GB
   RAM host, OOM risk). Keep low-memory Gradle/Kotlin settings; no fat APKs.
