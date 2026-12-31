@@ -48,3 +48,41 @@ jobs:
           name: hello_core-aar-${{ matrix.abi }}
           path: examples/hello_core/dist/*
           if-no-files-found: error
+
+  kotlin-bindings:
+    name: kotlin bindings compile (x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358 cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Compile generated Kotlin bindings
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/droidpy-kotlin-fixture
+          cp -r tests/fixtures/bindings_demo /tmp/droidpy-kotlin-fixture
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("/tmp/droidpy-kotlin-fixture/droidpy.toml")
+          text = path.read_text(encoding="utf-8")
+          path.write_text(
+              text.replace(
+                  'client_class = "DemoClient"',
+                  'client_class = "DemoClient"\nlanguage = "kotlin"',
+              ),
+              encoding="utf-8",
+          )
+          PY
+          python -m droidpy bind -p /tmp/droidpy-kotlin-fixture --abis x86_64

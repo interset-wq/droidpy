@@ -41,16 +41,18 @@ PYTHONPATH=. python3 -m droidpy bind -p examples/trafilatura_core --abis arm64-v
 - `dist/trafilatura_core-0.1.0-android.aar`
 - `dist/trafilatura_core-0.1.0-android.json`
 
-The generated Java classes live in
-`io.github.intersetwq.droidpy.trafilaturacore`:
+The project sets `[bind] language = "kotlin"`, so the generated Kotlin
+classes live in `io.github.intersetwq.droidpy.trafilaturacore`:
 
-- `TrafilaturaCore` (`start(context, dataDir, token) -> int`, `stop()`,
-  `version()`) for service mode;
-- `ReadClient` (`initialize(context)`, synchronous `extract(url)`,
-  `extractHtml(html, url)`, async `extractAsync`/`extractHtmlAsync`);
-- `Article` dataclass POJO (`getUrl`, `getTitle`, `getAuthor`, `getDate`,
-  `getSitename`, `getExcerpt`, `getLanguage`, `getTags`, `getText`) and
-  `DroidpyException`.
+- `TrafilaturaCore` (generated Java service bridge: `start(context, dataDir,
+  token) -> int`, `stop()`, `version()`) for service mode;
+- `ReadClient` Kotlin object (`initialize(context)`, `isInitialized()`,
+  synchronous `extract(url)`, `extractHtml(html, url)`,
+  `CompletableFuture` `extractAsync`/`extractHtmlAsync` and `suspend fun`
+  `extractAwait`/`extractHtmlAwait`);
+- `Article` Kotlin `data class` (`url`, `title`, `author`, `date`, `sitename`,
+  `excerpt`, `language`, `tags`, `text`) and `DroidpyException` with
+  `pythonType`, `pythonMessage` and `pythonTraceback` properties.
 
 `[android.extras]` enables `files`, so the AAR also contains `DroidpyFiles`
 and `DroidpyFileProvider`.
@@ -95,6 +97,12 @@ bad URL (`ftp:`, missing host, control characters) or oversized input ->
   service startup stays cheap.
 
 ## Verified
+
+Verified on 2026-12-31 with Kotlin bindings: the arm64 release AAR
+(14,423,945 B) and ReadLater release APK (20,826,429 B) built, installed and
+ran the offline sample through `ReadClient.extractHtmlAwait` on the Huawei
+DIO-AN00 (Android 12), logging `READLATER_SAMPLE_RESULT: PASS
+title=The Quiet Craft of Reading on Paper chars=1959`.
 
 Verified on 2026-12-30 with the 0.2.0 self-hosted runtime (CPython 3.14.8):
 

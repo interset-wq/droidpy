@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT))
 from droidpy.config import load_config  # noqa: E402
 from droidpy.templates import (  # noqa: E402
     groovy_str,
+    render_root_build_gradle,
     render_bridge_java,
     render_cmake_lists,
     render_module_build_gradle,
@@ -76,6 +77,16 @@ class BridgeTemplateTests(unittest.TestCase):
         self.assertIn("version '3.22.1'", gradle)
         self.assertNotIn("pip {", gradle)
 
+    def test_kotlin_bindings_use_agp_builtin_kotlin(self) -> None:
+        gradle = render_module_build_gradle(
+            self.config,
+            {"arm64-v8a": "/prefix/arm", "x86_64": "/prefix/x64"},
+            kotlin=True,
+        )
+        self.assertIn("id 'com.android.library'", gradle)
+        self.assertNotIn("org.jetbrains.kotlin", gradle)
+        self.assertNotIn("com.chaquo", gradle)
+
     def test_feature_gradle_uses_compile_only_runtime(self) -> None:
         info = {
             "core_id": "hello_core",
@@ -107,6 +118,11 @@ class BridgeTemplateTests(unittest.TestCase):
 
     def test_groovy_escaping(self) -> None:
         self.assertEqual(groovy_str("a'b\\c"), "'a\\'b\\\\c'")
+
+    def test_root_build_gradle_kotlin_stays_single_plugin(self) -> None:
+        gradle = render_root_build_gradle(kotlin=True)
+        self.assertIn("com.android.library", gradle)
+        self.assertNotIn("org.jetbrains.kotlin", gradle)
 
     def test_settings_include_module(self) -> None:
         settings = render_settings_gradle()

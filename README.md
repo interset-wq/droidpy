@@ -132,7 +132,9 @@ HelloCore.stop()
 ```
 
 When `[bind]` exports are configured, the same AAR also provides a typed
-direct-call client (no HTTP or JSON):
+direct-call client (no HTTP or JSON). Set `[bind] language = "kotlin"` (or
+`"both"`) for idiomatic Kotlin bindings with `suspend fun` wrappers,
+`data class` POJOs, `AutoCloseable` handles and lambda callbacks:
 
 ```kotlin
 import io.github.intersetwq.droidpy.hellocore.HelloClient

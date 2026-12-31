@@ -226,6 +226,25 @@ class ConfigTests(unittest.TestCase):
             config = load_config(root)
             self.assertEqual(config.bind.exports, ("pkg.api.ping",))
             self.assertEqual(config.bind_client_class, "PkgClient")
+            self.assertEqual(config.bind.language, "java")
+
+            (root / "droidpy.toml").write_text(
+                base + '[bind]\nexports = ["pkg.api.ping"]\nlanguage = "kotlin"\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(load_config(root).bind.language, "kotlin")
+            (root / "droidpy.toml").write_text(
+                base + '[bind]\nexports = ["pkg.api.ping"]\nlanguage = "both"\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(load_config(root).bind.language, "both")
+            (root / "droidpy.toml").write_text(
+                base + '[bind]\nexports = ["pkg.api.ping"]\nlanguage = "swift"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(root)
+            self.assertIn("language must be", str(ctx.exception))
 
             (root / "droidpy.toml").write_text(
                 base + '[bind]\nexports = ["not-dotted"]\n', encoding="utf-8"

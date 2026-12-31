@@ -56,6 +56,10 @@ _PYTHON_RUNTIME_FILENAME = "_droidpy_runtime.py"
 def java_str_for_codegen(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
+
+def kotlin_str_for_codegen(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
+
 _JAVA_KEYWORDS = {
     "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char",
     "class", "const", "continue", "default", "do", "double", "else", "enum",
@@ -121,6 +125,7 @@ class FieldModel:
     getter: str
     type: TypeRef
     location: str
+    kotlin_default: str | None = None
 
 
 @dataclass(frozen=True)
@@ -244,6 +249,44 @@ def _decorator_name(node: ast.expr) -> str | None:
 
 def _is_dataclass(node: ast.ClassDef) -> bool:
     return any(_decorator_name(item) == "dataclass" for item in node.decorator_list)
+
+
+def _kotlin_literal(value: ast.expr) -> str | None:
+    if isinstance(value, ast.Constant):
+        item = value.value
+        if item is None:
+            return "null"
+        if isinstance(item, bool):
+            return "true" if item else "false"
+        if isinstance(item, int):
+            return f"{item}L"
+        if isinstance(item, float):
+            return repr(item)
+        if isinstance(item, str):
+            return kotlin_str_for_codegen(item)
+        return None
+    if isinstance(value, ast.UnaryOp) and isinstance(value.op, ast.USub):
+        inner = _kotlin_literal(value.operand)
+        if inner is not None and inner[0] in "0123456789":
+            return "-" + inner
+        return None
+    if isinstance(value, (ast.List, ast.Tuple)):
+        parts = [_kotlin_literal(item) for item in value.elts]
+        if any(part is None for part in parts):
+            return None
+        return "listOf(" + ", ".join(part for part in parts if part is not None) + ")"
+    if isinstance(value, ast.Dict):
+        parts = []
+        for key, item in zip(value.keys, value.values):
+            if key is None:
+                return None
+            k = _kotlin_literal(key)
+            v = _kotlin_literal(item)
+            if k is None or v is None:
+                return None
+            parts.append(f"{k} to {v}")
+        return "mapOf(" + ", ".join(parts) + ")"
+    return None
 
 
 def _enum_base(node: ast.ClassDef) -> str | None:
@@ -670,6 +713,13 @@ class _Parser:
                         module.path, item.lineno, f"dataclass field '{field_name}' collides on Java method {getter}"
                     )
                 seen_java.add(getter)
+                kotlin_default = _kotlin_literal(item.value) if item.value is not None else None
+                if kotlin_default is None and field_type.kind == "optional":
+                    kotlin_default = "null"
+                elif kotlin_default is None and field_type.kind == "list":
+                    kotlin_default = "emptyList()"
+                elif kotlin_default is None and field_type.kind == "dict":
+                    kotlin_default = "emptyMap()"
                 fields.append(
                     FieldModel(
                         python_name=field_name,
@@ -677,6 +727,7 @@ class _Parser:
                         getter=getter,
                         type=field_type,
                         location=self._loc(module.path, item.lineno),
+                        kotlin_default=kotlin_default,
                     )
                 )
         finally:
@@ -2199,18 +2250,29 @@ final class DroidpyRuntime {{
 """
 
 
+def parse_bindings(config: ProjectConfig) -> BindingModel:
+    """Parse ``[bind]`` exports into a validated binding model."""
+    return _Parser(config).parse_exports(config.bind.exports)
+
+
 def generate_bindings(
     config: ProjectConfig,
     shared_runtime: dict | None = None,
     runtime: str = "droidpy",
 ) -> dict[str, str]:
-    """Parse ``[bind]`` exports and return generated Java files keyed by filename."""
+    """Generate Java or Kotlin binding files for ``[bind]`` exports."""
     if runtime not in ("droidpy", "jni"):
         raise ValueError(f"unsupported bindings runtime: {runtime}")
     if not config.bind.exports:
         return {}
-    parser = _Parser(config)
-    model = parser.parse_exports(config.bind.exports)
+    if config.bind.language in ("kotlin", "both"):
+        from .kotlin_bindings import generate_kotlin_bindings
+    else:
+        generate_kotlin_bindings = None  # type: ignore[assignment]
+    if config.bind.language == "kotlin":
+        assert generate_kotlin_bindings is not None
+        return generate_kotlin_bindings(config, shared_runtime=shared_runtime, runtime=runtime)
+    model = parse_bindings(config)
     namespace = config.android.namespace
     files: dict[str, str] = {
         "DroidpyRuntime.java": _render_runtime_jni(
@@ -2236,4 +2298,9 @@ def generate_bindings(
             source,
         )
         converted[name] = source
+    if config.bind.language == "both":
+        assert generate_kotlin_bindings is not None
+        converted.update(
+            generate_kotlin_bindings(config, shared_runtime=shared_runtime, runtime=runtime)
+        )
     return converted

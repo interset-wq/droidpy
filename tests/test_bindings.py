@@ -8,6 +8,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from dataclasses import replace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -23,6 +24,7 @@ from droidpy.config import load_config  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "bindings_demo"
 GOLDEN = ROOT / "tests" / "golden" / "bindings_demo"
+GOLDEN_KOTLIN = ROOT / "tests" / "golden" / "bindings_demo_kotlin"
 HELLO = ROOT / "examples" / "hello_core"
 
 SERVICE_STUB = """
@@ -58,6 +60,63 @@ class GoldenBindingsTests(unittest.TestCase):
                     )
                 )
                 self.fail(f"{name} differs from golden output:\n{diff}")
+
+    def test_golden_kotlin_output(self) -> None:
+        base = load_config(FIXTURE)
+        config = replace(base, bind=replace(base.bind, language="kotlin"))
+        generated = generate_bindings(config)
+        expected_files = sorted(path.name for path in GOLDEN_KOTLIN.glob("*.kt"))
+        self.assertEqual(sorted(generated), expected_files)
+        for name in expected_files:
+            expected = (GOLDEN_KOTLIN / name).read_text(encoding="utf-8")
+            if generated[name] != expected:
+                diff = "\n".join(
+                    difflib.unified_diff(
+                        expected.splitlines(),
+                        generated[name].splitlines(),
+                        fromfile=f"golden/{name}",
+                        tofile=f"generated/{name}",
+                        lineterm="",
+                    )
+                )
+                self.fail(f"{name} differs from Kotlin golden output:\n{diff}")
+        client = generated["DemoClient.kt"]
+        for fragment in (
+            "object DemoClient",
+            "@JvmStatic",
+            "fun makeItem(",
+            "suspend fun makeItemAwait(",
+            "CompletableFuture<Item>",
+            "DroidpyScope.open().use {",
+            "DroidpyException.from(e, \"demo.api.make_item\")",
+        ):
+            self.assertIn(fragment, client)
+        self.assertIn("data class Item(", generated["Item.kt"])
+        self.assertIn("val labels: List<String> = emptyList()", generated["Item.kt"])
+        self.assertIn("class Store : AutoCloseable", generated["Store.kt"])
+        self.assertIn("suspend fun addAwait(", generated["Store.kt"])
+        self.assertIn("val size: Long", generated["Store.kt"])
+        self.assertIn("var label: String", generated["Store.kt"])
+        self.assertIn("fun interface TickCallback", generated["TickCallback.kt"])
+        self.assertIn("fun call(arg0: Long, arg1: String): Boolean", generated["TickCallback.kt"])
+        exception = generated["DroidpyException.kt"]
+        for fragment in (
+            "class DroidpyException",
+            "val pythonType: String",
+            "val pythonMessage: String",
+            "val pythonTraceback: String",
+        ):
+            self.assertIn(fragment, exception)
+
+    def test_both_language_generates_java_and_kotlin_subpackage(self) -> None:
+        base = load_config(FIXTURE)
+        config = replace(base, bind=replace(base.bind, language="both"))
+        generated = generate_bindings(config)
+        self.assertIn("DemoClient.java", generated)
+        self.assertIn("DemoClient.kt", generated)
+        self.assertIn("package io.droidpy.demo.kt", generated["DemoClient.kt"])
+        self.assertIn("package io.droidpy.demo.kt", generated["Item.kt"])
+        self.assertIn("package io.droidpy.demo;", generated["DemoClient.java"])
 
     def test_hello_core_generates_typed_client(self) -> None:
         config = load_config(HELLO)

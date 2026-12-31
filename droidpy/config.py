@@ -36,6 +36,7 @@ class ServiceConfig:
 class BindConfig:
     exports: tuple[str, ...] = ()
     client_class: str | None = None
+    language: str = "java"
 
 
 @dataclass(frozen=True)
@@ -309,6 +310,9 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
         not isinstance(bind_client_class, str) or not _CLASS_RE.match(bind_client_class)
     ):
         raise ConfigError("[bind] client_class must be an UpperCamelCase Java class name")
+    bind_language = bind_table.get("language", "java")
+    if bind_language not in ("java", "kotlin", "both"):
+        raise ConfigError('[bind] language must be "java", "kotlin" or "both"')
 
     service_table = _require_table(data, "service", optional=True)
     service = ServiceConfig(
@@ -396,7 +400,11 @@ def load_config(project_dir: str | Path) -> ProjectConfig:
         extra_index_urls=extra_index_urls,
         bundled_index=bundled_index,
         wheel_files=wheel_files,
-        bind=BindConfig(exports=tuple(exports), client_class=bind_client_class),
+        bind=BindConfig(
+            exports=tuple(exports),
+            client_class=bind_client_class,
+            language=bind_language,
+        ),
         android=AndroidConfig(
             namespace=namespace,
             java_class=java_class,

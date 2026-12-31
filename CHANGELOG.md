@@ -7,6 +7,18 @@ versions of the examples and apps are independent of the tool version.
 
 ### Added
 
+- Kotlin-first typed bindings via `[bind] language = "java" | "kotlin" |
+  "both"` (default `"java"`). `kotlin` emits Kotlin `object` clients with
+  `suspend fun <name>Await(...)` wrappers alongside `CompletableFuture`
+  `*Async` methods, `data class` POJOs with nullable types and defaults,
+  `AutoCloseable` class handles, `fun interface` callback lambdas, and
+  `DroidpyException` with `pythonType`/`pythonMessage`/`pythonTraceback`
+  properties. `both` keeps the Java API and adds the Kotlin API in the
+  `<namespace>.kt` subpackage. Generated projects rely on AGP 9 built-in
+  Kotlin compilation and keep `com.android.library` as the only plugin.
+  Golden Kotlin tests and a `build-aar` Kotlin compile job cover the output;
+  `examples/trafilatura_core` and `apps/readlater` now use the generated
+  Kotlin client and suspend extraction calls.
 - Opt-in pure-wheel extraction via `[python] wheel_files = "extract"` (the
   default remains `"zip"`). The payload manifest records the mode, payload ids
   include it, and the runtime atomically unpacks wheels into a versioned

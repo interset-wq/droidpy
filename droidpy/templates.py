@@ -46,7 +46,8 @@ include ':droidpy-core'
 """
 
 
-def render_root_build_gradle() -> str:
+def render_root_build_gradle(*, kotlin: bool = False) -> str:
+    del kotlin  # AGP 9 provides built-in Kotlin compilation for .kt sources.
     return f"""\
 plugins {{
     id 'com.android.library' version {groovy_str(ANDROID_GRADLE_PLUGIN_VERSION)} apply false
@@ -62,6 +63,7 @@ def render_module_build_gradle(
     shared_runtime: dict | None = None,
     ndk_version: str | None = None,
     cmake_version: str = "3.22.1",
+    kotlin: bool = False,
 ) -> str:
     android = config.android
     abis = ", ".join(groovy_str(abi) for abi in android.abis)
@@ -94,6 +96,8 @@ def render_module_build_gradle(
             f"    compileOnly files({runtime_aar})\n"
             "}\n"
         )
+    del kotlin  # AGP 9 built-in Kotlin handles src/main/kotlin without a plugin.
+    kotlin_block = ""
     return f"""\
 plugins {{
     id 'com.android.library'
@@ -117,7 +121,7 @@ android {{
     }}
 {native_block}}}
 
-{dependencies_block}"""
+{kotlin_block}{dependencies_block}"""
 
 
 def render_consumer_rules(namespace: str) -> str:

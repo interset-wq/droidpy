@@ -17,6 +17,7 @@ exports = [
   "hello_core.api.fail_demo",
 ]
 client_class = "HelloClient"
+language = "java"            # "java" (default), "kotlin" or "both"
 ```
 
 - `exports` lists `<module>.<function-or-class>` entry points. The module path
@@ -165,6 +166,53 @@ Both modes live in the same AAR and share one Python runtime.
 - You can use both: the examples use the HTTP contract for the existing
   service paths and the typed client for direct CRUD/callback paths.
 
+## Kotlin bindings
+
+Set `language = "kotlin"` to generate Kotlin-only bindings in the configured
+Android namespace, or `language = "both"` to keep the Java API and add the
+Kotlin API in the `<namespace>.kt` subpackage. The default remains `"java"`.
+AGP 9's built-in Kotlin compilation handles `src/main/kotlin`; generated
+Gradle projects still apply only `com.android.library` and need no extra
+Kotlin Gradle plugin.
+
+Kotlin output is idiomatic and does not wrap the generated Java classes:
+
+- The typed client is a Kotlin `object` (`HelloClient`) with `@JvmStatic`
+  methods, synchronous calls (`greet`), `CompletableFuture` wrappers
+  (`greetAsync`) and `suspend fun` wrappers (`greetAwait`).
+- Dataclasses become `data class` types with nullable Kotlin types
+  (`String?`, `Item?`), read-only `List`/`Map` types and default arguments
+  for Python defaults, optional fields, empty lists and empty maps.
+- Bound Python classes become Kotlin classes implementing `AutoCloseable`
+  with constructors, methods, properties (`val size`, `var label`), async and
+  suspend wrappers, and deterministic `use { }` support.
+- `Callable` parameters/returns become `fun interface` types whose single
+  `call` method accepts Kotlin lambdas.
+- `DroidpyException` becomes a Kotlin exception with `pythonType`,
+  `pythonMessage` and `pythonTraceback` properties (in addition to the Java
+  getters for Java callers).
+
+| Python annotation | Kotlin type |
+| --- | --- |
+| `None` (return only) | `Unit` |
+| `bool` | `Boolean` |
+| `int` | `Long` |
+| `float` | `Double` |
+| `str` | `String` |
+| `bytes` | `ByteArray` |
+| `list[T]` | `List<T>` |
+| `dict[str, T]` | `Map<String, T>` |
+| `Optional[T]` | `T?` |
+| `@dataclass` class | `data class` |
+| `enum` class | `enum class` |
+| exported regular class | class implementing `AutoCloseable` |
+| `Callable[[...], R]` | `fun interface` (Kotlin lambdas work) |
+
+The golden fixture covers the Kotlin output in
+`tests/golden/bindings_demo_kotlin`, and `apps/readlater` consumes the
+Kotlin-generated `ReadClient` (including `extractAwait`/`extractHtmlAwait`
+suspend calls) from `examples/trafilatura_core`.
+
 ## Limits
 
 The following are rejected at bind time with file/line errors:
@@ -209,6 +257,16 @@ Verified on 2026-12-30 with the `hello_core` example and
   fixture: dataclass/enum/list/map/bytes/Optional conversions, callbacks in
   both directions, `CompletableFuture` wrappers, exception mapping, handle
   properties, leak report, idempotent close and use-after-close rejection.
-- Not compiled/verified in this pass: Kotlin-specific snippets (the consumer
-  is Java); binding constructs outside the supported subset above; concurrent
-  use of the same Python object without its own synchronization.
+- Kotlin bindings (2026-12-31): the golden Kotlin fixture compiles through
+  `droidpy bind` with AGP 9 built-in Kotlin support (`language = "kotlin"`
+  and `language = "both"` both built successfully for `x86_64`; the new
+  `build-aar` job compiles the Kotlin fixture in CI). `examples/trafilatura_core`
+  was rebuilt with `language = "kotlin"`; ReadLater's generated `ReadClient`
+  uses `extractAwait` / `extractHtmlAwait` and passed the offline sample on
+  the arm64 Huawei DIO-AN00 (Android 12, release APK 20,826,429 B) with
+  `READLATER_SAMPLE_RESULT: PASS title=The Quiet Craft of Reading on Paper
+  chars=1959`.
+- Not compiled/verified in this pass: Flow-based progress callbacks (Kotlin
+  `fun interface` lambdas are generated); binding constructs outside the
+  supported subset above; concurrent use of the same Python object without
+  its own synchronization.

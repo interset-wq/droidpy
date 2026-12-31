@@ -21,6 +21,7 @@ exports = [
   "trafilatura_core.api.extract_html",
 ]
 client_class = "ReadClient"
+language = "kotlin"
 
 [android]
 runtime = "droidpy"

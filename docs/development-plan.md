@@ -22,7 +22,7 @@ builds, arm64 device and x86_64 emulator checks).
   `regex`, `aiohttp`, `frozenlist`, `multidict`, `propcache`, `yarl`,
   `zstandard`, `cffi`, `cryptography` (plus `zlib`, `libxml2`, `libxslt`,
   `libjpeg-turbo`, `libyaml`, `libffi`, `openssl` library recipes).
-- Offline suite: 176 passed, 5 skipped. Live preflight: 16 passed.
+- Offline suite: 180 passed, 5 skipped. Live preflight: 16 passed.
 - Known gaps:
   - pure-Python wheels are imported from `.whl` zip files by default, so
     libraries that read package data with `Path(__file__)` or
@@ -190,19 +190,22 @@ feature AAR is built independently).
 
 ### P2.1 Kotlin binding generation
 
-- [ ] Add `[bind] language = "java" | "kotlin" | "both"` (default `java` for
+- [x] Add `[bind] language = "java" | "kotlin" | "both"` (default `java` for
       compatibility); generate idiomatic Kotlin:
-  - `data class` POJOs, nullable types, default-friendly constructors;
-  - `suspend fun` wrappers for exported functions/methods (in addition to the
-    existing Java `CompletableFuture` API);
-  - handle wrappers implementing `AutoCloseable` usable with `use {}`;
-  - callback parameters exposed as Kotlin lambdas and, where requested,
-    `Flow`-based progress callbacks;
-  - `DroidpyException` with Python type/message/traceback properties.
-- [ ] Extend golden tests with Kotlin output and compile the generated Kotlin
-      in a consumer app.
-- [ ] Migrate `apps/readlater` to the generated Kotlin client and keep the
-      Java consumer tests green.
+  - [x] `data class` POJOs, nullable types, default-friendly constructors;
+  - [x] `suspend fun` wrappers (`*Await`) for exported functions/methods in
+    addition to the existing `CompletableFuture` `*Async` API;
+  - [x] handle wrappers implementing `AutoCloseable` usable with `use {}`;
+  - [x] callback parameters exposed as Kotlin `fun interface` lambdas;
+    `Flow`-based progress wrappers are not generated yet;
+  - [x] `DroidpyException` with Python `pythonType`/`pythonMessage`/
+    `pythonTraceback` properties.
+- [x] Extend golden tests with Kotlin output and compile the generated Kotlin
+      in a consumer app (`build-aar` compiles the Kotlin fixture; `language =
+      "kotlin"` and `"both"` built for `x86_64`).
+- [x] Migrate `apps/readlater` to the generated Kotlin client and keep the
+      Java consumer tests green (arm64 device offline sample passed through
+      `ReadClient.extractHtmlAwait` on 2026-12-31).
 
 Exit: golden Kotlin files pass compile checks; `ReadLater` uses generated
 Kotlin bindings and passes arm64 device verification.

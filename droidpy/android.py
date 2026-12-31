@@ -296,6 +296,15 @@ def inspect_aar(path: str | Path, expected_class: str | None = None) -> dict:
     }
 
 
+def _uses_kotlin_bindings(config: ProjectConfig) -> bool:
+    return bool(config.bind.exports and config.bind.language in ("kotlin", "both"))
+
+
+def _kotlin_namespace(config: ProjectConfig) -> str:
+    namespace = config.android.namespace
+    return namespace + ".kt" if config.bind.language == "both" else namespace
+
+
 def _create_workspace(config: ProjectConfig, android_sdk: Path) -> tuple[Path, Path]:
     workspace = config.root / WORKSPACE_RELATIVE
     if workspace.exists():
@@ -305,7 +314,9 @@ def _create_workspace(config: ProjectConfig, android_sdk: Path) -> tuple[Path, P
     module_dir = workspace / MODULE_NAME
     (module_dir / "src" / "main").mkdir(parents=True)
     (workspace / "settings.gradle").write_text(render_settings_gradle(), encoding="utf-8")
-    (workspace / "build.gradle").write_text(render_root_build_gradle(), encoding="utf-8")
+    (workspace / "build.gradle").write_text(
+        render_root_build_gradle(kotlin=_uses_kotlin_bindings(config)), encoding="utf-8"
+    )
     (workspace / "gradle.properties").write_text(render_gradle_properties(), encoding="utf-8")
     (workspace / "local.properties").write_text(
         render_local_properties(str(android_sdk)), encoding="utf-8"
@@ -362,7 +373,9 @@ def _prepare_workspace(
         module_dir = workspace / MODULE_NAME
         (module_dir / "src" / "main").mkdir(parents=True)
         (workspace / "settings.gradle").write_text(render_settings_gradle(), encoding="utf-8")
-        (workspace / "build.gradle").write_text(render_root_build_gradle(), encoding="utf-8")
+        (workspace / "build.gradle").write_text(
+            render_root_build_gradle(kotlin=_uses_kotlin_bindings(config)), encoding="utf-8"
+        )
         (workspace / "gradle.properties").write_text(render_gradle_properties(), encoding="utf-8")
         (workspace / "local.properties").write_text(
             render_local_properties(str(android_sdk)), encoding="utf-8"
@@ -371,6 +384,10 @@ def _prepare_workspace(
     namespace = config.android.namespace
     java_package_dir = module_dir / "src" / "main" / "java" / Path(*namespace.split("."))
     java_package_dir.mkdir(parents=True, exist_ok=True)
+    kotlin_namespace = _kotlin_namespace(config)
+    kotlin_package_dir = module_dir / "src" / "main" / "kotlin" / Path(*kotlin_namespace.split("."))
+    if _uses_kotlin_bindings(config):
+        kotlin_package_dir.mkdir(parents=True, exist_ok=True)
     include_runtime = mode in ("full", "runtime")
     ndk_version = _ndk_version() if include_runtime else None
     (module_dir / "build.gradle").write_text(
@@ -380,6 +397,7 @@ def _prepare_workspace(
             include_runtime=include_runtime,
             shared_runtime=shared_runtime,
             ndk_version=ndk_version,
+            kotlin=_uses_kotlin_bindings(config),
         ),
         encoding="utf-8",
     )
@@ -446,7 +464,8 @@ def _prepare_workspace(
             for filename, source in generate_bindings(
                 config, shared_runtime=shared_runtime
             ).items():
-                (java_package_dir / filename).write_text(source, encoding="utf-8")
+                target_dir = kotlin_package_dir if filename.endswith(".kt") else java_package_dir
+                (target_dir / filename).write_text(source, encoding="utf-8")
         if config.android.extras.enabled:
             from .extras import render_extras
 

@@ -58,10 +58,9 @@ import io.github.intersetwq.droidpy.trafilaturacore.Article
 import io.github.intersetwq.droidpy.trafilaturacore.DroidpyException
 import io.github.intersetwq.droidpy.trafilaturacore.ReadClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.TimeUnit
 
 private const val TAG = "ReadLater"
 private const val EXTRACT_TIMEOUT_SECONDS = 300L
@@ -126,8 +125,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         state = state.copy(loading = true, error = null)
         viewModelScope.launch {
             val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    ReadClient.extractAsync(url).get(EXTRACT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                withTimeout(EXTRACT_TIMEOUT_SECONDS * 1000) {
+                    ReadClient.extractAwait(url)
                 }
             }
             result.onSuccess { article ->
@@ -156,14 +155,15 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         state = state.copy(loading = true, error = null)
         viewModelScope.launch {
             val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    val html = getApplication<Application>()
+                val html = withContext(Dispatchers.IO) {
+                    getApplication<Application>()
                         .assets
                         .open("sample_article.html")
                         .bufferedReader(Charsets.UTF_8)
                         .use { it.readText() }
-                    ReadClient.extractHtmlAsync(html, "https://example.com/sample-article")
-                        .get(EXTRACT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                }
+                withTimeout(EXTRACT_TIMEOUT_SECONDS * 1000) {
+                    ReadClient.extractHtmlAwait(html, "https://example.com/sample-article")
                 }
             }
             result.onSuccess { article ->
@@ -186,14 +186,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun describeError(error: Throwable): String {
-        val cause = if (error is ExecutionException && error.cause != null) error.cause!! else error
-        return when (cause) {
+        return when (error) {
             is DroidpyException -> {
-                val type = cause.pythonType?.takeIf { it.isNotBlank() }
-                val message = cause.pythonMessage?.takeIf { it.isNotBlank() }
+                val type = error.pythonType.takeIf { it.isNotBlank() }
+                val message = error.pythonMessage.takeIf { it.isNotBlank() }
                 listOfNotNull(type, message).joinToString(": ").ifBlank { "Python error" }
             }
-            else -> cause.message?.takeIf { it.isNotBlank() } ?: cause.javaClass.simpleName
+            else -> error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
         }
     }
 }
