@@ -128,7 +128,9 @@ The report includes:
 - `started`, `droidpyVersion`, `coreVersion`, `payloadId`, `payloadDir`,
   `reused`, `repaired`, `copyMs`, `verifyMs`, `totalMs`, `staleRemoved` and
   `nativeLibraryDir`;
-- `liveHandles` (handles currently registered by generated bindings);
+- `liveHandles` (handles currently registered by generated bindings),
+  `javaCallbackRefs` (JNI global references held by wrapped callbacks) and
+  `hostCallbacks` (registered host callback names count);
 - `pythonVersion`, and a nested `python` object with the Python version (full
   version, implementation), `sys.path`, temp directory, wheel mode/list/count,
   `site_packages`/extraction details, available and loaded native extension

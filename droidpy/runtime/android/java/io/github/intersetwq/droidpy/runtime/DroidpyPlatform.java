@@ -25,6 +25,8 @@ import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Log;
@@ -38,6 +40,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** Curated Android platform API exposed to Python through droidpy_android. */
 public final class DroidpyPlatform {
@@ -53,6 +57,21 @@ public final class DroidpyPlatform {
 
     public interface DocumentCallback {
         void onResult(String uri, String name, String error);
+    }
+
+    /** Explicit host callback invoked from Python through droidpy_android.call_host. */
+    public interface HostCallback {
+        Object call(String method, Object[] args);
+    }
+
+    private static final class HostEntry {
+        final HostCallback callback;
+        final boolean mainThread;
+
+        HostEntry(HostCallback callback, boolean mainThread) {
+            this.callback = callback;
+            this.mainThread = mainThread;
+        }
     }
 
     private static final class PendingPermission {
@@ -77,6 +96,9 @@ public final class DroidpyPlatform {
     private static volatile Activity activity;
     private static final Map<Integer, PendingPermission> PENDING = new HashMap<>();
     private static final Map<Integer, PendingDocument> PENDING_DOCUMENTS = new HashMap<>();
+    private static final Map<String, HostEntry> HOSTS = new HashMap<>();
+    private static final long HOST_MAIN_TIMEOUT_SECONDS = 30;
+    private static Handler mainHandler;
     private static int nextRequestCode = PERMISSION_REQUEST_BASE;
 
     private DroidpyPlatform() {}
@@ -95,6 +117,131 @@ public final class DroidpyPlatform {
 
     public static void setActivity(Activity current) {
         activity = current;
+    }
+
+    /** Register an explicit host callback that Python can invoke by name. */
+    public static void registerHost(String name, HostCallback callback) {
+        registerHost(name, callback, false);
+    }
+
+    /** Register an explicit host callback, optionally dispatched on the main thread. */
+    public static void registerHost(String name, HostCallback callback, boolean mainThread) {
+        String key = normalizeHostName(name);
+        if (callback == null) {
+            throw new IllegalArgumentException("callback is required");
+        }
+        synchronized (HOSTS) {
+            if (HOSTS.containsKey(key)) {
+                throw new IllegalArgumentException("host callback already registered: " + key);
+            }
+            HOSTS.put(key, new HostEntry(callback, mainThread));
+        }
+    }
+
+    /** Remove a registered host callback and release the strong reference. */
+    public static boolean unregisterHost(String name) {
+        String key = name == null ? "" : name.trim();
+        if (key.isEmpty()) {
+            return false;
+        }
+        synchronized (HOSTS) {
+            return HOSTS.remove(key) != null;
+        }
+    }
+
+    public static boolean hasHost(String name) {
+        String key = name == null ? "" : name.trim();
+        if (key.isEmpty()) {
+            return false;
+        }
+        synchronized (HOSTS) {
+            return HOSTS.containsKey(key);
+        }
+    }
+
+    public static int hostCount() {
+        synchronized (HOSTS) {
+            return HOSTS.size();
+        }
+    }
+
+    public static void clearHosts() {
+        synchronized (HOSTS) {
+            HOSTS.clear();
+        }
+    }
+
+    private static String normalizeHostName(String name) {
+        String key = name == null ? "" : name.trim();
+        if (key.isEmpty()) {
+            throw new IllegalArgumentException("name is required");
+        }
+        return key;
+    }
+
+    private static Handler requireMainHandler() {
+        synchronized (HOSTS) {
+            if (mainHandler == null) {
+                mainHandler = new Handler(Looper.getMainLooper());
+            }
+            return mainHandler;
+        }
+    }
+
+    /** Entry point used by the droidpy_android.call_host Python wrapper. */
+    public static Object invokeHost(String name, String method, Object[] args) {
+        String key = normalizeHostName(name);
+        String selector = method == null ? "" : method.trim();
+        if (selector.isEmpty()) {
+            throw new IllegalArgumentException("method is required");
+        }
+        HostEntry entry;
+        synchronized (HOSTS) {
+            entry = HOSTS.get(key);
+        }
+        if (entry == null) {
+            throw new IllegalArgumentException("unknown host callback: " + key);
+        }
+        final Object[] safeArgs = args == null ? new Object[0] : args;
+        if (!entry.mainThread || Looper.myLooper() == Looper.getMainLooper()) {
+            return entry.callback.call(selector, safeArgs);
+        }
+        final Object[] result = new Object[1];
+        final Throwable[] failure = new Throwable[1];
+        final CountDownLatch latch = new CountDownLatch(1);
+        boolean posted = requireMainHandler().post(() -> {
+            try {
+                result[0] = entry.callback.call(selector, safeArgs);
+            } catch (Throwable error) {
+                failure[0] = error;
+            } finally {
+                latch.countDown();
+            }
+        });
+        if (!posted) {
+            throw new IllegalStateException("main thread dispatch failed");
+        }
+        try {
+            if (!latch.await(HOST_MAIN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                throw new IllegalStateException(
+                        "host callback timed out on main thread: " + key + "." + selector);
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(
+                    "interrupted waiting for host callback: " + key + "." + selector, error);
+        }
+        Throwable error = failure[0];
+        if (error != null) {
+            if (error instanceof RuntimeException) {
+                throw (RuntimeException) error;
+            }
+            if (error instanceof Error) {
+                throw (Error) error;
+            }
+            throw new RuntimeException(error);
+        }
+        return result[0];
     }
 
     private static Context requireContext() {

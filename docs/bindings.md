@@ -111,6 +111,47 @@ Java implementations are wrapped as a Python callable by
 Java value is a proxy that invokes the Python callable and converts arguments
 and results.
 
+### Host callbacks from Python
+
+For app services that a Python core needs to invoke directly (with an
+explicit allowlist instead of arbitrary class lookup), register a named host
+handler on `DroidpyPlatform` and call it through `droidpy_android`:
+
+```java
+DroidpyPlatform.registerHost("app", (method, args) -> {
+    switch (method) {
+        case "add":
+            return ((Number) args[0]).longValue() + ((Number) args[1]).longValue();
+        default:
+            throw new IllegalArgumentException("unknown method: " + method);
+    }
+});
+```
+
+```python
+import droidpy_android as android
+
+android.call_host("app", "add", 20, 22)  # 42
+```
+
+- The handler receives the method name and an `Object[]` of converted
+  arguments; it decides which method names are allowed. Python cannot look up
+  arbitrary Java classes or obtain Java object handles.
+- Supported values are `None`, `bool`, 64-bit `int`/`Long`, `float`/`Double`,
+  `str`, `bytes`/`byte[]`, `list`/`tuple`/`List` and `dict`/`Map`; other
+  values raise `TypeError`.
+- Register with `registerHost(name, handler, true)` to run on the Android main
+  thread (inline if already on the main thread, otherwise posted with a 30 s
+  wait). The GIL is released while Java runs, so handlers can re-enter Python
+  through generated bindings.
+- The registry holds the handler strongly until `unregisterHost(name)` or
+  `clearHosts()`; duplicate names are rejected. Unknown hosts/empty names and
+  invalid methods follow the normal exception mapping (`ValueError`,
+  `RuntimeError`).
+- `DroidpyDiagnostics` reports `hostCallbacks` and `javaCallbackRefs` (JNI
+  global references held by wrapped callbacks) to help check lifecycle
+  cleanup; `DroidpyBridge.liveCallbackRefCount()` is also available in tests.
+
 `generate_bindings` uses the droidpy JNI runtime by default (the M6.3 name
 `runtime="jni"` is still accepted as an alias). Generated code imports only
 `io.github.intersetwq.droidpy.runtime.DroidpyBridge`,

@@ -58,6 +58,11 @@ public final class DroidpyBridge {
         return started ? nativeLiveHandleCount() : 0;
     }
 
+    /** Number of JNI global references held by wrapped Java callbacks. */
+    public static int liveCallbackRefCount() {
+        return started ? nativeLiveCallbackRefCount() : 0;
+    }
+
     public static void ensureStarted() {
         if (!started) {
             throw new IllegalStateException(
@@ -294,4 +299,6 @@ public final class DroidpyBridge {
     static native void nativeRelease(long handle);
 
     static native int nativeLiveHandleCount();
+
+    static native int nativeLiveCallbackRefCount();
 }

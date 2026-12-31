@@ -10,4 +10,7 @@ JNIEnv *droidpy_get_jni_env(int *attached);
 
 PyMODINIT_FUNC PyInit_droidpy_android(void);
 
+jobject droidpy_py_to_java_value(JNIEnv *env, PyObject *value);
+PyObject *droidpy_java_to_py_value(JNIEnv *env, jobject object);
+
 #endif

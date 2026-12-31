@@ -31,6 +31,17 @@ versions of the examples and apps are independent of the tool version.
   native modules, preloaded shared libraries and live handles; generated
   bridge classes expose `diagnostics()`; `DroidpyDebug.format(context, error)`
   adds Python tracebacks for `DroidpyException` only in debuggable builds.
+- Controlled Python-to-Java host callbacks:
+  `DroidpyPlatform.registerHost(name, callback[, mainThread])`,
+  `unregisterHost`, `hasHost`, `hostCount` and `clearHosts` expose an explicit
+  named handler to `droidpy_android.call_host(name, method, *args)` without
+  arbitrary class lookup or Java object handles. Arguments/results convert
+  through the existing JSON-like bridge value set; the GIL is released while
+  Java code runs (allowing reentrant calls into Python), optional main-thread
+  dispatch posts through the main `Looper`, and host registry ownership plus
+  Java callback JNI global references are observable through
+  `DroidpyDiagnostics` (`hostCallbacks`, `javaCallbackRefs`) and
+  `DroidpyBridge.liveCallbackRefCount()` for lifecycle/leak checks.
 - Expanded curated platform API (`droidpy_android` and `DroidpyPlatform`)
   with SAF document pick/open/create helpers, persistent URI permission and
   content-URI copy helpers, clipboard read/write and share-text chooser,

@@ -293,15 +293,33 @@ and the generated extras. Offline suite: 193 passed, 5 skipped.
 
 ### P3.2 Controlled Python-to-Java callbacks
 
-- [ ] Provide a narrow, explicit bridge for Python to invoke host-provided
+- [x] Provide a narrow, explicit bridge for Python to invoke host-provided
       Java/Kotlin methods (for example generated callback interfaces or a
       registered host-object interface), instead of arbitrary class lookup or
-      vendoring pyjnius.
-- [ ] Define lifecycle rules (object ownership, main-thread dispatch,
-      exceptions) and tests for callback reentrancy/leaks.
+      vendoring pyjnius: `DroidpyPlatform.registerHost(name, callback[,
+      mainThread])`/`unregisterHost`/`hasHost`/`hostCount`/`clearHosts` and
+      `droidpy_android.call_host(name, method, *args)`/`has_host`/`host_count`.
+      Arguments/results use the existing JSON-like bridge values; the GIL is
+      released while Java code runs so handlers may re-enter Python.
+- [x] Define lifecycle rules (object ownership, main-thread dispatch,
+      exceptions) and tests for callback reentrancy/leaks. The registry owns
+      strong refs until unregister/clear, rejects duplicate names, keeps
+      in-flight calls alive, supports optional main-Looper dispatch, maps
+      Java exceptions to Python, and reports `javaCallbackRefs`/`hostCallbacks`
+      in diagnostics plus `DroidpyBridge.liveCallbackRefCount()`.
 
 Exit: a Python core can call an allowlisted host object on device; leak and
 error paths are tested; no JNI global-reference leaks in a stress test.
+
+Verified 2026-12-31: `tests/android-consumer` on the arm64-v8a Huawei
+DIO-AN00 (Android 12) and x86_64 API 36 `notes_test` emulator logged
+`DROIDPY_HOST_RESULT: PASS types=ok reenter=ok main=ok errors=ok stress=1000
+callbackRefs=0->0` and `DROIDPY_TEST_RESULT: PASS`: value conversion,
+re-entrant calls back into Python from both worker and main-thread handlers,
+Java exception mapping, unknown host/method and bad argument/result errors,
+1000 repeated `call_host` calls, 500 wrapped-callback create/release cycles
+with zero leaked JNI global refs, and register/unregister churn. Offline
+suite: 193 passed, 5 skipped.
 
 ### P3.3 Background execution
 

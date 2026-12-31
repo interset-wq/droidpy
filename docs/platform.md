@@ -39,6 +39,7 @@ and registered as the built-in Python module `droidpy_android`.
 | Connectivity | `is_network_connected() -> bool`, `network_type() -> str` |
 | Device metadata | `battery_level() -> int`, `is_charging() -> bool`, `app_version() -> str`, `app_version_code() -> int`, `device_model() -> str` |
 | Clipboard / share | `set_clipboard(text) -> bool`, `get_clipboard() -> str | None`, `share_text(text, title=None, mime=None) -> bool` |
+| Host callbacks | `call_host(name, method, *args) -> object`, `has_host(name) -> bool`, `host_count() -> int` |
 | Notifications | `notifications_enabled() -> bool`, `create_notification_channel(channel_id, name, importance="default") -> bool`, `notification_channel_exists(channel_id) -> bool`, `notify(title, text, channel_id=None, notification_id=None) -> bool`, `cancel_notification(notification_id=None) -> None` |
 | Permissions | `has_permission(permission) -> bool`, `request_permission(permission, callback) -> bool` |
 | Foreground service | `start_foreground(job_id, title, text) -> bool`, `update_foreground(job_id, title, text) -> bool`, `stop_foreground() -> None`, `is_foreground_running() -> bool`, `cancel_foreground() -> bool`, `set_foreground_cancel_listener(callback_or_none) -> None` |
@@ -93,6 +94,26 @@ Semantics:
 - `network_type` returns `wifi`, `cellular`, `ethernet`, `vpn`, `bluetooth`,
   `other`, `none` or `unknown`; `battery_level` returns 0-100 or `-1` when
   unavailable.
+- Host callbacks register explicit named handlers from Java/Kotlin
+  (`DroidpyPlatform.registerHost(name, callback)` or with `mainThread=true`);
+  Python invokes only those names with `call_host(name, method, *args)`.
+  There is no class lookup, arbitrary reflection or Java object handle
+  exposure. Unknown host or empty name/method raises `ValueError`, unusual
+  handler argument errors follow the Java exception mapping below, and
+  unsupported Python/Java values raise `TypeError`. Values convert as:
+  `None <-> null`, `bool`, Python `int` <-> Java `Long` (64-bit),
+  `float` <-> `Double`, `str`, `bytes` <-> `byte[]`, `list`/`tuple` <->
+  `List`, `dict` <-> `Map`.
+- `DroidpyPlatform` owns the callback reference: registering the same name
+  twice raises `IllegalArgumentException`, `unregisterHost(name)` and
+  `clearHosts()` drop the strong reference (safe while a callback is in
+  flight because the call holds a local reference), and re-registering a name
+  is allowed after removal. Handlers run synchronously on the Python caller
+  thread unless registered with `mainThread=true`, which posts through the
+  main `Looper` and waits up to 30 seconds (running inline when already on the
+  main thread). The GIL is released while Java code runs, so a handler may
+  re-enter Python through generated bindings; handlers may be called from
+  several Python threads and should be thread-safe or use `mainThread=true`.
 - Java exceptions map to Python: `IllegalArgumentException` -> `ValueError`,
   `IOException` -> `OSError`, other Java exceptions -> `RuntimeError`.
   Optional string arguments may be omitted or `None`.
@@ -117,6 +138,43 @@ initialization raise `RuntimeError`. Android 13+ apps still need to request
 `POST_NOTIFICATIONS` (via `request_permission`) before notifications are
 visible; the foreground service can run without it, but the notification may
 be hidden.
+
+## Host callbacks (Python to Java/Kotlin)
+
+Apps can expose a narrow, explicit set of operations to Python cores without
+vendoring pyjnius or opening reflective class lookup:
+
+```java
+DroidpyPlatform.registerHost("app", (method, args) -> {
+    switch (method) {
+        case "log":
+            Log.i("MyApp", String.valueOf(args[0]));
+            return null;
+        case "add":
+            return ((Number) args[0]).longValue() + ((Number) args[1]).longValue();
+        default:
+            throw new IllegalArgumentException("unknown method: " + method);
+    }
+});
+DroidpyPlatform.registerHost("ui", (method, args) -> {
+    // runs on the main Looper
+    return "ok";
+}, true);
+```
+
+```python
+import droidpy_android as android
+
+android.call_host("app", "log", "ready")       # None
+value = android.call_host("app", "add", 20, 22)  # 42
+android.call_host("ui", "refresh")             # main-thread dispatch
+```
+
+`DroidpyBridge.wrapCallback` remains the typed path used by generated
+bindings for `Callable` parameters and return values; host callbacks are the
+explicit named alternative for app services that Python needs to call
+directly. Call `DroidpyPlatform.unregisterHost(name)` or `clearHosts()` when
+the host object should no longer be reachable from Python.
 
 The generated `[android.extras]` helpers remain available in each core's own
 namespace (`DroidpyFiles`, `DroidpyMedia`, `DroidpyPermissions`,

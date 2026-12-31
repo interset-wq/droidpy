@@ -156,6 +156,11 @@ class RuntimeArtifactTests(unittest.TestCase):
             "copyFileToContent",
             "handleActivityResult",
             "nativeDocumentResult",
+            "registerHost",
+            "unregisterHost",
+            "hasHost",
+            "hostCount",
+            "invokeHost",
         ):
             self.assertIn(method + "(", java, method)
         for function in (
@@ -172,8 +177,20 @@ class RuntimeArtifactTests(unittest.TestCase):
             "release_uri_permission",
             "copy_content_to_file",
             "copy_file_to_content",
+            "call_host",
+            "has_host",
+            "host_count",
         ):
             self.assertIn(function, c_source, function)
+        bridge_source = (ROOT / "droidpy" / "runtime" / "android" / "c" /
+                         "droidpy_bridge.c").read_text(encoding="utf-8")
+        bridge_java = (ROOT / "droidpy" / "runtime" / "android" / "java" /
+                       "io" / "github" / "intersetwq" / "droidpy" / "runtime" /
+                       "DroidpyBridge.java").read_text(encoding="utf-8")
+        self.assertIn("droidpy_py_to_java_value", bridge_source)
+        self.assertIn("droidpy_java_to_py_value", bridge_source)
+        self.assertIn("nativeLiveCallbackRefCount", bridge_source)
+        self.assertIn("liveCallbackRefCount", bridge_java)
 
     def test_generated_bridge_exposes_diagnostics(self):
         config = load_config(ROOT / "examples" / "hello_core")

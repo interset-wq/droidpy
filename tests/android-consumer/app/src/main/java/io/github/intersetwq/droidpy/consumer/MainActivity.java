@@ -579,6 +579,153 @@ public class MainActivity extends Activity {
                 + (extraPickerCancelled ? "extra-cancel" : "extra-timeout");
     }
 
+    private static String verifyHostCallbacks(Activity activity) throws Exception {
+        DroidpyPlatform.clearHosts();
+        DroidpyPlatform.registerHost("app", (method, args) -> {
+            switch (method) {
+                case "echo":
+                    return args.length > 0 ? args[0] : null;
+                case "add":
+                    return ((Number) args[0]).longValue() + ((Number) args[1]).longValue();
+                case "args_list":
+                    return new java.util.ArrayList<>(Arrays.asList(args));
+                case "reenter":
+                    return HelloClient.greet("Reenter");
+                case "fail":
+                    throw new IllegalStateException("host boom");
+                case "bad":
+                    throw new IllegalArgumentException("bad host arg");
+                case "bad_result":
+                    return new Object();
+                default:
+                    throw new IllegalArgumentException("unknown app method: " + method);
+            }
+        });
+        DroidpyPlatform.registerHost("ui", (method, args) -> {
+            if ("is_main".equals(method)) {
+                return android.os.Looper.myLooper() == android.os.Looper.getMainLooper();
+            }
+            if ("reenter".equals(method)) {
+                return HelloClient.greet("UI");
+            }
+            throw new IllegalArgumentException("unknown ui method: " + method);
+        }, true);
+        check(DroidpyPlatform.hasHost("app"), "host app not registered");
+        check(!DroidpyPlatform.hasHost("missing"), "missing host should be absent");
+        check(DroidpyPlatform.hostCount() == 2,
+                "host count mismatch: " + DroidpyPlatform.hostCount());
+        boolean duplicateRejected = false;
+        try {
+            DroidpyPlatform.registerHost("app", (method, args) -> null);
+        } catch (IllegalArgumentException expected) {
+            duplicateRejected = true;
+        }
+        check(duplicateRejected, "duplicate host registration should fail");
+
+        String[] script = {
+            "import droidpy_android as android",
+            "assert android.has_host('app') is True",
+            "assert android.has_host('missing') is False",
+            "assert android.host_count() >= 2",
+            "assert android.call_host('app', 'echo', 123) == 123",
+            "assert android.call_host('app', 'echo', None) is None",
+            "assert android.call_host('app', 'echo', True) is True",
+            "assert android.call_host('app', 'echo', 2.5) == 2.5",
+            "assert android.call_host('app', 'echo', 'text') == 'text'",
+            "assert android.call_host('app', 'echo', b'bytes') == b'bytes'",
+            "assert android.call_host('app', 'echo', [1, 2, 3]) == [1, 2, 3]",
+            "assert android.call_host('app', 'echo', {'k': 'v'}) == {'k': 'v'}",
+            "assert android.call_host('app', 'add', 20, 22) == 42",
+            "assert android.call_host('app', 'args_list', 'a', 1, None, True) == ['a', 1, None, True]",
+            "assert android.call_host('app', 'reenter') == 'Hello, Reenter!'",
+            "assert android.call_host('ui', 'is_main') is True",
+            "assert android.call_host('ui', 'reenter') == 'Hello, UI!'",
+            "try:",
+            "    android.call_host('app', 'fail')",
+            "    raise AssertionError('host failure missing')",
+            "except RuntimeError as error:",
+            "    assert 'host boom' in str(error), str(error)",
+            "try:",
+            "    android.call_host('app', 'bad')",
+            "    raise AssertionError('host value error missing')",
+            "except ValueError as error:",
+            "    assert 'bad host arg' in str(error), str(error)",
+            "try:",
+            "    android.call_host('app', 'unknown_method')",
+            "    raise AssertionError('unknown method error missing')",
+            "except ValueError as error:",
+            "    assert 'unknown app method' in str(error), str(error)",
+            "try:",
+            "    android.call_host('missing', 'echo')",
+            "    raise AssertionError('missing host error missing')",
+            "except ValueError as error:",
+            "    assert 'unknown host callback' in str(error), str(error)",
+            "try:",
+            "    android.call_host('app', 'bad_result')",
+            "    raise AssertionError('bad result error missing')",
+            "except TypeError as error:",
+            "    assert 'unsupported Java callback result type' in str(error), str(error)",
+            "try:",
+            "    android.call_host('app', 'echo', object())",
+            "    raise AssertionError('bad argument error missing')",
+            "except TypeError:",
+            "    pass",
+            "for index in range(1000):",
+            "    assert android.call_host('app', 'echo', index) == index",
+            "assert android.call_host('app', 'echo', 'ok') == 'ok'",
+        };
+        try (DroidpyScope scope = DroidpyScope.open()) {
+            DroidpyObject globals = DroidpyBridge.newDict();
+            DroidpyBridge.module("builtins").callAttr(
+                    "exec", String.join("\n", script), globals);
+        }
+
+        int refsBefore = DroidpyBridge.liveCallbackRefCount();
+        for (int index = 0; index < 500; index++) {
+            try (DroidpyScope scope = DroidpyScope.open()) {
+                DroidpyObject wrapped = DroidpyBridge.wrapCallback(
+                        new DocumentCallbackSink(), "onResult");
+                check(wrapped != null, "wrapped callback missing");
+            }
+        }
+        int refsAfter = DroidpyBridge.liveCallbackRefCount();
+        check(refsAfter == refsBefore,
+                "callback global reference leak: " + refsBefore + " -> " + refsAfter);
+
+        check(DroidpyPlatform.unregisterHost("app"), "unregister app failed");
+        check(!DroidpyPlatform.unregisterHost("app"), "double unregister should be false");
+        check(DroidpyPlatform.unregisterHost("ui"), "unregister ui failed");
+        check(DroidpyPlatform.hostCount() == 0,
+                "host count after unregister: " + DroidpyPlatform.hostCount());
+        String[] afterScript = {
+            "import droidpy_android as android",
+            "assert android.has_host('app') is False",
+            "assert android.host_count() == 0",
+            "try:",
+            "    android.call_host('app', 'echo', 1)",
+            "    raise AssertionError('unregistered host still callable')",
+            "except ValueError:",
+            "    pass",
+        };
+        try (DroidpyScope scope = DroidpyScope.open()) {
+            DroidpyObject globals = DroidpyBridge.newDict();
+            DroidpyBridge.module("builtins").callAttr(
+                    "exec", String.join("\n", afterScript), globals);
+        }
+        for (int index = 0; index < 250; index++) {
+            DroidpyPlatform.registerHost("churn", (method, args) -> null);
+            check(DroidpyPlatform.hasHost("churn"), "churn host missing");
+            check(DroidpyPlatform.unregisterHost("churn"), "churn unregister failed");
+        }
+        DroidpyPlatform.registerHost("one", (method, args) -> null);
+        DroidpyPlatform.registerHost("two", (method, args) -> null);
+        DroidpyPlatform.clearHosts();
+        check(DroidpyPlatform.hostCount() == 0,
+                "host registry leaked: " + DroidpyPlatform.hostCount());
+        return "types=ok reenter=ok main=ok errors=ok stress=1000 callbackRefs="
+                + refsBefore + "->" + refsAfter;
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -643,6 +790,15 @@ public class MainActivity extends Activity {
                     throw error;
                 }
                 detail += "platform=" + platformDetail + "\n";
+                String hostDetail;
+                try {
+                    hostDetail = verifyHostCallbacks(MainActivity.this);
+                    log("DROIDPY_HOST_RESULT: PASS " + hostDetail);
+                } catch (Throwable error) {
+                    log("DROIDPY_HOST_RESULT: FAIL " + Log.getStackTraceString(error));
+                    throw error;
+                }
+                detail += "host=" + hostDetail + "\n";
                 if (list.contains("Hello, Android!")) {
                     result = "PASS";
                 }

@@ -64,7 +64,8 @@ Run `droidpy inspect --app <app-dir> --abi <arm64-v8a|x86_64>` (or
 `useLegacyPackaging`, `minSdk`, ABI filters, AAR references and runtime
 layout. At runtime call the generated `<Pascal>Core.diagnostics()` or
 `DroidpyDiagnostics.formatReport()` to print droidpy/Python/core versions,
-payload id, wheel list/mode, loaded native modules and live handles. Use
+payload id, wheel list/mode, loaded native modules, live handles, wrapped
+callback references and host callback count. Use
 `DroidpyDebug.format(context, error)` to include `DroidpyException` Python
 tracebacks in debug builds while keeping release UI concise. See
 [scaffolding.md](scaffolding.md).

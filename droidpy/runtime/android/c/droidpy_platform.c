@@ -24,6 +24,9 @@ static jmethodID g_device_model = NULL;
 static jmethodID g_set_clipboard = NULL;
 static jmethodID g_get_clipboard = NULL;
 static jmethodID g_share_text = NULL;
+static jmethodID g_has_host = NULL;
+static jmethodID g_host_count = NULL;
+static jmethodID g_invoke_host = NULL;
 static jmethodID g_notifications_enabled = NULL;
 static jmethodID g_create_notification_channel = NULL;
 static jmethodID g_notification_channel_exists = NULL;
@@ -786,6 +789,110 @@ static PyObject *py_share_text(PyObject *self, PyObject *args) {
     return call_bool3_str(g_share_text, text, title, mime);
 }
 
+static PyObject *py_call_host(PyObject *self, PyObject *args) {
+    (void) self;
+    Py_ssize_t count = PyTuple_GET_SIZE(args);
+    if (count < 2) {
+        PyErr_SetString(PyExc_TypeError, "call_host() requires name and method");
+        return NULL;
+    }
+    PyObject *name = PyTuple_GET_ITEM(args, 0);
+    PyObject *method = PyTuple_GET_ITEM(args, 1);
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if (!ensure_platform(&env, &attached)) {
+        return NULL;
+    }
+    jstring jname = NULL;
+    jstring jmethod = NULL;
+    jclass object_class = NULL;
+    jobjectArray jargs = NULL;
+    PyObject *py_result = NULL;
+    jname = to_jstring(env, name);
+    if (jname == NULL && PyErr_Occurred()) {
+        goto cleanup;
+    }
+    jmethod = to_jstring(env, method);
+    if (jmethod == NULL && PyErr_Occurred()) {
+        goto cleanup;
+    }
+    object_class = (*env)->FindClass(env, "java/lang/Object");
+    if (object_class == NULL) {
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+        }
+        PyErr_SetString(PyExc_RuntimeError, "cannot resolve java/lang/Object");
+        goto cleanup;
+    }
+    jargs = (*env)->NewObjectArray(env, (jsize) (count - 2), object_class, NULL);
+    if (jargs == NULL) {
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+        }
+        PyErr_NoMemory();
+        goto cleanup;
+    }
+    for (Py_ssize_t index = 2; index < count; index++) {
+        jobject jarg = droidpy_py_to_java_value(env, PyTuple_GET_ITEM(args, index));
+        if (jarg == NULL && PyErr_Occurred()) {
+            goto cleanup;
+        }
+        (*env)->SetObjectArrayElement(env, jargs, (jsize) (index - 2), jarg);
+        if (jarg != NULL) {
+            (*env)->DeleteLocalRef(env, jarg);
+        }
+        if ((*env)->ExceptionCheck(env)) {
+            raise_java_exception(env);
+            goto cleanup;
+        }
+    }
+    PyThreadState *thread_state = PyEval_SaveThread();
+    jobject jresult = (*env)->CallStaticObjectMethod(
+            env, g_platform_class, g_invoke_host, jname, jmethod, jargs);
+    PyEval_RestoreThread(thread_state);
+    if ((*env)->ExceptionCheck(env)) {
+        if (jresult != NULL) {
+            (*env)->DeleteLocalRef(env, jresult);
+        }
+        raise_java_exception(env);
+        goto cleanup;
+    }
+    py_result = droidpy_java_to_py_value(env, jresult);
+    if (jresult != NULL) {
+        (*env)->DeleteLocalRef(env, jresult);
+    }
+cleanup:
+    if (jargs != NULL) {
+        (*env)->DeleteLocalRef(env, jargs);
+    }
+    if (object_class != NULL) {
+        (*env)->DeleteLocalRef(env, object_class);
+    }
+    if (jname != NULL) {
+        (*env)->DeleteLocalRef(env, jname);
+    }
+    if (jmethod != NULL) {
+        (*env)->DeleteLocalRef(env, jmethod);
+    }
+    release_env(attached);
+    return py_result;
+}
+
+static PyObject *py_has_host(PyObject *self, PyObject *args) {
+    (void) self;
+    PyObject *name;
+    if (!PyArg_ParseTuple(args, "O", &name)) {
+        return NULL;
+    }
+    return call_bool1_str(g_has_host, name);
+}
+
+static PyObject *py_host_count(PyObject *self, PyObject *args) {
+    (void) self;
+    (void) args;
+    return call_int0(g_host_count);
+}
+
 static PyObject *py_notifications_enabled(PyObject *self, PyObject *args) {
     (void) self;
     (void) args;
@@ -1324,6 +1431,11 @@ Java_io_github_intersetwq_droidpy_runtime_DroidpyPlatform_nativeRegister(
     CACHE_METHOD(
             g_share_text, "shareText",
             "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
+    CACHE_METHOD(g_has_host, "hasHost", "(Ljava/lang/String;)Z");
+    CACHE_METHOD(g_host_count, "hostCount", "()I");
+    CACHE_METHOD(
+            g_invoke_host, "invokeHost",
+            "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;");
     CACHE_METHOD(g_notifications_enabled, "notificationsEnabled", "()Z");
     CACHE_METHOD(
             g_create_notification_channel, "createNotificationChannel",
@@ -1501,6 +1613,12 @@ static PyMethodDef DroidpyAndroidMethods[] = {
      "Return clipboard text or None when unavailable."},
     {"share_text", py_share_text, METH_VARARGS,
      "Share text through the system chooser."},
+    {"call_host", py_call_host, METH_VARARGS,
+     "Invoke a registered host callback by name and method with converted arguments."},
+    {"has_host", py_has_host, METH_VARARGS,
+     "Return whether a named host callback is registered."},
+    {"host_count", py_host_count, METH_NOARGS,
+     "Return the number of registered host callbacks."},
     {"notifications_enabled", py_notifications_enabled, METH_NOARGS,
      "Return whether app notifications are enabled."},
     {"create_notification_channel", py_create_notification_channel, METH_VARARGS,

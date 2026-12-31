@@ -48,8 +48,12 @@ public final class DroidpyDiagnostics {
                     python = new JSONObject(text.toString());
                 }
                 result.put("liveHandles", DroidpyBridge.liveHandleCount());
+                result.put("javaCallbackRefs", DroidpyBridge.liveCallbackRefCount());
+                result.put("hostCallbacks", DroidpyPlatform.hostCount());
             } else {
                 result.put("liveHandles", 0);
+                result.put("javaCallbackRefs", 0);
+                result.put("hostCallbacks", DroidpyPlatform.hostCount());
             }
             result.put("python", python);
             result.put("pythonVersion", python.optString("python_version", ""));
@@ -123,7 +127,12 @@ public final class DroidpyDiagnostics {
                         ? 0
                         : python.optJSONArray("native_libraries_preloaded").length())
                 .append('\n');
-        out.append("live handles: ").append(report.optLong("liveHandles", 0));
+        out.append("live handles: ").append(report.optLong("liveHandles", 0))
+                .append(" (java callback refs: ")
+                .append(report.optInt("javaCallbackRefs", 0))
+                .append(", host callbacks: ")
+                .append(report.optInt("hostCallbacks", 0))
+                .append(')');
         return out.toString();
     }
 }

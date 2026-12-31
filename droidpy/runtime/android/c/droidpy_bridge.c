@@ -1132,7 +1132,7 @@ Java_io_github_intersetwq_droidpy_runtime_DroidpyBridge_nativeAsMap(
 }
 
 /* Java object -> Python value conversion used by Java callbacks. */
-static PyObject *java_to_py_value(JNIEnv *env, jobject object);
+PyObject *droidpy_java_to_py_value(JNIEnv *env, jobject object);
 
 static PyObject *java_number_to_py(JNIEnv *env, jobject object) {
     jclass number_class = (*env)->FindClass(env, "java/lang/Number");
@@ -1163,7 +1163,7 @@ static PyObject *java_number_to_py(JNIEnv *env, jobject object) {
     return result;
 }
 
-static PyObject *java_to_py_value(JNIEnv *env, jobject object) {
+PyObject *droidpy_java_to_py_value(JNIEnv *env, jobject object) {
     if (object == NULL) {
         return Py_NewRef(Py_None);
     }
@@ -1213,7 +1213,7 @@ static PyObject *java_to_py_value(JNIEnv *env, jobject object) {
         }
         for (jint i = 0; i < size; i++) {
             jobject item = (*env)->CallObjectMethod(env, object, get_method, i);
-            PyObject *converted = java_to_py_value(env, item);
+            PyObject *converted = droidpy_java_to_py_value(env, item);
             if (item != NULL) {
                 JNI_DEL(env, item);
             }
@@ -1253,8 +1253,8 @@ static PyObject *java_to_py_value(JNIEnv *env, jobject object) {
             jobject entry = (*env)->CallObjectMethod(env, iterator, next);
             jobject key = (*env)->CallObjectMethod(env, entry, get_key);
             jobject value = (*env)->CallObjectMethod(env, entry, get_value);
-            PyObject *py_key = java_to_py_value(env, key);
-            PyObject *py_value = py_key != NULL ? java_to_py_value(env, value) : NULL;
+            PyObject *py_key = droidpy_java_to_py_value(env, key);
+            PyObject *py_value = py_key != NULL ? droidpy_java_to_py_value(env, value) : NULL;
             if (key != NULL) JNI_DEL(env, key);
             if (value != NULL) JNI_DEL(env, value);
             if (entry != NULL) JNI_DEL(env, entry);
@@ -1307,7 +1307,7 @@ static jobject box_double(JNIEnv *env, jdouble value) {
     return result;
 }
 
-static jobject py_to_java_value(JNIEnv *env, PyObject *value) {
+jobject droidpy_py_to_java_value(JNIEnv *env, PyObject *value) {
     if (value == Py_None) {
         return NULL;
     }
@@ -1348,7 +1348,7 @@ static jobject py_to_java_value(JNIEnv *env, PyObject *value) {
         Py_ssize_t length = PySequence_Fast_GET_SIZE(sequence);
         for (Py_ssize_t i = 0; i < length && !PyErr_Occurred(); i++) {
             PyObject *item = PySequence_Fast_GET_ITEM(sequence, i);
-            jobject jitem = py_to_java_value(env, item);
+            jobject jitem = droidpy_py_to_java_value(env, item);
             if (PyErr_Occurred()) {
                 break;
             }
@@ -1373,11 +1373,11 @@ static jobject py_to_java_value(JNIEnv *env, PyObject *value) {
         PyObject *item = NULL;
         Py_ssize_t position = 0;
         while (PyDict_Next(value, &position, &key, &item)) {
-            jobject jkey = py_to_java_value(env, key);
+            jobject jkey = droidpy_py_to_java_value(env, key);
             if (PyErr_Occurred()) {
                 break;
             }
-            jobject jvalue = py_to_java_value(env, item);
+            jobject jvalue = droidpy_py_to_java_value(env, item);
             if (PyErr_Occurred()) {
                 JNI_DEL(env, jkey);
                 break;
@@ -1397,6 +1397,8 @@ static jobject py_to_java_value(JNIEnv *env, PyObject *value) {
     return NULL;
 }
 
+static Py_ssize_t g_java_callback_refs = 0;
+
 typedef struct {
     PyObject_HEAD
     jobject callback;
@@ -1410,6 +1412,10 @@ static void java_callable_dealloc(PyObject *self_object) {
         JNIEnv *env = get_jni_env(&attached);
         if (env != NULL) {
             (*env)->DeleteGlobalRef(env, self->callback);
+            self->callback = NULL;
+            if (g_java_callback_refs > 0) {
+                g_java_callback_refs--;
+            }
             if (attached) {
                 (*g_vm)->DetachCurrentThread(g_vm);
             }
@@ -1436,7 +1442,7 @@ static PyObject *java_callable_call(PyObject *self_object, PyObject *args, PyObj
     JNI_DEL(env, object_class);
     for (Py_ssize_t i = 0; i < count; i++) {
         PyObject *arg = PyTuple_GET_ITEM(args, i);
-        jobject java_arg = py_to_java_value(env, arg);
+        jobject java_arg = droidpy_py_to_java_value(env, arg);
         if (PyErr_Occurred()) {
             JNI_DEL(env, java_args);
             if (attached) {
@@ -1465,7 +1471,7 @@ static PyObject *java_callable_call(PyObject *self_object, PyObject *args, PyObj
         JNI_DEL(env, throwable_class);
         JNI_DEL(env, throwable);
     } else {
-        result = java_to_py_value(env, java_result);
+        result = droidpy_java_to_py_value(env, java_result);
     }
     JNI_DEL(env, java_result);
     JNI_DEL(env, java_args);
@@ -1533,6 +1539,7 @@ Java_io_github_intersetwq_droidpy_runtime_DroidpyBridge_nativeWrapCallback(
     }
     object->callback = global;
     object->call_method = method;
+    g_java_callback_refs++;
     jlong handle = handle_alloc((PyObject *) object);
     PyGILState_Release(gil);
     return handle;
@@ -1561,6 +1568,20 @@ Java_io_github_intersetwq_droidpy_runtime_DroidpyBridge_nativeLiveHandleCount(
     }
     PyGILState_STATE gil = PyGILState_Ensure();
     jint count = (jint) g_handle_live;
+    PyGILState_Release(gil);
+    return count;
+}
+
+JNIEXPORT jint JNICALL
+Java_io_github_intersetwq_droidpy_runtime_DroidpyBridge_nativeLiveCallbackRefCount(
+        JNIEnv *env, jclass cls) {
+    (void) env;
+    (void) cls;
+    if (!initialized || !Py_IsInitialized()) {
+        return 0;
+    }
+    PyGILState_STATE gil = PyGILState_Ensure();
+    jint count = (jint) g_java_callback_refs;
     PyGILState_Release(gil);
     return count;
 }

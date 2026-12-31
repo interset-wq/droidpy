@@ -169,8 +169,10 @@ Background and platform helpers are opt-in via `[android.extras]` (`files`,
 `media_store`, `permissions`, `foreground_service`, `recovery`, `documents`,
 `clipboard`, `notifications`, `device`). The Python `droidpy_android` module
 also exposes SAF document picker/open/save helpers with content copies,
-clipboard and share-text, notification channels with channel-aware ids, and
-network/battery/app metadata. See [docs/background-work.md](docs/background-work.md)
+clipboard and share-text, notification channels with channel-aware ids,
+network/battery/app metadata, and explicit named host callbacks
+(`DroidpyPlatform.registerHost` + `droidpy_android.call_host`, with optional
+main-thread dispatch). See [docs/background-work.md](docs/background-work.md)
 and [docs/platform.md](docs/platform.md).
 
 ## Shared runtime
